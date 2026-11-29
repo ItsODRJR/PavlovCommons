@@ -75,6 +75,7 @@ pub struct Settings {
     pub directory: String,
     pub master28: String,
     pub master22: String,
+    pub steam_username: String,
     pub downloader: Option<PathBuf>,
     pub history_helper: Option<PathBuf>,
 }
@@ -87,6 +88,7 @@ impl Default for Settings {
             directory: DEFAULT_COMMUNITY.into(),
             master28: DEFAULT_COMMUNITY.into(),
             master22: DEFAULT_COMMUNITY.into(),
+            steam_username: String::new(),
             downloader: None,
             history_helper: None,
         }

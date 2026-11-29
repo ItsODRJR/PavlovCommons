@@ -9,7 +9,7 @@ You run your own game server and connect it to a community directory. Ask the co
 3. Choose **Add map** to pick a downloaded map version. If you need a map, choose **Find and download maps** or **Browse Workshop**. Search, select an upload date, download it, then choose **Add to server rotation** to return to your server draft.
 4. Use **Change** to replace a map or its version, **↑ / ↓** to reorder, and **Remove** to take an entry out. The first entry is the starting map. The same map may appear again in a rotation, but a rotation cannot contain different versions of the same Workshop item.
 5. Leave **Game mode** on **Map default** for maps that contain their own game mode, such as historical custom TTT. Select another mode only if the map supports it. With no maps selected, the server uses Datacenter deathmatch.
-6. Choose **Save server**, then **Install server** if needed. **Start on this PC** applies the selected rotation before starting the server. Stop the server before editing its build or maps.
+6. Choose **Save server**, then **Install server** if needed. **Start on this PC** applies the selected rotation before starting the server. Stop the server before editing its build or maps. Choose **Console** on the server card to see live output and startup errors; **Open log folder** gives you the saved files.
 7. Windows hosting requires an existing Linux installation through WSL. For a separate Linux machine, choose **Export Linux setup** and follow the exported instructions.
 
 **Remove** on a server card removes that saved server from the launcher after confirmation. Downloaded files stay on disk, and a published directory listing must be unpublished separately. Removing a map from the rotation does not remove it from your Workshop library.

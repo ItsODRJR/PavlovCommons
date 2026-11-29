@@ -335,29 +335,7 @@ pub fn download(
     destination: &Path,
     notice: &Sender<String>,
 ) -> Result<()> {
-    let _ = notice.send("Preparing a secure Steam download…".into());
-    let exe = tool(s)?;
-    fs::create_dir_all(destination)?;
-    let mut command = Command::new(exe);
-    command
-        .args(args)
-        .arg("-dir")
-        .arg(destination)
-        .arg("-validate")
-        .current_dir(destination);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x00000010);
-    }
-    let _ = notice
-        .send("Scan the QR code in the Steam sign-in window. The download continues there.".into());
-    let exit = command.status()?;
-    ensure!(
-        exit.success(),
-        "Steam did not finish this download. Your existing installations are safe. Try again."
-    );
-    Ok(())
+    crate::downloads::run(s, args, destination, notice)
 }
 /// Resolve existing ancestors so junction aliases cannot combine two game builds.
 fn resolved_destination(path: &Path) -> Result<PathBuf> {

@@ -1,3 +1,10 @@
+# 0.6.1 — Workshop downloads and server console (2026-11-29)
+
+- Download public historical Workshop manifests anonymously, avoiding the signed-in SteamCloud handle lookup. Verified the September 2019 ttt_town upload through Steam.
+- Remember the Steam account after QR sign-in and reuse the download tool's locally stored session for game/server downloads; add an optional account override in Settings.
+- Keep download output in a local log, show a useful failure message, and leave failed download windows visible briefly.
+- Add a live, read-only console for every local server, including game output and startup errors.
+
 # 0.6.0 — server editor and Workshop rotations (2026-11-29)
 
 - Create and edit servers with an explicit build picker, map picker, rotation order and game mode.

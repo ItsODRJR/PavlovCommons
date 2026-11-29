@@ -113,6 +113,9 @@ pub struct Launcher {
     last_servers: Instant,
     host_editor: Option<HostEditor>,
     delete_host: Option<String>,
+    console_host: Option<String>,
+    console_text: String,
+    last_console: Instant,
     total_pages: Option<u32>,
     total_maps: Option<u64>,
     loading_maps: BTreeSet<String>,
@@ -211,6 +214,9 @@ impl Launcher {
             last_servers: Instant::now(),
             host_editor: None,
             delete_host: None,
+            console_host: None,
+            console_text: String::new(),
+            last_console: Instant::now(),
             total_pages: None,
             total_maps: None,
             loading_maps: BTreeSet::new(),
@@ -1987,6 +1993,12 @@ impl Launcher {
                             Ok(Event::Done("Server starting.".into()))
                         });
                     }
+                    if ui.button("Console").clicked() {
+                        self.console_host = Some(host.id.clone());
+                        self.console_text =
+                            hosting::console_text(&host).unwrap_or_else(|e| e.to_string());
+                        self.last_console = Instant::now();
+                    }
                     if ui
                         .add_enabled(!running && !self.busy, egui::Button::new("Edit"))
                         .on_hover_text(
@@ -2052,6 +2064,20 @@ impl Launcher {
             if ui.small_button("Use Pavlov Commons default").clicked() {
                 self.settings.directory = DEFAULT_COMMUNITY.into();
             }
+            ui.add_space(12.);
+            ui.strong("Steam downloads");
+            let remembered = api::load::<String>(&api::root().join("steam-account.json")).unwrap_or_default();
+            if !remembered.is_empty() { ui.label(format!("Remembered account: {remembered}")); }
+            ui.horizontal(|ui| {
+                ui.label("Steam account");
+                ui.add(egui::TextEdit::singleline(&mut self.settings.steam_username).desired_width(200.).hint_text("Automatic after first sign-in"));
+            });
+            ui.label(RichText::new("Steam keeps the session on this PC. Steam may ask you to sign in again when it expires.").small().color(MUTED));
+            if ui.button("Download log").clicked() {
+                let path = api::root().join("download.log");
+                if path.is_file() { let _ = open::that(path); }
+                else { self.status = "No download log yet.".into(); }
+            }
             ui.add_space(16.);
             if ui.button("Choose library folder").clicked() {
                 if let Some(p) = rfd::FileDialog::new().pick_folder() {
@@ -2098,6 +2124,55 @@ impl eframe::App for Launcher {
         ctx.request_repaint_after(Duration::from_millis(250));
         self.toolbar(ctx);
         self.install_dialog(ctx);
+        if let Some(id) = self.console_host.clone() {
+            if let Some(host) = self.hosts.iter().find(|h| h.id == id) {
+                if self.last_console.elapsed() >= Duration::from_secs(1) {
+                    self.console_text =
+                        hosting::console_text(host).unwrap_or_else(|e| e.to_string());
+                    self.last_console = Instant::now();
+                }
+                let mut open = true;
+                egui::Window::new(format!("Console — {}", host.name))
+                    .id(egui::Id::new("server-console"))
+                    .open(&mut open)
+                    .default_size([700., 400.])
+                    .show(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(if hosting::host_running(host) {
+                                "Running"
+                            } else {
+                                "Stopped"
+                            });
+                            if ui.button("Open log folder").clicked() {
+                                let _ = open::that(&host.folder);
+                            }
+                        });
+                        ui.label(
+                            RichText::new(
+                                "Live output from this PC. Server administration stays local.",
+                            )
+                            .small()
+                            .color(MUTED),
+                        );
+                        egui::ScrollArea::both()
+                            .stick_to_bottom(true)
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut self.console_text)
+                                        .font(egui::TextStyle::Monospace)
+                                        .desired_width(f32::INFINITY)
+                                        .interactive(false),
+                                );
+                            });
+                    });
+                if !open {
+                    self.console_host = None;
+                }
+            } else {
+                self.console_host = None;
+            }
+        }
+
         if self.busy
             || self.error
             || !matches!(

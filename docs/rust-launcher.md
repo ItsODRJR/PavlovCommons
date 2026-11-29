@@ -43,3 +43,9 @@ Follow [the game-server hosting guide](host-a-server.md). You do not need to run
 One local player has joined and moved around September 2019 ttt_town on Update 22. One local player has joined and interacted with Cooking on Update 28. Complete TTT rounds, public two-player matches, and reconnecting after a map change are still being verified.
 
 For problems or test feedback, tell the [Discord community](https://discord.gg/MkKGgjwZpj) which build and map version you used and what happened. Keep passwords and enrollment tokens private.
+
+## Steam downloads
+
+Public historical Workshop uploads download without sign-in when Steam permits it. Game and server downloads may need an owning account. Complete Steam sign-in once in the download window; the launcher remembers the account name and asks DepotDownloader to reuse its locally stored session. Your Steam password and session token are not stored in launcher settings or sent to the community directory. Steam may require sign-in again after a session expires. If account detection was unavailable, enter the Steam account name under **Settings → Steam downloads** and save.
+
+If a download stops, the window stays open briefly and **Settings → Download log** opens the saved output. The selected version stays selected; unavailable content is not replaced with another upload. For a local server, **Host → Console** shows live output and startup errors without enabling remote administration.

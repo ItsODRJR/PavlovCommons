@@ -2,11 +2,19 @@
 mod app;
 mod backend;
 mod bridge;
+mod downloads;
 mod hosting;
 mod model;
 mod workshop;
 
 fn main() -> eframe::Result {
+    if std::env::args().any(|x| x == "--steam-download") {
+        if let Err(error) = downloads::worker() {
+            eprintln!("{error:#}");
+        }
+        return Ok(());
+    }
+
     if std::env::args().any(|x| x == "--discovery-bridge") {
         let upstream = std::env::args().nth(2).expect("Community URL required");
         bridge::serve(&upstream).expect("Discovery helper failed");

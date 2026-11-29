@@ -387,6 +387,33 @@ pub fn stop(h: &Host) -> Result<()> {
     fs::write(h.folder.join("stop.request"), "stop")?;
     Ok(())
 }
+pub fn console_text(h: &Host) -> Result<String> {
+    let mut text = String::new();
+    for (label, path) in [
+        ("Server output", h.folder.join("server.log")),
+        (
+            "Game log",
+            h.folder.join("Game/Pavlov/Saved/Logs/Pavlov.log"),
+        ),
+        ("Startup error", h.folder.join("supervisor-error.txt")),
+    ] {
+        if path.is_file() {
+            let mut file = fs::File::open(path)?;
+            let length = file.metadata()?.len();
+            file.seek(SeekFrom::Start(length.saturating_sub(65536)))?;
+            let mut bytes = Vec::new();
+            file.take(65536).read_to_end(&mut bytes)?;
+            text.push_str(&format!(
+                "── {label} ──\n{}\n",
+                String::from_utf8_lossy(&bytes)
+            ));
+        }
+    }
+    if text.is_empty() {
+        text = "No output yet. Start this server to see its console here.".into();
+    }
+    Ok(text)
+}
 pub fn service() -> Result<()> {
     let id = std::env::args().last().context("Server missing")?;
     let h = hosts()
@@ -718,6 +745,32 @@ pub fn pilot(source: &Path, map_source: &Path, output: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    #[test]
+    fn console_preserves_recent_output_and_startup_errors_with_bounded_reads() {
+        let folder = std::env::temp_dir().join(format!("commons-console-{}", uuid::Uuid::new_v4()));
+        let settings = Settings {
+            library: folder.clone(),
+            ..Default::default()
+        };
+        let host = create(&settings, "Console test", Build::Update22, 17822, 8, vec![]).unwrap();
+        assert!(console_text(&host).unwrap().contains("No output yet"));
+        fs::create_dir_all(&host.folder).unwrap();
+        fs::write(
+            host.folder.join("server.log"),
+            format!("{}\nlatest round\n", "x".repeat(100000)),
+        )
+        .unwrap();
+        fs::write(
+            host.folder.join("supervisor-error.txt"),
+            "selected map is missing",
+        )
+        .unwrap();
+        let text = console_text(&host).unwrap();
+        assert!(text.contains("latest round"));
+        assert!(text.contains("selected map is missing"));
+        assert!(text.len() < 66000);
+        fs::remove_dir_all(folder).unwrap();
+    }
     fn fixture_map(root: &Path, id: &str, content: &str) -> HostMap {
         let folder = root.join(format!("map-{id}-{content}"));
         fs::create_dir_all(&folder).unwrap();

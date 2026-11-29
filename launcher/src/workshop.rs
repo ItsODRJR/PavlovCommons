@@ -453,7 +453,8 @@ pub fn download_map(
             "555160".into(),
             "-ugc".into(),
             content.clone(),
-            "-qr".into(),
+            // Historical IDs are depot manifests. Anonymous -ugc skips the
+            // separate SteamCloud handle lookup used by signed-in sessions.
             "-loginid".into(),
             "554424".into(),
         ],
