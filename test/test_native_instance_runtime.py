@@ -13,6 +13,11 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 
 class NativeRuntimeValidation(unittest.TestCase):
+    def test_content_failure_detection_ignores_normal_download_progress(self):
+        for line in ['Workshop download failed','Failed to load map /Game/Maps/missing',"Couldn't find file for package /Game/CustomMaps/UGC123/level"]:
+            self.assertTrue(runtime.content_failed(line))
+        for line in ['Downloading Workshop content','Map download complete','Failed to load optional UI texture','LogGameState: InProgress']:
+            self.assertFalse(runtime.content_failed(line))
     def test_native_logs_redact_both_credentials_and_bound_oversized_lines(self):
         worker = 'a' * 64
         assignment = 'b' * 64

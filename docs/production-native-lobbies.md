@@ -6,10 +6,10 @@ This branch adds a production client transport to the isolated native-lobby work
 
 1. Install a development launcher built from this branch and the matching original Steam-owned Update 22 or Update 28 client. Keep Steam/SteamVR and the original authentication components intact.
 2. Save the community HTTPS address in **Settings**. Under **Native lobbies**, sign in with Steam for the selected build and authorize the launcher in the browser.
-3. Ask the operator for pilot creator access, then start with **America / Datacenter / SND** in the matching game. The community needs an available, verified original worker for that build.
+3. Ask the operator for pilot creator access, then choose a map, mode and region preference in the matching game. Start testing with stock maps. Settings also offers a per-build region preference override. This deployment hosts in **America**; Europe and Asia-Pacific preferences fall back there and may have higher latency. The latest request's actual hosting region or failure appears in Settings.
 4. For a second tester, the owner chooses **Copy lobby invite** in Settings. The tester signs in for the same build, pastes the one-use invitation, then joins the owner's matching native game lobby. Invitations expire after ten minutes. Keep invitations private.
 
-Close an older loopback helper before starting the development launcher; it requires helper protocol 4 and never kills unrelated listeners. Update 22's assigned match key is included automatically in the native connection URL. No pilot configuration or worker key belongs on a player's PC.
+Close an older loopback helper before starting the development launcher; this revision requires helper protocol 5 and never kills unrelated listeners. Build the Windows development launcher from this branch's latest commit; the unchanged version label alone does not identify these changes. Update 22's assigned match key is included automatically in the native connection URL. No pilot configuration or worker key belongs on a player's PC.
 
 ## Operator preparation
 
@@ -64,6 +64,22 @@ Activation backs up existing coordinator state, preserves credentials, checks po
 
 Default capacity is **one Update 22 worker and one Update 28 worker**, not 50 matches. Each game has a 2 GiB memory cap and 75% of one CPU; each coordinator has 256 MiB and 25% CPU. Measure real game startup and match performance before expanding. No bots, Workshop content, or broad capabilities are enabled by default. Explicit map/mode lists can be reviewed and changed privately; wildcard routing additionally requires `allowBroadCapabilities: true`. A declaration does not install or certify content.
 
+### Broad selections, content and regions
+
+For enabled production workers, opt in with `allowBroadCapabilities: true` and instance `maps: ["*"]`, `modes: ["*"]`. Broad production profiles also require `stockMaps`, populated from the verified original build's installed map definitions. Unknown stock names fail before allocation: the original engine can otherwise silently fall back and report readiness for a nonexistent map. This installed catalog replaces the former Datacenter-only policy; it does not certify every mode combination. Keep instance `regions: ["America"]`; never add fictional European or Asia-Pacific workers. Map/mode identifiers still reject paths, console text, malformed IDs and oversized settings. Modes are bounded uppercase native identifiers; accepting one does not establish that the original build implements it. Original Workshop digits are never changed, and the Update 22 mode-first route also recognizes `CUSTOM/UGC...` correctly.
+
+The public API accepts America, Europe and Asia-Pacific preferences (including original `Asia`/`AsiaPacific` spellings). A durable `requested_region` records the preference; only the assigned America region enters either original worker protocol. The HTTPS envelope reports `routing.requestedRegion`, `routing.hostingRegion`, `routing.fallback`, a latency notice, and `selectionVerified: false`. The original client response shape remains under `native`; the launcher forwards that shape unchanged and displays the routing notice separately. `/api/lobbies/config` advertises only actual America hosting capacity.
+
+Workshop requests need preinstalled, pinned, build-compatible Steam content. An empty private `workshopContent` catalog makes an unavailable original ID fail with HTTP 422 **before allocation**, without a latest-upload fallback. Obtain the exact revision through licensed Steam-supported tools; if historical access is unavailable, report that blocker. Never relabel another upload or redistribute packages. After installing a root-owned, worker-read-only PAK under that build's `Pavlov/Content/Paks`, verify that the unmodified original native path actually loads that exact revision without fetching a replacement. Only then record a private catalog entry such as:
+
+```json
+{"UGC123456789":{"build":"update28","source":"steam","manifestId":"1234567890123456789","sha256":"EXACT_64_LOWERCASE_HEX_DIGEST","file":"/srv/pavlov-native/update28/Pavlov/Content/Paks/pinned-map.pak","nativeRevisionVerified":true}}
+```
+
+The coordinator verifies package ownership, location, build binding and SHA-256 at startup. The `nativeRevisionVerified` receipt is an operator attestation requiring real engine evidence; setting a flag is not a compatibility test. No Workshop packages or receipts are supplied by this branch. Keep Update 22 and Update 28 catalogs separate. Native Workshop installation paths remain subject to per-build engine verification; an unverified path must stay unavailable. Matching clients need that same Steam revision. The API selection envelope identifies the original map/mode and pinned manifest when present.
+
+Unavailable content fails immediately; reported load failures and unexpected worker exits end their owned allocation. Startup has an absolute 120-second deadline after assignment, unaffected by repeated progress reports. Timeout/failure status and join requests return HTTP 410 with a clear reason, rather than endless searching. Cancellation releases waiting allocations. A ready match retains the original cancel/owner-departure behavior. The supervisor restarts only its own failed/expired process before reuse; it never kills another host or an unrelated service.
+
 ## Ports and trust boundaries
 
 | Endpoint | Binding / purpose |
@@ -90,6 +106,8 @@ Private state is in `/var/lib/pavlov-native-update22` and `...update28`; each su
 Restart coordinators with their existing database/profile/key files. A live worker report can restore the same allocation and match key within its freshness window. Process stop/start clears readiness before another client can join, while preserving allocation identity for recovery. Startup has a bounded 120-second grace; ready reports expire after 30 seconds; waiting requests expire after 90 seconds and matches have an absolute two-hour cap. The supervisor stops only its own expired-match process before reuse. An ended allocation must never be revived. A short coordinator outage does not itself kill a running game. Tokens and profile identities must not be regenerated during routine restarts.
 
 For rollback, stop only native worker/coordinator units and remove the new directory drop-in; restore the prior root-owned directory release, and a matching SQLite backup if needed for schema compatibility. Preserve the failed state/database/WAL/SHM privately first. Do not overwrite current listings with an older snapshot casually. Remove only UDP rules added for these workers, after stopping them. Keep SSH, HTTPS and unrelated rules. Never restore all PM2/firewall state indiscriminately.
+
+Rolling back only the broad-selection revision to its preceding native-lobby revision keeps the directory drop-in and existing ports. Restore the preceding code and private coordinator profiles. The new coordinator columns are `requested_region`, `failure_code` and `startup_started`; preceding code used positional inserts and cannot create allocations against the expanded table. Stop/drain native workers first, preserve current SQLite/WAL/SHM privately, and prepare an offline consistent copy dropping only these three columns for the older code. Verify integrity, foreign keys and unchanged session/dispatch identities before switching that copy into place. Keep the untouched current backup for forward recovery. The main directory database and approved Steam identities need no rollback for this change. Never replace current listings with an old snapshot to undo this coordinator schema change.
 
 Before an outside playtest, record these separately for **both** builds:
 

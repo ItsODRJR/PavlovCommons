@@ -100,7 +100,7 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":4,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":5,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
     }
     if crate::native_lobbies::client_route_for(build, parts[0], &normalized) {
         if browser_origin
@@ -115,7 +115,7 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
         if crate::native_lobbies::has_authorization(upstream,build) {
             return match crate::native_lobbies::forward_for(upstream,build,parts[0],&normalized,&body) {
                 Ok((status,reply))=>response(&mut stream,status,&reply),
-                Err(_)=>response(&mut stream,503,b"{\"result\":\"Error\",\"error\":\"Native lobby service unavailable. Check Steam sign-in and worker availability.\"}"),
+                Err(error)=>response(&mut stream,503,&serde_json::to_vec(&serde_json::json!({"result":"Error","error":error.to_string().chars().take(300).collect::<String>()}))?),
             };
         }
         #[cfg(feature="developer-tools")]
@@ -261,7 +261,7 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
             .json()?;
         ensure!(
             v["service"] == "commons-discovery"
-                && v["protocol"] == 4
+                && v["protocol"] == 5
                 && v["nativeLobbies"] == true
                 && v["upstream"].as_str() == Some(&fingerprint(upstream)),
             "Another community connection is using this local discovery port."

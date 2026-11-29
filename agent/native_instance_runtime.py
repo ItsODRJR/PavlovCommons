@@ -20,11 +20,11 @@ class NoRuntimeRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-def runtime_control(worker, action):
-    if action not in ('start', 'stop', 'check'):
+def runtime_control(worker, action, payload=None):
+    if action not in ('start', 'stop', 'check', 'fail'):
         raise ValueError('Invalid runtime control')
     request = Request(worker['origin'].rstrip('/') + '/_commons/runtime/' + action,
-                      data=b'{}', headers={'Content-Type': 'application/json', 'ServerKey': worker['key']})
+                      data=json.dumps(payload or {}).encode(), headers={'Content-Type': 'application/json', 'ServerKey': worker['key']})
     with build_opener(NoRuntimeRedirect()).open(request, timeout=2) as response:
         raw = response.read(4097)
         if len(raw) > 4096:
@@ -61,6 +61,16 @@ def safe_log_lines(stream, secret):
             continue
         line = raw.decode('utf-8', errors='replace').replace(secret, '[worker-key]')
         yield re.sub(r'\b[a-fA-F0-9]{64}\b', '[private-key]', line)
+
+
+def content_failed(line):
+    text = line.lower()
+    return any(marker in text for marker in (
+        'failed to download workshop', 'workshop download failed',
+        'failed to download map', 'map download failed',
+        'failed to load map', 'travel failure',
+    )) or (('failed to load package' in text or "couldn't find file for package" in text)
+           and ('ugc' in text or '/maps/' in text))
 
 def load(path):
     if path.stat().st_size > 8192:
@@ -136,6 +146,7 @@ def main():
             # parses as zero, causing immediate idle shutdown in Update 22.
             command = [str(exe), '-port=' + str(worker['port']), '-log', '-unattended', '-userdir=' + str(userdir) + '/', '-SERVERKEY=' + worker['key'], '-MSURL=' + worker['origin'].rstrip('/'), '-REGION=' + worker['region'], '-MAXTRIES28800']
             child = subprocess.Popen(command, cwd=game, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            content_error = threading.Event()
             (state / 'process.json').write_text(json.dumps({'pid': child.pid, 'build': config['build'], 'instance': worker['id'], 'port': worker['port']}))
             def capture(process, secret):
                 path = state / 'server.log'
@@ -143,6 +154,8 @@ def main():
                 os.chmod(path, 0o600)
                 try:
                     for line in safe_log_lines(process.stdout, secret):
+                        if content_failed(line):
+                            content_error.set()
                         if log.tell() > 8 * 1024 * 1024:
                             log.close()
                             oldest = state / 'server.log.2'
@@ -160,12 +173,20 @@ def main():
             logger.start()
             print(json.dumps({'instance': worker['id'], 'build': config['build'], 'state': 'worker-started'}), flush=True)
             last_check = time.monotonic()
+            recycled = False
             while child.poll() is None and not stopped.wait(.25):
+                if config.get('production') and content_error.is_set():
+                    child.terminate()
+                    try: child.wait(timeout=8)
+                    except subprocess.TimeoutExpired:
+                        child.kill(); child.wait()
+                    break
                 if config.get('production') and time.monotonic() - last_check >= 5:
                     last_check = time.monotonic()
                     try:
                         if runtime_control(worker, 'check').get('restart') is True:
                             # Only the process this supervisor created is stopped.
+                            recycled = True
                             child.terminate()
                             try: child.wait(timeout=8)
                             except subprocess.TimeoutExpired:
@@ -174,6 +195,9 @@ def main():
                         # A short coordinator restart must not kill a running match.
                         pass
             if config.get('production'):
+                if not stopped.is_set() and not recycled:
+                    try: runtime_control(worker, 'fail', {'code': 'content_unavailable' if content_error.is_set() else 'worker_crash'})
+                    except Exception: pass # The coordinator's bounded timeout remains authoritative.
                 try: runtime_control(worker, 'stop')
                 except Exception: pass
             if stopped.is_set():

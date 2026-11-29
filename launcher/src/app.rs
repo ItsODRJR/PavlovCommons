@@ -2160,9 +2160,20 @@ impl Launcher {
                 self.settings.directory = DEFAULT_COMMUNITY.into();
             }
             ui.add_space(12.);
-            ui.strong("Native lobbies · America pilot");
+            ui.strong("Native lobbies");
             ui.label("Use a development launcher with native lobby support. Existing releases do not support this flow.");
+            ui.label("Hosting is in America. Europe and Asia-Pacific preferences can fall back to America with higher latency. Selection acceptance does not verify a map or mode.");
             for build in Build::ALL {
+                let mut region=crate::native_lobbies::region_preference(&self.settings.directory,build);
+                let previous=region.clone();
+                ui.horizontal(|ui| {
+                    ui.label(format!("{} region preference",build.title()));
+                    egui::ComboBox::from_id_salt(format!("native-region-{}",build.key())).selected_text(&region).show_ui(ui,|ui| {
+                        for value in crate::native_lobbies::REGION_CHOICES { ui.selectable_value(&mut region,value.to_string(),value); }
+                    });
+                });
+                if region!=previous { if let Err(error)=crate::native_lobbies::save_region_preference(&self.settings.directory,build,&region) { self.status=error.to_string(); } }
+                if let Some(notice)=crate::native_lobbies::last_notice(&self.settings.directory,build) { ui.label(notice); }
                 ui.horizontal(|ui| {
                     ui.label(build.title());
                     let signed_in=crate::native_lobbies::has_authorization(&self.settings.directory,build);
