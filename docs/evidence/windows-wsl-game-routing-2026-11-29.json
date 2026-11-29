@@ -1,0 +1,37 @@
+{
+  "checkedAtUtc": "2026-11-29T09:18:01.757691+00:00",
+  "launcherVersion": "0.7.2",
+  "gameBuild": "Update 22",
+  "mapItem": "1773275497",
+  "mapManifest": "5120556982375226963",
+  "failureBefore": "Public listing address led the host PC client toward its public IP; no Windows UDP listener existed for delivery into WSL. No game connection attempt appeared in the server log.",
+  "observedAfter": {
+    "windowsUdpListeners": [
+      17828,
+      18228
+    ],
+    "localDiscoveryAddress": "127.0.0.1:17828",
+    "publicAddressChanged": false,
+    "serverStatus": "online",
+    "currentMap": "UGC1773275497",
+    "originalGameBinariesChanged": false
+  },
+  "tests": {
+    "rustTestsPassed": 24,
+    "udpIsolation": "Two independent client sockets receive only their own replies. Unrelated source replies rejected.",
+    "udpLimits": "64 client sockets accepted; additional client dropped. Public relay target rejected.",
+    "udpShutdown": "Listener released after dropping relay.",
+    "discovery": "Only the owned matching listing/port changes in the local response; public input and other rows preserved.",
+    "crossNamespaceUdpRoundTrip": "live-tested: Windows localhost -> running app relay -> temporary WSL echo socket on otherwise unused UDP 18228 -> same Windows socket; exact random payload returned. Probe exited and released the Linux socket. This is a synthetic transport test, not a game handshake."
+  },
+  "playerJoin": {
+    "status": "blocked",
+    "reason": "Awaiting the VR player retry; no successful join is claimed from listener presence or packet counts."
+  },
+  "outsideConnection": {
+    "status": "blocked",
+    "reason": "Requires a player on another network and verified firewall/router routing."
+  },
+  "administration": "No RCON forwarding or firewall/router/VPN/WSL setting changes.",
+  "legacyHelpers": "Existing older discovery helper left running; Update 22 uses a separate loopback-only helper port."
+}

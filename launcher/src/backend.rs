@@ -526,7 +526,7 @@ pub fn launch(
     validate_build(&folder, b)?;
     let requested_master = s.master(b);
     let master = if requested_master.starts_with("https://") {
-        crate::bridge::ensure_running(requested_master)?
+        crate::bridge::ensure_running(requested_master, b)?
     } else {
         requested_master
     };

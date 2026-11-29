@@ -10,7 +10,6 @@ use std::{
     },
     time::Duration,
 };
-const LOCAL: &str = "http://127.0.0.1:3107";
 fn fingerprint(upstream: &str) -> String {
     format!("{:x}", Sha256::digest(upstream.as_bytes()))
 }
@@ -71,7 +70,7 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","upstream":fingerprint(upstream)}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":2,"upstream":fingerprint(upstream)}))?.as_slice());
     }
     let path =
         match (parts[0], normalized.as_str()) {
@@ -94,12 +93,61 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
     let mut body = Vec::new();
     reply.take(524289).read_to_end(&mut body)?;
     ensure!(body.len() <= 524288, "Discovery response too large");
-    let _: serde_json::Value = serde_json::from_slice(&body)?;
-    response(&mut stream, status, &body)
+    let mut value: serde_json::Value = serde_json::from_slice(&body)?;
+    if status == 200 {
+        let build = if path == "/v1/servers" {
+            crate::model::Build::Update22
+        } else {
+            crate::model::Build::Update28
+        };
+        let routes = local_routes(upstream, build);
+        rewrite_owned(&mut value, &routes);
+    }
+    response(&mut stream, status, &serde_json::to_vec(&value)?)
 }
-pub fn serve(upstream: &str) -> Result<()> {
+fn local_routes(upstream: &str, build: crate::model::Build) -> Vec<(String, u16)> {
+    let Ok(origin) = reqwest::Url::parse(upstream) else {
+        return Vec::new();
+    };
+    crate::hosting::hosts()
+        .into_iter()
+        .filter(|h| h.build == build)
+        .filter_map(|h| {
+            let listing = reqwest::Url::parse(h.listing_url.as_deref()?).ok()?;
+            if listing.origin() != origin.origin() {
+                return None;
+            }
+            let id = uuid::Uuid::parse_str(listing.path().strip_prefix("/servers/")?).ok()?;
+            let status =
+                crate::backend::load::<serde_json::Value>(&h.folder.join("status.json")).ok()?;
+            let age = chrono::Utc::now().timestamp_millis() - status["time"].as_i64()?;
+            if !(0..5000).contains(&age)
+                || status["running"] != true
+                || status["gameStatus"] != "online"
+                || status["localGameAddress"].as_str() != Some(&format!("127.0.0.1:{}", h.port))
+            {
+                return None;
+            }
+            Some((id.simple().to_string(), h.port))
+        })
+        .collect()
+}
+fn rewrite_owned(value: &mut serde_json::Value, routes: &[(String, u16)]) {
+    if let Some(servers) = value["servers"].as_array_mut() {
+        for server in servers {
+            if routes.iter().any(|(hash, port)| {
+                server["hash"].as_str() == Some(hash)
+                    && server["port"].as_u64() == Some(*port as u64)
+            }) {
+                server["ip"] = serde_json::json!("127.0.0.1");
+            }
+        }
+    }
+}
+pub fn serve(upstream: &str, port: u16) -> Result<()> {
     crate::backend::url(upstream)?;
-    let listener = TcpListener::bind("127.0.0.1:3107")?;
+    ensure!([3107, 3115].contains(&port), "Invalid local discovery port");
+    let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))?;
     let active = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
@@ -116,37 +164,45 @@ pub fn serve(upstream: &str) -> Result<()> {
     }
     Ok(())
 }
-pub fn ensure_running(upstream: &str) -> Result<&'static str> {
+pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'static str> {
     crate::backend::url(upstream)?;
+    let (local, port) = if build == crate::model::Build::Update22 {
+        ("http://127.0.0.1:3115", 3115)
+    } else {
+        ("http://127.0.0.1:3107", 3107)
+    };
     let health = || -> Result<()> {
         let v: serde_json::Value = crate::backend::http()?
-            .get(format!("{LOCAL}/_commons/health"))
+            .get(format!("{local}/_commons/health"))
             .send()?
             .error_for_status()?
             .json()?;
         ensure!(
             v["service"] == "commons-discovery"
+                && (build == crate::model::Build::Update28 || v["protocol"] == 2)
                 && v["upstream"].as_str() == Some(&fingerprint(upstream)),
-            "Another community connection is already using port 3107. Close its helper before switching communities."
+            "Another community connection is using this local discovery port."
         );
         Ok(())
     };
     if health().is_ok() {
-        return Ok(LOCAL);
+        return Ok(local);
     }
     // Do not replace or stop an existing unrelated listener.
-    let listener=TcpListener::bind("127.0.0.1:3107").context("Port 3107 is already in use. Close the older local community bridge before using a VPS community.")?;
+    let listener=TcpListener::bind((std::net::Ipv4Addr::LOCALHOST,port)).context("The local community connection port is already in use. Close the older helper before switching communities.")?;
     drop(listener);
-    crate::backend::hidden(
-        std::process::Command::new(std::env::current_exe()?).args(["--discovery-bridge", upstream]),
-    )
+    crate::backend::hidden(std::process::Command::new(std::env::current_exe()?).args([
+        "--discovery-bridge",
+        upstream,
+        &port.to_string(),
+    ]))
     .stdin(std::process::Stdio::null())
     .stdout(std::process::Stdio::null())
     .stderr(std::process::Stdio::null())
     .spawn()?;
     for _ in 0..30 {
         if health().is_ok() {
-            return Ok(LOCAL);
+            return Ok(local);
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -155,6 +211,20 @@ pub fn ensure_running(upstream: &str) -> Result<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_owned_matching_ports_change_in_the_local_response() {
+        let original = serde_json::json!({"result":"Success","servers":[
+            {"hash":"owned","ip":"8.8.8.8","port":17828},
+            {"hash":"owned","ip":"8.8.8.8","port":17829},
+            {"hash":"other","ip":"9.9.9.9","port":17828}]});
+        let mut local = original.clone();
+        rewrite_owned(&mut local, &[("owned".into(), 17828)]);
+        assert_eq!(local["servers"][0]["ip"], "127.0.0.1");
+        assert_eq!(local["servers"][1], original["servers"][1]);
+        assert_eq!(local["servers"][2], original["servers"][2]);
+        assert_eq!(local["result"], "Success");
+        assert_eq!(original["servers"][0]["ip"], "8.8.8.8");
+    }
     #[test]
     fn bridge_refuses_authentication_and_forwards_only_public_discovery() {
         let remote = TcpListener::bind("127.0.0.1:0").unwrap();

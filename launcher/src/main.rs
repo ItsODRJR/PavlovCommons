@@ -7,6 +7,7 @@ mod hosting;
 mod model;
 mod publishing;
 mod telemetry;
+mod udp_relay;
 mod workshop;
 
 fn main() -> eframe::Result {
@@ -19,7 +20,11 @@ fn main() -> eframe::Result {
 
     if std::env::args().any(|x| x == "--discovery-bridge") {
         let upstream = std::env::args().nth(2).expect("Community URL required");
-        bridge::serve(&upstream).expect("Discovery helper failed");
+        let port = std::env::args()
+            .nth(3)
+            .map(|v| v.parse::<u16>().expect("Invalid discovery port"))
+            .unwrap_or(3107);
+        bridge::serve(&upstream, port).expect("Discovery helper failed");
         return Ok(());
     }
     #[cfg(feature = "developer-tools")]

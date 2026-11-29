@@ -417,6 +417,11 @@ pub fn stop(h: &Host) -> Result<()> {
 }
 pub fn console_text(h: &Host) -> Result<String> {
     let mut text = String::new();
+    if let Ok(status) = load::<Value>(&h.folder.join("status.json")) {
+        if host_running(h) && status["udpForwarding"].is_object() {
+            text.push_str(&format!("── Game connection ──\nWindows UDP {} → Linux game server\nPackets to server: {} · Replies: {}\nNo packets means the connection has not reached this PC's game listener. Outside joining still requires a real player test.\n\n",h.port,status["udpForwarding"]["clientPackets"],status["udpForwarding"]["serverPackets"]));
+        }
+    }
     for (label, path) in [
         ("Server output", h.folder.join("server.log")),
         (
@@ -486,6 +491,26 @@ fn run_service(h: &Host) -> Result<()> {
     )?;
     let runner = wsl_path(&h.folder.join("host-runtime.py"))?;
     let config = wsl_path(&h.folder.join("runtime.json"))?;
+    let address = hidden(
+        Command::new("wsl.exe").args(["--exec", "ip", "-j", "-4", "addr", "show", "dev", "eth0"]),
+    )
+    .output()
+    .context("Could not read the Linux game address")?;
+    ensure!(
+        address.status.success(),
+        "Could not read the Linux game address"
+    );
+    let interfaces: Value = serde_json::from_slice(&address.stdout)?;
+    let ip = interfaces
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|i| i["addr_info"].as_array().into_iter().flatten())
+        .find(|a| a["scope"] == "global" && a["family"] == "inet")
+        .and_then(|a| a["local"].as_str())
+        .context("Linux has no IPv4 game address")?
+        .parse::<std::net::Ipv4Addr>()?;
+    let relay = crate::udp_relay::Relay::game(ip, h.port)?;
     let log = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -507,6 +532,7 @@ fn run_service(h: &Host) -> Result<()> {
             &json!({"running":running,"time":chrono::Utc::now().timestamp_millis(),
                 "gameStatus":observation.game_status(running),"currentMap":if running {observation.current_map.clone()}else{None},
                 "players":null,"build":h.build.title(),"observation":"current-process-and-log",
+                "localGameAddress":format!("127.0.0.1:{}",h.port),"udpForwarding":relay.snapshot(),
                 "error":if observation.failed {Some("The game server crashed. Open Console for the error.")}else{None}}),
         )?;
         if !running {

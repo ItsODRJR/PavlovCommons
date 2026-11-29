@@ -2211,6 +2211,32 @@ impl eframe::App for Launcher {
                             .small()
                             .color(MUTED),
                         );
+                        if hosting::host_running(host) {
+                            if let Ok(status) = crate::backend::load::<serde_json::Value>(
+                                &host.folder.join("status.json"),
+                            ) {
+                                if status["udpForwarding"].is_object() {
+                                    let sent = status["udpForwarding"]["clientPackets"]
+                                        .as_u64()
+                                        .unwrap_or(0);
+                                    let replies = status["udpForwarding"]["serverPackets"]
+                                        .as_u64()
+                                        .unwrap_or(0);
+                                    ui.label(format!(
+                                        "Game traffic: {sent} packets sent · {replies} replies"
+                                    ));
+                                    if sent == 0 {
+                                        ui.label(
+                                            RichText::new(
+                                                "Waiting for a connection to reach this PC.",
+                                            )
+                                            .small()
+                                            .color(MUTED),
+                                        );
+                                    }
+                                }
+                            }
+                        }
                         egui::ScrollArea::both()
                             .stick_to_bottom(true)
                             .show(ui, |ui| {

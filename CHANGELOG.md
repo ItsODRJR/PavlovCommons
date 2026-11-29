@@ -1,3 +1,10 @@
+# 0.7.2 — Windows game connections (2026-11-29)
+
+- Forward the selected Windows game UDP port and port 400 higher to the owned WSL server, with a fixed destination, bounded client sockets and automatic cleanup on stop.
+- Use localhost for your own active listing in the local game discovery response. Public directory addresses remain unchanged; this avoids depending on router hairpin NAT when playing on the host PC.
+- Show forwarded packet/reply counts in Console so a connection that never reaches the PC can be distinguished from traffic reaching Linux.
+- Preserve unknown player counts and unverified outside connectivity. No firewall, router, VPN or WSL networking settings are changed.
+
 # 0.7.1 — pinned map startup and game status (2026-11-29)
 
 - Fix Update 22 single-map startup replacing a historical Workshop selection with the latest upload: preinstall the selected package and disable native automatic rotation before starting its level directly.

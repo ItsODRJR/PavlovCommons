@@ -18,6 +18,8 @@ Start with **one selected map version**. Multi-map drafts can be saved, but star
 
 The app does not install WSL or configure your router automatically. Internet players need a reachable public game address and the ports required by the selected original server. If your connection uses carrier-grade NAT, a router port-forward alone may not provide that reachability; ask your provider or use a suitable Linux host.
 
+On Windows, version 0.7.2 forwards your selected game UDP port and the port 400 higher into the WSL server while it runs. **Console** shows packets sent and replies received. When playing on the same PC, your own active listing automatically uses a local route in the game's discovery response; other players continue to receive your public address. Windows firewall permissions, router forwarding and an outside-player test are still separate requirements. The app does not change those settings or forward RCON.
+
 ## Let players find it
 
 Choose **Publish listing**, sign in with Steam in the browser, review the server name, build, maps and detected public IP address, then press **Publish**. A name filter and per-profile listing limit apply. Your public Steam profile is linked to the listing; your private Steam login name and download session stay on your PC. Download QR sign-in does not prove your identity to the directory, so publishing uses Steam's browser sign-in separately.
