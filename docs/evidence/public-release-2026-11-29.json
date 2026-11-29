@@ -31,8 +31,9 @@
     "freshGitCheckout": "passed directory/Python suites and finite enrollment/three-map rotation/timeout demo",
     "caddyTemplate": "Caddy 2.11.9 validate passed; validation binary checked against official SHA512 sums and GitHub SHA256 asset digest",
     "sourceAudit": "No private credential matches, unexpected binaries, game packages, databases or common token patterns found in publication candidates",
-    "rustLoopbackBridge": "Public discovery forwarding verified; authorization header not forwarded; unsupported authentication route returns 501",
-    "production": "Closed signup, origin rejection, body limits, per-client rate isolation and separate build/private-address discovery filtering tested"
+    "rustLoopbackBridge": "Public discovery GET and padded-slash Update 28 POST verified; authorization header not forwarded; unsupported authentication route returns 501",
+    "production": "Closed signup, origin rejection, body limits, per-client rate isolation and separate build/private-address discovery filtering tested",
+    "packagedUI": "Release executable opened; both installed builds detected; VPS community-selection control present; no game launched or connection settings changed"
   },
   "notVerified": {
     "vpsDeployment": "No VPS session, domain/DNS or deployment access supplied in this environment; use docs/VPS-CODEX-PROMPT.md on the VPS",

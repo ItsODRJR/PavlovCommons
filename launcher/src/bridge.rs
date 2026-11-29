@@ -60,11 +60,21 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
     if parts.len() != 3 {
         return response(&mut stream, 400, b"{}");
     }
-    if parts[0] == "GET" && parts[1] == "/_commons/health" {
+    // The tested Update 28 routing copy pads its URL with slashes to preserve
+    // byte length. Treat these as an origin-form path, never another host.
+    let normalized = format!(
+        "/{}",
+        parts[1]
+            .split('?')
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('/')
+    );
+    if parts[0] == "GET" && normalized == "/_commons/health" {
         return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","upstream":fingerprint(upstream)}))?.as_slice());
     }
     let path =
-        match (parts[0], parts[1]) {
+        match (parts[0], normalized.as_str()) {
             ("GET", "/v1/servers") => "/v1/servers",
             ("POST", "/servers/v1/list") => "/servers/v1/list",
             _ => return response(
@@ -150,18 +160,23 @@ mod tests {
         let remote = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = remote.local_addr().unwrap();
         let server = std::thread::spawn(move || {
-            let (mut s, _) = remote.accept().unwrap();
-            let mut b = [0; 4096];
-            let n = s.read(&mut b).unwrap();
-            let text = String::from_utf8_lossy(&b[..n]);
-            assert!(text.starts_with("GET /v1/servers "));
-            assert!(!text.to_lowercase().contains("authorization:"));
-            response(&mut s, 200, b"{\"servers\":[]}").unwrap();
+            for _ in 0..2 {
+                let (mut s, _) = remote.accept().unwrap();
+                let mut b = [0; 4096];
+                let n = s.read(&mut b).unwrap();
+                let text = String::from_utf8_lossy(&b[..n]);
+                assert!(
+                    text.starts_with("GET /v1/servers ")
+                        || text.starts_with("POST /servers/v1/list ")
+                );
+                assert!(!text.to_lowercase().contains("authorization:"));
+                response(&mut s, 200, b"{\"servers\":[]}").unwrap();
+            }
         });
         let local = TcpListener::bind("127.0.0.1:0").unwrap();
         let localaddr = local.local_addr().unwrap();
         let worker = std::thread::spawn(move || {
-            for _ in 0..2 {
+            for _ in 0..3 {
                 let (s, _) = local.accept().unwrap();
                 handle(s, &format!("http://{addr}")).unwrap();
             }
@@ -169,6 +184,10 @@ mod tests {
         for (request, expected) in [
             (
                 "GET /v1/servers HTTP/1.1\r\nAuthorization: Bearer private\r\n\r\n",
+                "200",
+            ),
+            (
+                "POST //////servers/v1/list HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}",
                 "200",
             ),
             ("POST /auth HTTP/1.1\r\nContent-Length: 0\r\n\r\n", "501"),
