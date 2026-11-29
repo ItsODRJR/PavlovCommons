@@ -68,7 +68,7 @@ pub struct Launcher {
     preview_errors: BTreeSet<String>,
     server_filter: String,
     server_all_builds: bool,
-    server_reporting_only: bool,
+    server_online_only: bool,
     server_sort: u8,
     selected_server: Option<String>,
     install_build: Option<Build>,
@@ -168,7 +168,7 @@ impl Launcher {
             preview_errors: BTreeSet::new(),
             server_filter: String::new(),
             server_all_builds: false,
-            server_reporting_only: false,
+            server_online_only: false,
             server_sort: 0,
             selected_server: None,
             install_build: None,
@@ -709,11 +709,6 @@ impl Launcher {
     fn library_view(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.strong("Game library");
-            ui.label(
-                RichText::new("Separate installations for every build")
-                    .small()
-                    .color(MUTED),
-            );
         });
         ui.add_space(8.);
         for b in Build::ALL {
@@ -850,12 +845,10 @@ impl Launcher {
                 MUTED,
             );
         }
-        ui.label(
-            RichText::new("Current Steam Workshop preview")
-                .size(10.)
-                .color(MUTED),
-        )
-        .on_hover_text("Steam does not supply historical preview images for each older upload.");
+        ui.label(RichText::new("Current preview").size(10.).color(MUTED))
+            .on_hover_text(
+                "Steam does not supply historical preview images for each older upload.",
+            );
         ui.horizontal(|ui| {
             if ui.link("Steam page").clicked() {
                 if let Ok(url) = workshop::page(&map.id) {
@@ -893,7 +886,7 @@ impl Launcher {
             .show_ui(ui, |ui| {
                 for v in &visible {
                     let suffix = if map.tested(b, v) {
-                        " · locally tested"
+                        " · previously loaded"
                     } else {
                         ""
                     };
@@ -932,9 +925,9 @@ impl Launcher {
             let tested = map.tested(b, &v);
             ui.label(
                 RichText::new(if tested {
-                    "Locally tested on this build"
+                    "Previously loaded on this build"
                 } else {
-                    "Compatibility not tested"
+                    "Compatibility unknown"
                 })
                 .small()
                 .color(if tested { ACCENT } else { MUTED }),
@@ -1220,18 +1213,18 @@ impl Launcher {
             .or_else(|| {
                 s.configured_server_version
                     .as_ref()
-                    .map(|v| format!("{v} · configured"))
+                    .map(|v| format!("{v} (host setting)"))
             })
             .unwrap_or_else(|| "Not reported".into())
     }
     fn server_details(&mut self, ui: &mut egui::Ui, s: &Server) {
         ui.label(RichText::new(&s.name).size(17.).strong());
         ui.add_space(8.);
-        ui.label(RichText::new("CONNECTION").small().color(ACCENT));
+        ui.label(RichText::new("How to join").small().color(ACCENT));
         if let Some(instructions) = &s.join_instructions {
             ui.label(instructions);
         } else {
-            ui.label("Join instructions have not been verified for this listing.");
+            ui.label("No join instructions yet.");
         }
         ui.horizontal(|ui| {
             if ui.button("Server page").clicked() {
@@ -1251,25 +1244,7 @@ impl Launcher {
         ui.add_space(10.);
         ui.separator();
         Self::pair(ui, "Game build", &Self::server_game(s));
-        Self::pair(ui, "Server version", &Self::server_version(s));
-        Self::pair(
-            ui,
-            "Agent",
-            if s.fresh() {
-                "Reporting"
-            } else {
-                "Report expired"
-            },
-        );
-        Self::pair(
-            ui,
-            "Game status",
-            if s.fresh() && s.online {
-                "Reported online"
-            } else {
-                "Unknown"
-            },
-        );
+        Self::pair(ui, "Status", s.status_label());
         Self::pair(
             ui,
             "Players",
@@ -1291,7 +1266,7 @@ impl Launcher {
                     .to_string()
             })
             .unwrap_or_else(|| "Not reported".into());
-        Self::pair(ui, "Last report", &report);
+        Self::pair(ui, "Last update", &report);
         Self::pair(
             ui,
             "Region",
@@ -1301,15 +1276,18 @@ impl Launcher {
                 &s.region
             },
         );
-        Self::pair(
-            ui,
-            "Address",
-            if s.address.is_empty() {
-                "Not reported"
-            } else {
-                &s.address
-            },
-        );
+        ui.collapsing("Server details", |ui| {
+            Self::pair(ui, "Server version", &Self::server_version(s));
+            Self::pair(
+                ui,
+                "Address",
+                if s.address.is_empty() {
+                    "Not shared"
+                } else {
+                    &s.address
+                },
+            );
+        });
         Self::pair(
             ui,
             "Current map",
@@ -1317,9 +1295,9 @@ impl Launcher {
         );
         ui.add_space(10.);
         ui.separator();
-        ui.label(RichText::new("PUBLISHED ROTATION").small().color(ACCENT));
+        ui.label(RichText::new("Map rotation").small().color(ACCENT));
         if s.rotation.is_empty() {
-            ui.label(RichText::new("No rotation published.").color(MUTED));
+            ui.label(RichText::new("No maps listed.").color(MUTED));
         }
         for (i, map) in s.rotation.iter().enumerate() {
             ui.horizontal(|ui| {
@@ -1346,11 +1324,13 @@ impl Launcher {
     fn servers_view(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Community servers").size(17.).strong());
-            ui.label(
-                RichText::new(population(&self.servers, self.settings.selected))
-                    .small()
-                    .color(MUTED),
-            );
+            if !self.server_all_builds {
+                ui.label(
+                    RichText::new(population(&self.servers, self.settings.selected))
+                        .small()
+                        .color(MUTED),
+                );
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Refresh").clicked() {
                     self.refresh_servers();
@@ -1368,7 +1348,7 @@ impl Launcher {
                     .desired_width((ui.available_width() - 330.).max(120.)),
             );
             ui.checkbox(&mut self.server_all_builds, "All builds");
-            ui.checkbox(&mut self.server_reporting_only, "Reporting only");
+            ui.checkbox(&mut self.server_online_only, "Online only");
             egui::ComboBox::from_id_salt("server-order")
                 .width(85.)
                 .selected_text(["Name", "Players", "Status"][self.server_sort as usize])
@@ -1384,7 +1364,7 @@ impl Launcher {
             .iter()
             .filter(|s| {
                 (self.server_all_builds || s.matches(self.settings.selected))
-                    && (!self.server_reporting_only || s.fresh())
+                    && (!self.server_online_only || (s.fresh() && s.online))
                     && (query.is_empty()
                         || s.name.to_lowercase().contains(&query)
                         || s.current_map
@@ -1437,6 +1417,19 @@ impl Launcher {
             .color(MUTED),
         );
         ui.separator();
+        if servers.is_empty() {
+            ui.add_space(18.);
+            if self.server_filter.is_empty() && !self.server_online_only {
+                ui.strong("No community servers yet");
+                ui.label(RichText::new("Host a server or check back later.").color(MUTED));
+                if ui.button("Host a server").clicked() {
+                    self.page = Page::Host;
+                }
+            } else {
+                ui.label("No servers match your filters.");
+            }
+            return;
+        }
         let wide = ui.available_width() > 1180.;
         let height =
             (ui.ctx().viewport_rect().bottom() - ui.cursor().top() - 38.).clamp(230., 1200.);
@@ -1474,20 +1467,12 @@ impl Launcher {
                         .column(Column::initial(130.).at_least(70.).clip(true))
                         .column(Column::exact(66.))
                         .column(Column::exact(76.))
-                        .column(Column::initial(156.).at_least(90.).clip(true))
                         .column(Column::exact(98.))
                         .max_scroll_height(table_height - 30.)
                         .min_scrolled_height(table_height - 30.)
                         .auto_shrink([false, false])
                         .header(27., |mut row| {
-                            for title in [
-                                "Server",
-                                "Current map",
-                                "Players",
-                                "Game",
-                                "Server version",
-                                "Agent",
-                            ] {
+                            for title in ["Server", "Current map", "Players", "Game", "Status"] {
                                 row.col(|ui| {
                                     ui.strong(title);
                                 });
@@ -1526,17 +1511,12 @@ impl Launcher {
                                 row.col(|ui| {
                                     ui.add(egui::Label::new(Self::server_game(s)).truncate());
                                 });
-                                row.col(|ui| {
-                                    ui.add(egui::Label::new(Self::server_version(s)).truncate());
-                                });
+
                                 row.col(|ui| {
                                     ui.label(
-                                        RichText::new(if s.fresh() {
-                                            "● Reporting"
-                                        } else {
-                                            "○ Expired"
-                                        })
-                                        .color(if s.fresh() { ACCENT } else { MUTED }),
+                                        RichText::new(s.status_label()).color(
+                                            if s.fresh() && s.online { ACCENT } else { MUTED },
+                                        ),
                                     );
                                 });
                                 let response = row.response();
@@ -1614,26 +1594,96 @@ impl Launcher {
         }
         for host in self.hosts.clone() {
             let running = hosting::host_running(&host);
-            Self::card().show(ui,|ui|{ui.label(RichText::new(&host.name).size(16.).strong());ui.label(RichText::new(format!("{} · {} · {} maps",host.build.title(),if running{"Process running"}else{"Stopped"},host.rotation.len())).color(MUTED));ui.add_space(6.);let installed=host.folder.join("Game/Pavlov/Binaries/Linux/PavlovServer").is_file();ui.horizontal(|ui|{
-            if !installed{if ui.add_enabled(!self.busy,egui::Button::new("Install server")).clicked(){let s=self.settings.clone();let h=host.clone();self.job("Installing your server through Steam…",move|n|{hosting::prepare(&s,&h,&n)?;Ok(Event::Done("Server files installed. Start when you are ready.".into()))});}}
-            else if running{if ui.button("Stop").clicked(){if let Err(e)=hosting::stop(&host){self.status=e.to_string();self.error=true;}else{self.status="Stopping your server…".into();}}}
-            else if ui.add_enabled(!self.busy,egui::Button::new("Start on this PC")).clicked(){let h=host.clone();self.job("Starting your Linux server…",move|_|{hosting::start(&h)?;Ok(Event::Done("Server starting. A running process does not verify outside connections.".into()))});}
-            if ui.button("Export Linux setup").clicked(){if let Some(dest)=rfd::FileDialog::new().set_title("Save Linux server setup").pick_folder(){match hosting::export(&host,&dest){Ok(())=>self.status="Linux setup exported. Open START-HERE to continue.".into(),Err(e)=>{self.status=e.to_string();self.error=true;}}}}
-            if ui.button("Publish listing").clicked(){let _=open::that(format!("{}/operator",self.settings.directory.trim_end_matches('/')));}
-        });ui.add_space(8.);ui.label(RichText::new("Windows hosting uses Linux through WSL. Public access needs a reachable connection and game-port forwarding.").small().color(MUTED));});
+            Self::card().show(ui, |ui| {
+                ui.label(RichText::new(&host.name).size(16.).strong());
+                ui.label(
+                    RichText::new(format!(
+                        "{} · {} · {} maps",
+                        host.build.title(),
+                        if running { "Running" } else { "Stopped" },
+                        host.rotation.len()
+                    ))
+                    .color(MUTED),
+                );
+                ui.add_space(6.);
+                let installed = host
+                    .folder
+                    .join("Game/Pavlov/Binaries/Linux/PavlovServer")
+                    .is_file();
+                ui.horizontal(|ui| {
+                    if !installed {
+                        if ui
+                            .add_enabled(!self.busy, egui::Button::new("Install server"))
+                            .clicked()
+                        {
+                            let s = self.settings.clone();
+                            let h = host.clone();
+                            self.job("Installing your server through Steam…", move |n| {
+                                hosting::prepare(&s, &h, &n)?;
+                                Ok(Event::Done(
+                                    "Server files installed. Start when you are ready.".into(),
+                                ))
+                            });
+                        }
+                    } else if running {
+                        if ui.button("Stop").clicked() {
+                            if let Err(e) = hosting::stop(&host) {
+                                self.status = e.to_string();
+                                self.error = true;
+                            } else {
+                                self.status = "Stopping your server…".into();
+                            }
+                        }
+                    } else if ui
+                        .add_enabled(!self.busy, egui::Button::new("Start on this PC"))
+                        .clicked()
+                    {
+                        let h = host.clone();
+                        self.job("Starting your Linux server…", move |_| {
+                            hosting::start(&h)?;
+                            Ok(Event::Done("Server starting.".into()))
+                        });
+                    }
+                    if ui.button("Export Linux setup").clicked() {
+                        if let Some(dest) = rfd::FileDialog::new()
+                            .set_title("Save Linux server setup")
+                            .pick_folder()
+                        {
+                            match hosting::export(&host, &dest) {
+                                Ok(()) => {
+                                    self.status =
+                                        "Linux setup exported. Open START-HERE to continue.".into()
+                                }
+                                Err(e) => {
+                                    self.status = e.to_string();
+                                    self.error = true;
+                                }
+                            }
+                        }
+                    }
+                    if ui.button("Publish listing").clicked() {
+                        let _ = open::that(format!(
+                            "{}/operator",
+                            self.settings.directory.trim_end_matches('/')
+                        ));
+                    }
+                });
+                ui.add_space(8.);
+                ui.label(
+                    RichText::new("Hosting on Windows requires Linux through WSL.")
+                        .small()
+                        .color(MUTED),
+                );
+            });
             ui.add_space(6.);
         }
     }
     fn settings_view(&mut self, ui: &mut egui::Ui) {
-        Self::title(ui, "Settings", "Your library and your community.");
+        Self::title(ui, "Settings", "");
         Self::card().show(ui, |ui| {
             ui.label(RichText::new("Community").strong());
             ui.add(egui::TextEdit::singleline(&mut self.settings.directory).desired_width(340.));
-            ui.label(
-                RichText::new("One community address for the server list and both game builds.")
-                    .small()
-                    .color(MUTED),
-            );
+
             if ui.small_button("Use Pavlov Commons default").clicked() {
                 self.settings.directory = DEFAULT_COMMUNITY.into();
             }
@@ -1648,19 +1698,6 @@ impl Launcher {
                     .small()
                     .color(MUTED),
             );
-            ui.add_space(6.);
-            ui.collapsing("Advanced tools", |ui| {
-                if ui.button("Choose download helper").clicked() {
-                    self.settings.downloader = rfd::FileDialog::new()
-                        .add_filter("DepotDownloader", &["exe"])
-                        .pick_file();
-                }
-                if ui.button("Choose version helper").clicked() {
-                    self.settings.history_helper = rfd::FileDialog::new()
-                        .add_filter("WorkshopHistory", &["exe"])
-                        .pick_file();
-                }
-            });
             ui.add_space(6.);
             if Self::primary(ui, "Save settings").clicked() {
                 let community = self
@@ -1696,29 +1733,40 @@ impl eframe::App for Launcher {
         ctx.request_repaint_after(Duration::from_millis(250));
         self.toolbar(ctx);
         self.install_dialog(ctx);
-        egui::TopBottomPanel::bottom("status")
-            .frame(
-                egui::Frame::new()
-                    .fill(Color32::from_rgb(27, 38, 52))
-                    .inner_margin(4.),
+        if self.busy
+            || self.error
+            || !matches!(
+                self.status.as_str(),
+                "Ready"
+                    | "Map details ready."
+                    | "Workshop catalog updated."
+                    | "Map versions are ready."
             )
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    if self.busy {
-                        ui.add(egui::Spinner::new().size(12.));
-                    }
-                    ui.add(
-                        egui::Label::new(RichText::new(&self.status).size(11.).color(
-                            if self.error {
-                                Color32::from_rgb(240, 130, 125)
-                            } else {
-                                MUTED
-                            },
-                        ))
-                        .wrap(),
-                    );
+        {
+            egui::TopBottomPanel::bottom("status")
+                .frame(
+                    egui::Frame::new()
+                        .fill(Color32::from_rgb(27, 38, 52))
+                        .inner_margin(4.),
+                )
+                .show(ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        if self.busy {
+                            ui.add(egui::Spinner::new().size(12.));
+                        }
+                        ui.add(
+                            egui::Label::new(RichText::new(&self.status).size(11.).color(
+                                if self.error {
+                                    Color32::from_rgb(240, 130, 125)
+                                } else {
+                                    MUTED
+                                },
+                            ))
+                            .wrap(),
+                        );
+                    });
                 });
-            });
+        }
         if self.page == Page::Library {
             self.library_actions(ctx);
         }

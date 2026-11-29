@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-29",
+  "release": "0.5.2",
+  "changes": [
+    "Remove manual tool-selection controls from player settings",
+    "Exclude host-pilot, live-check and smoke-test command handlers/code from default feature builds",
+    "Replace agent-reporting column with status; show address/version only inside Server details",
+    "Shorten compatibility labels without inventing verified compatibility",
+    "Hide idle status chatter and add an ordinary empty-server screen"
+  ],
+  "checks": {
+    "rustTests": {
+      "passed": 13,
+      "failed": 0
+    },
+    "developerToolsFeature": "cargo check passed separately",
+    "releaseBuild": "passed",
+    "binaryInspection": "Diagnostic command arguments and manual helper-control labels absent from regular EXE",
+    "ui": [
+      "Both game builds detected",
+      "Settings contains only community and library controls",
+      "Default community retained"
+    ],
+    "existingHostProfiles": "No diagnostic pilot profiles in saved host list"
+  },
+  "scope": "Interface and build packaging; automatic Steam/file integrity and HTTPS checks retained. No player join or game-server shutdown attempted."
+}

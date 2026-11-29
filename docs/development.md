@@ -46,3 +46,13 @@ All game binaries, game runtimes, Workshop packages, credentials, local server l
 | `installer/windows/` | Historical C# playtest tooling; the current desktop app is Rust |
 
 [Compatibility overview](compatibility.md), [Update 22 map tests](update22-ttt-server.md), and [dated evidence](evidence/) preserve the scope and errors of each test. Older reports describe their original test state and may be superseded by later evidence. A reporting agent, running process, visible server row, map loading and a complete playable round are separate capabilities.
+
+## Diagnostic developer build
+
+The distributed player EXE omits diagnostic commands and host-pilot code. To run the developer checks explicitly, build with `--features developer-tools`, for example:
+
+```powershell
+cargo run --manifest-path launcher/Cargo.toml --features developer-tools -- --check-live report.json
+```
+
+Ordinary downloads use the default features and do not include these commands. Rust unit tests are compiled separately with `cargo test`. Integrity checks for installed game files and HTTPS community discovery remain part of the regular app.

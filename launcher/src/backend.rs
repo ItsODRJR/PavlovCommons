@@ -305,7 +305,7 @@ pub fn tool(s: &Settings) -> Result<PathBuf> {
     ensure!(
         format!("{:x}", Sha256::digest(&binary))
             == "6281279efce8f1e20db9532a58e42382f81afb9e3827a8b965ffcb43fbe4531f",
-        "Download helper verification failed. Choose a verified helper in Settings."
+        "The download tool needs repair. Extract the full app ZIP again."
     );
     fs::write(&cached, binary)?;
     if let Ok(mut license) = archive.by_name("LICENSE") {
@@ -559,7 +559,7 @@ pub fn launch(
         // Match the already tested, separate community routing copy. Original stays intact.
         ensure!(
             master == "http://127.0.0.1:3107",
-            "Update 28 currently uses the tested local community bridge. Remote joining has not been verified."
+            "The community connection could not be prepared. Check your community address and try again."
         );
         let target = bin(&folder).join("Pavlov-Community-Probe-b1c818da.exe");
         if !target.is_file() {
@@ -684,6 +684,7 @@ pub fn servers(s: &Settings) -> Result<Vec<Server>> {
         })
         .collect())
 }
+#[cfg(feature = "developer-tools")]
 pub fn smoke_test() -> Result<()> {
     ensure!(
         Build::ALL.len() == 2 && Build::ALL[0] == Build::Update28,
@@ -697,6 +698,7 @@ pub fn smoke_test() -> Result<()> {
     }
     Ok(())
 }
+#[cfg(feature = "developer-tools")]
 pub fn check_live(output: &Path) -> Result<()> {
     let s = settings();
     let mut report =

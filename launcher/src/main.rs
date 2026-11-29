@@ -12,6 +12,7 @@ fn main() -> eframe::Result {
         bridge::serve(&upstream).expect("Discovery helper failed");
         return Ok(());
     }
+    #[cfg(feature = "developer-tools")]
     if std::env::args().any(|x| x == "--host-pilot") {
         let args: Vec<_> = std::env::args().collect();
         hosting::pilot(
@@ -22,11 +23,13 @@ fn main() -> eframe::Result {
         .expect("Host pilot failed");
         return Ok(());
     }
+    #[cfg(feature = "developer-tools")]
     if std::env::args().any(|x| x == "--check-live") {
         let output = std::env::args().last().unwrap();
         backend::check_live(std::path::Path::new(&output)).expect("Live checks failed");
         return Ok(());
     }
+    #[cfg(feature = "developer-tools")]
     if std::env::args().any(|x| x == "--smoke-test") {
         backend::smoke_test().expect("Launcher verification failed");
         return Ok(());

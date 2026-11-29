@@ -26,7 +26,7 @@ For a selected historical map, subscribe to the item in Steam once so the game k
 
 Open **Servers** and select a listing to see its game build, map, player count and connection details. Players and servers need matching game builds and map revisions.
 
-**Reporting** means the host recently sent a status update. **Unknown** means the host has not supplied that information; it does not mean zero players. A visible listing alone does not confirm that you can connect.
+**Unknown** means the host has not supplied that information; it does not mean zero players. **Unavailable** means there is no recent status update. Select a server to see when it last updated and expand Server details if you need its address or server version.
 
 ## Choose your community
 

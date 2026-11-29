@@ -1,3 +1,10 @@
+# 0.5.2 — simpler player app (2026-11-29)
+
+- Remove manual helper controls and diagnostic commands from the normal app.
+- Simplify server rows to game, map, players and status; move extra server details behind an expandable section.
+- Replace developer/test phrasing with concise player-facing labels and a useful empty-server screen.
+- Hide idle status chatter while retaining progress, actionable errors, and automatic file checks.
+
 # 0.5.1 — default community (2026-11-29)
 
 - Use https://pavlov.itsodrjr.dev as the default directory and discovery community for both builds.

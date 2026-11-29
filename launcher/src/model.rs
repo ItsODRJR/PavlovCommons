@@ -220,6 +220,16 @@ pub struct ServerMap {
     pub mode: String,
 }
 impl Server {
+    pub fn status_label(&self) -> &'static str {
+        if !self.fresh() {
+            "Unavailable"
+        } else if self.online {
+            "Online"
+        } else {
+            "Unknown"
+        }
+    }
+
     pub fn matches(&self, b: Build) -> bool {
         self.build
             .to_lowercase()
@@ -245,17 +255,17 @@ pub fn population(servers: &[Server], b: Build) -> String {
         .filter(|s| s.matches(b) && s.online && s.fresh())
         .collect();
     if online.is_empty() {
-        return "No live player reports".into();
+        return "Players unavailable".into();
     }
     let known: Vec<_> = online.iter().filter_map(|s| s.players).collect();
     if known.is_empty() {
-        return "Player count unavailable".into();
+        return "Players unavailable".into();
     }
     let n: u64 = known.iter().sum();
     if known.len() < online.len() {
-        format!("{n}+ players reported")
+        format!("{n}+ players")
     } else {
-        format!("{n} players reported")
+        format!("{n} players")
     }
 }
 
@@ -283,6 +293,19 @@ pub struct HostMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn simple_status_never_promotes_unknown_or_stale_reports() {
+        let mut server = Server {
+            reporting: true,
+            last_report: Some(chrono::Utc::now().timestamp_millis()),
+            ..Default::default()
+        };
+        assert_eq!(server.status_label(), "Unknown");
+        server.online = true;
+        assert_eq!(server.status_label(), "Online");
+        server.last_report = Some(0);
+        assert_eq!(server.status_label(), "Unavailable");
+    }
     #[test]
     fn default_community_is_shared_and_legacy_migration_preserves_installs() {
         let fresh = Settings::default();
@@ -342,8 +365,8 @@ mod tests {
         };
         assert_eq!(
             population(&[s.clone()], Build::Update22),
-            "Player count unavailable"
+            "Players unavailable"
         );
-        assert_eq!(population(&[s], Build::Update28), "No live player reports");
+        assert_eq!(population(&[s], Build::Update28), "Players unavailable");
     }
 }

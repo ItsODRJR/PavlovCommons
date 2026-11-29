@@ -451,6 +451,7 @@ pub fn map_asset(pak: &Path) -> Result<String> {
     );
     Ok(maps.into_iter().next().unwrap())
 }
+#[cfg(feature = "developer-tools")]
 pub fn pilot(source: &Path, map_source: &Path, output: &Path) -> Result<()> {
     ensure!(
         sha256(&source.join("Pavlov/Binaries/Linux/PavlovServer"))?

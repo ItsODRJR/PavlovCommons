@@ -1,9 +1,13 @@
 [package]
 name = "pavlov-commons"
-version = "0.5.1"
+version = "0.5.2"
 license = "MIT"
 edition = "2024"
 description = "A community launcher for original Pavlov PCVR builds"
+
+[features]
+default = []
+developer-tools = []
 
 [dependencies]
 anyhow = "1"
