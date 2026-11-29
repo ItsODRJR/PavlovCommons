@@ -20,7 +20,7 @@ Open **Maps** to browse Steam Workshop, search by name, or paste a Workshop link
 
 Choose an upload date, download it, and select **Use this version**. The date filter helps find uploads from before your game build's release; it does not guarantee compatibility. Pictures and metadata describe the current Workshop upload and may differ from an older revision. Some old, private or removed uploads may be unavailable.
 
-For a selected historical map, subscribe to the item in Steam once so the game knows its location. On launch, Commons backs up the existing local map files and applies your selected revision. Steam may update subscribed files later; Commons checks and reapplies your selection on the next launcher-managed launch.
+Map choices are saved separately for each game build. Press Play and Commons finds your saved download, backs up installed files, and prepares that exact revision automatically. If Steam has never installed the item, its page opens: click Subscribe once and let Steam finish downloading. Commons waits up to three minutes and continues launching automatically. Steam may update subscribed files later; Commons checks and reapplies your build’s selection on the next launcher-managed launch. Missing or damaged versions are never silently replaced with another upload.
 
 ## Find servers
 

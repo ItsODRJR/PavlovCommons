@@ -503,8 +503,8 @@ impl Launcher {
         let b = s.selected;
         let maps = self.maps.clone();
         let selection = self.selections.get(b.key()).cloned().unwrap_or_default();
-        self.job("Getting your game ready…", move |_| {
-            api::launch(&s, b, &maps, &selection)?;
+        self.job("Getting your game ready…", move |notice| {
+            api::launch(&s, b, &maps, &selection, &notice)?;
             Ok(Event::Done(
                 "Game launched. Open Play Online and enable Community Servers.".into(),
             ))
@@ -1020,8 +1020,10 @@ impl Launcher {
                         .or_default()
                         .insert(map.id.clone(), v.content_id.clone());
                     self.persist();
-                    self.status =
-                        "Map version selected. Subscribe once in Steam before launching.".into();
+                    self.status = format!(
+                        "Map selected for {}. It will be prepared automatically when you play.",
+                        b.title()
+                    );
                 }
             } else if ui
                 .add_enabled(

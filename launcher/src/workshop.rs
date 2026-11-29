@@ -493,6 +493,11 @@ pub fn validate_map(v: &MapVersion) -> Result<PathBuf> {
         receipt["content"].as_str() == Some(&v.content_id),
         "The map download does not match the selected version."
     );
+    ensure!(
+        receipt["files"]["WindowsNoEditor.pak"].as_str().is_some()
+            || receipt["files"]["LinuxServer.pak"].as_str().is_some(),
+        "This map needs to be downloaded again."
+    );
     for (name, hash) in receipt["files"]
         .as_object()
         .context("Map verification missing")?
@@ -513,13 +518,42 @@ pub fn steam_libraries() -> Vec<PathBuf> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("C:/Program Files (x86)"))
         .join("Steam");
-    let mut libs = vec![steam.clone()];
-    if let Ok(text) = fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")) {
-        for l in text.lines() {
-            let parts: Vec<_> = l.split('"').collect();
-            if parts.get(1) == Some(&"path") {
-                if let Some(p) = parts.get(3) {
-                    libs.push(PathBuf::from(p.replace("\\\\", "\\")))
+    let mut roots = vec![steam];
+    #[cfg(windows)]
+    {
+        static REGISTERED: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+        if let Some(path) = REGISTERED.get_or_init(|| {
+            let output = hidden(Command::new("reg.exe").args([
+                "query",
+                r"HKCU\Software\Valve\Steam",
+                "/v",
+                "SteamPath",
+            ]))
+            .output()
+            .ok()?;
+            if !output.status.success() {
+                return None;
+            }
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .find_map(|line| {
+                    line.split_once("REG_SZ")
+                        .map(|(_, value)| PathBuf::from(value.trim()))
+                })
+                .filter(|p| p.join("steam.exe").is_file())
+        }) {
+            roots.push(path.clone());
+        }
+    }
+    let mut libs = roots.clone();
+    for steam in roots {
+        if let Ok(text) = fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")) {
+            for line in text.lines() {
+                let parts: Vec<_> = line.split('"').collect();
+                if parts.get(1) == Some(&"path") {
+                    if let Some(path) = parts.get(3) {
+                        libs.push(PathBuf::from(path.replace("\\\\", "\\")));
+                    }
                 }
             }
         }
@@ -528,52 +562,300 @@ pub fn steam_libraries() -> Vec<PathBuf> {
     libs.dedup();
     libs
 }
-pub fn activate(maps: &[MapItem], selection: &BTreeMap<String, String>) -> Result<()> {
+
+fn selected_source(settings: &Settings, map: &MapItem, content: &str) -> Result<PathBuf> {
+    let id = item_id(&map.id)?;
+    let content = item_id(content)?;
+    let version = map
+        .versions
+        .iter()
+        .find(|v| v.content_id == content)
+        .context("The selected map version is unavailable")?;
+    // Recover a moved library without substituting a different revision.
+    let candidates = [
+        Some(settings.library.join("Maps").join(&id).join(&content)),
+        version.folder.clone(),
+    ];
+    for folder in candidates.into_iter().flatten() {
+        let candidate = MapVersion {
+            folder: Some(folder.clone()),
+            ..version.clone()
+        };
+        if let Ok(source) = validate_map(&candidate) {
+            let receipt: Value = load(&source.join("commons-map.json"))?;
+            if receipt["item"].as_str() == Some(&id)
+                && receipt["files"]["WindowsNoEditor.pak"].as_str().is_some()
+                && source.join("WindowsNoEditor.pak").is_file()
+            {
+                return Ok(source);
+            }
+        }
+    }
+    bail!(
+        "{} needs its selected version downloaded again. Your other maps are safe.",
+        map.title
+    )
+}
+fn installed_target(libraries: &[PathBuf], id: &str) -> Option<PathBuf> {
+    libraries
+        .iter()
+        .map(|s| s.join("steamapps/workshop/content/555160").join(id))
+        .find(|p| {
+            p.join("WindowsNoEditor.pak").is_file()
+                && !p.ancestors().nth(5).is_some_and(|steam| {
+                    steam
+                        .join("steamapps/workshop/downloads/555160")
+                        .join(id)
+                        .exists()
+                })
+        })
+}
+fn install_selected(
+    source: &std::path::Path,
+    target: &std::path::Path,
+    backup: &std::path::Path,
+) -> Result<()> {
+    // Stage complete verified files before replacing anything. A failed copy leaves
+    // the current Steam files intact; a failed commit restores this map's files.
+    let stage = target.join(format!(".commons-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&stage)?;
+    let result = (|| -> Result<()> {
+        let mut changed = Vec::new();
+        for file in ["WindowsNoEditor.pak", "metadata.json"] {
+            let from = source.join(file);
+            let dest = target.join(file);
+            if !from.is_file() || (dest.is_file() && sha256(&from)? == sha256(&dest)?) {
+                continue;
+            }
+            fs::copy(&from, stage.join(file))?;
+            ensure!(
+                sha256(&from)? == sha256(&stage.join(file))?,
+                "The map could not be prepared. Try again."
+            );
+            changed.push(file);
+        }
+        if changed.is_empty() {
+            return Ok(());
+        }
+        fs::create_dir_all(backup)?;
+        let mut committed = Vec::new();
+        for file in changed {
+            let dest = target.join(file);
+            let previous = backup.join(file);
+            let existed = dest.is_file();
+            let commit = (|| -> Result<()> {
+                if existed {
+                    // Steam and the launcher library may live on different drives.
+                    fs::copy(&dest, &previous)?;
+                    ensure!(
+                        sha256(&dest)? == sha256(&previous)?,
+                        "Could not back up the installed map."
+                    );
+                    fs::rename(&dest, stage.join(format!("previous-{file}")))?;
+                }
+                if let Err(error) = fs::rename(stage.join(file), &dest) {
+                    if existed {
+                        fs::rename(stage.join(format!("previous-{file}")), &dest)
+                            .context("Could not restore the previous map file")?;
+                    }
+                    return Err(error.into());
+                }
+                Ok(())
+            })();
+            if let Err(error) = commit {
+                for (name, had_previous) in committed.into_iter().rev() {
+                    let current = target.join(name);
+                    fs::remove_file(&current).context("Could not roll back map setup")?;
+                    if had_previous {
+                        fs::rename(stage.join(format!("previous-{name}")), current)
+                            .context("Could not restore the previous map")?;
+                    }
+                }
+                return Err(error);
+            }
+            committed.push((file, existed));
+        }
+        Ok(())
+    })();
+    let _ = fs::remove_dir_all(&stage);
+    result
+}
+pub fn activate(
+    settings: &Settings,
+    build: Build,
+    maps: &[MapItem],
+    selection: &BTreeMap<String, String>,
+    notice: &Sender<String>,
+) -> Result<()> {
+    // Validate every requested revision before modifying any installed map.
+    let mut plans = Vec::new();
     for (id, content) in selection {
+        item_id(id)?;
         let map = maps
             .iter()
             .find(|m| &m.id == id)
             .context("A selected map is missing from your library")?;
-        let v = map
-            .versions
-            .iter()
-            .find(|v| &v.content_id == content)
-            .context("The selected map version is unavailable")?;
-        let source = validate_map(v)?;
-        ensure!(
-            source.join("WindowsNoEditor.pak").is_file(),
-            "This version does not include a Windows player map."
-        );
-        let target=steam_libraries().iter().map(|s|s.join("steamapps/workshop/content/555160").join(id)).find(|p|p.is_dir()).context("Subscribe to this map in Steam once, then choose Play again. Steam must know where this Workshop item is installed.")?;
+        plans.push((map, selected_source(settings, map, content)?));
+    }
+    let mut ready = Vec::new();
+    for (map, source) in plans {
+        let mut target = installed_target(&steam_libraries(), &map.id);
+        if target.is_none() {
+            let _ = notice.send(format!("Steam needs to install {} once. Click Subscribe in Steam; setup will continue automatically.", map.title));
+            open::that(format!("steam://url/CommunityFilePage/{}", item_id(&map.id)?))
+                .context("Could not open this map in Steam. Open its Steam page and subscribe, then try Play again.")?;
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_secs(180) {
+                std::thread::sleep(Duration::from_secs(1));
+                target = installed_target(&steam_libraries(), &map.id);
+                if target.is_some() {
+                    break;
+                }
+            }
+        }
+        let target = target.with_context(|| format!("Steam hasn't finished installing {}. Subscribe on its Steam page and let the download finish, then choose Play.", map.title))?;
+        ready.push((map, source, target));
+    }
+    for (map, source, target) in ready {
+        let _ = notice.send(format!("Preparing {} for {}…", map.title, build.title()));
         let backup = root()
             .join("MapBackups")
-            .join(id)
-            .join(chrono::Utc::now().format("%Y%m%dT%H%M%S").to_string());
-        for file in ["WindowsNoEditor.pak", "LinuxServer.pak", "metadata.json"] {
-            let from = source.join(file);
-            let dest = target.join(file);
-            if !from.is_file() {
-                continue;
-            }
-            if dest.is_file() && sha256(&from)? == sha256(&dest)? {
-                continue;
-            }
-            fs::create_dir_all(&backup)?;
-            if dest.is_file() {
-                fs::copy(&dest, backup.join(file))?;
-            }
-            fs::copy(&from, &dest)?;
-            ensure!(
-                sha256(&from)? == sha256(&dest)?,
-                "The map could not be installed. Try again."
-            );
-        }
+            .join(&map.id)
+            .join(uuid::Uuid::new_v4().to_string());
+        install_selected(&source, &target, &backup)?;
     }
     Ok(())
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    struct MapFixture(PathBuf);
+    impl MapFixture {
+        fn new() -> Self {
+            let p = std::env::temp_dir().join(format!("commons-map-test-{}", uuid::Uuid::new_v4()));
+            fs::create_dir(&p).unwrap();
+            Self(p)
+        }
+        fn revision(&self, id: &str, content: &str, bytes: &[u8]) -> MapVersion {
+            let folder = self.0.join("Maps").join(id).join(content);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("WindowsNoEditor.pak"), bytes).unwrap();
+            fs::write(folder.join("metadata.json"), content.as_bytes()).unwrap();
+            save(
+                &folder.join("commons-map.json"),
+                &json!({"item":id,"content":content,"files":{
+                    "WindowsNoEditor.pak":sha256(&folder.join("WindowsNoEditor.pak")).unwrap(),
+                    "metadata.json":sha256(&folder.join("metadata.json")).unwrap()
+                }}),
+            )
+            .unwrap();
+            MapVersion {
+                content_id: content.into(),
+                timestamp: 0,
+                folder: Some(folder),
+            }
+        }
+    }
+    impl Drop for MapFixture {
+        fn drop(&mut self) {
+            if self.0.parent() == Some(std::env::temp_dir().as_path())
+                && self
+                    .0
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("commons-map-test-")
+                && !self.0.is_symlink()
+            {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+    }
+    #[test]
+    fn moved_library_recovers_only_the_exact_selected_item_and_revision() {
+        let f = MapFixture::new();
+        let v = f.revision("123", "456", b"correct revision");
+        let source = v.folder.clone().unwrap();
+        let map = MapItem {
+            id: "123".into(),
+            title: "Town".into(),
+            versions: vec![MapVersion {
+                folder: Some(f.0.join("old-location")),
+                ..v
+            }],
+            ..Default::default()
+        };
+        let settings = Settings {
+            library: f.0.clone(),
+            ..Default::default()
+        };
+        assert_eq!(selected_source(&settings, &map, "456").unwrap(), source);
+        assert!(selected_source(&settings, &map, "789").is_err());
+        let mut wrong = map.clone();
+        wrong.id = "999".into();
+        wrong.versions[0].folder = Some(source.clone());
+        assert!(selected_source(&settings, &wrong, "456").is_err());
+        fs::write(source.join("WindowsNoEditor.pak"), b"damaged").unwrap();
+        assert!(selected_source(&settings, &map, "456").is_err());
+    }
+    #[test]
+    fn changing_build_revision_preserves_sources_and_backs_up_the_previous_version() {
+        let f = MapFixture::new();
+        let a = f.revision("123", "456", b"classic map").folder.unwrap();
+        let b = f.revision("123", "789", b"newer map").folder.unwrap();
+        let target = f.0.join("installed");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("WindowsNoEditor.pak"), b"steam version").unwrap();
+        let first = f.0.join("backup-a");
+        let second = f.0.join("backup-b");
+        install_selected(&a, &target, &first).unwrap();
+        install_selected(&b, &target, &second).unwrap();
+        assert_eq!(
+            fs::read(first.join("WindowsNoEditor.pak")).unwrap(),
+            b"steam version"
+        );
+        assert_eq!(
+            fs::read(second.join("WindowsNoEditor.pak")).unwrap(),
+            b"classic map"
+        );
+        assert_eq!(
+            fs::read(target.join("WindowsNoEditor.pak")).unwrap(),
+            b"newer map"
+        );
+        assert_eq!(
+            fs::read(a.join("WindowsNoEditor.pak")).unwrap(),
+            b"classic map"
+        );
+        let unchanged = f.0.join("unchanged");
+        install_selected(&b, &target, &unchanged).unwrap();
+        assert!(!unchanged.exists());
+    }
+    #[test]
+    fn failed_map_commit_restores_the_existing_player_package() {
+        let f = MapFixture::new();
+        let source = f.revision("123", "456", b"new package").folder.unwrap();
+        let target = f.0.join("installed");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("WindowsNoEditor.pak"), b"existing package").unwrap();
+        fs::create_dir(target.join("metadata.json")).unwrap();
+        assert!(install_selected(&source, &target, &f.0.join("backup")).is_err());
+        assert_eq!(
+            fs::read(target.join("WindowsNoEditor.pak")).unwrap(),
+            b"existing package"
+        );
+    }
+    #[test]
+    fn empty_or_in_progress_steam_folders_are_not_treated_as_installed() {
+        let f = MapFixture::new();
+        let target = f.0.join("steamapps/workshop/content/555160/123");
+        fs::create_dir_all(&target).unwrap();
+        assert!(installed_target(&[f.0.clone()], "123").is_none());
+        fs::write(target.join("WindowsNoEditor.pak"), b"map").unwrap();
+        assert_eq!(installed_target(&[f.0.clone()], "123"), Some(target));
+        fs::create_dir_all(f.0.join("steamapps/workshop/downloads/555160/123")).unwrap();
+        assert!(installed_target(&[f.0.clone()], "123").is_none());
+    }
     #[test]
     fn unavailable_or_unrelated_items_do_not_become_maps() {
         assert!(from_record(&json!({"result":9}), "123").is_err());

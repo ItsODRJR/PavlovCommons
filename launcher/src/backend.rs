@@ -513,6 +513,7 @@ pub fn launch(
     b: Build,
     maps: &[MapItem],
     selected: &std::collections::BTreeMap<String, String>,
+    notice: &Sender<String>,
 ) -> Result<()> {
     ensure!(
         !running("Pavlov-Win64-Shipping.exe") && !running("Pavlov-Community-Probe-b1c818da.exe"),
@@ -537,7 +538,11 @@ pub fn launch(
         health.status().is_success(),
         "Your community is unavailable. Try again shortly."
     );
-    crate::workshop::activate(maps, selected)?;
+    crate::workshop::activate(s, b, maps, selected, notice)?;
+    ensure!(
+        !running("Pavlov-Win64-Shipping.exe") && !running("Pavlov-Community-Probe-b1c818da.exe"),
+        "Pavlov was opened while maps were being prepared. Close it, then choose Play again."
+    );
     let config = data_root()
         .parent()
         .unwrap()
