@@ -31,14 +31,16 @@ test('real HTTP profile supports two simulated U22 workers and resumes credentia
   const a=await request('/v2/server/find/datacenter/TDM/America',settings),b=await request('/v2/server/find/datacenter/SND/Europe',settings);
   assert.equal(a.status,200);assert.equal(b.status,200);
   assert.equal((await request('/v1/server/query/America/19320/'+w1.key,undefined,true)).body.id,a.body.id);
-  assert.equal((await request('/v1/server/query/Europe/19330/'+w2.key,undefined,true)).body.id,b.body.id);
+  const assignment=(await request('/v1/server/query/Europe/19330/'+w2.key,undefined,true)).body;
+  assert.equal(assignment.id,b.body.id);
+  assert.notEqual(assignment.key,w2.key);
   assert.equal((await request('/v1/server/ready/'+b.body.id+'/'+w1.key,undefined,true)).status,403);
   assert.equal((await request('/v1/server/ready/'+b.body.id+'/'+w2.key,undefined,true)).status,200);
-  assert.equal((await request('/v1/server/join/'+b.body.id+'/76561198000000000')).body.connectUrl,'open 10.0.0.2:19330');
+  assert.equal((await request('/v1/server/join/'+b.body.id+'/76561198000000000')).body.connectUrl,'open 10.0.0.2:19330?key='+assignment.key);
   await stop();await start(state);
   assert.equal(JSON.parse(await readFile(join(state,'client.json'),'utf8')).token,client.token);
   assert.equal(JSON.parse(await readFile(join(state,'workers/two.json'),'utf8')).key,w2.key);
   assert.equal((await request('/v1/server/report/'+b.body.id+'/'+w2.key+'/Europe/datacenter/Datacenter/SND/1',undefined,true)).status,200);
-  assert.equal((await request('/v1/server/join/'+b.body.id+'/76561198000000000')).body.connectUrl,'open 10.0.0.2:19330');
+  assert.equal((await request('/v1/server/join/'+b.body.id+'/76561198000000000')).body.connectUrl,'open 10.0.0.2:19330?key='+assignment.key);
  }finally{await stop();assert(basename(folder).startsWith('commons-native-cli-'));assert.equal(await realpath(folder),folder);await rm(folder,{recursive:true,force:true});}
 });

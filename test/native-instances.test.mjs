@@ -38,10 +38,14 @@ test('original Update 22 paths translate create, dispatch, actual readiness, joi
   assert.equal(h.legacy.client(h.request('/v1/server/find/status/'+s.id)).status,'FULFILLING');
   h.legacy.worker(h.request('/v1/server/ready/'+s.id+'/'+key));
   assert.equal(h.legacy.client(h.request('/v1/server/find/status/'+s.id)).gameSession,s.id);
-  assert.equal(h.legacy.client(h.request('/v1/server/join/'+s.id+'/76561198000000000')).connectUrl,'open 172.19.1.2:19320');
+  assert.equal(h.legacy.client(h.request('/v1/server/join/'+s.id+'/76561198000000000')).connectUrl,'open 172.19.1.2:19320?key='+assigned.key);
+  assert.notEqual(assigned.key,key);
+  assert.throws(()=>h.adapter.connectUrl('another-session',{legacySessionKey:true}),/readiness/);
+  assert.equal(h.adapter.connectUrl(s.id),'open 172.19.1.2:19320');
   assert.equal(h.legacy.client(h.request('/v1/server/get/full/'+s.id)).map,'datacenter');
   h.legacy.worker(h.request('/v1/server/report/'+s.id+'/'+key+'/America/datacenter/Datacenter/TDM/1'));
   h.legacy.worker(h.request('/v1/server/terminate/'+s.id+'/'+key));
+  assert.throws(()=>h.adapter.connectUrl(s.id,{legacySessionKey:true}),/readiness/);
   assert.throws(()=>h.legacy.client(h.request('/v1/server/find/status/'+s.id)),/ended/);
   assert.throws(()=>h.legacy.client(h.request('/v1/server/query/America/19320/'+key)),/Unknown/);
  }finally{h.db.close();}

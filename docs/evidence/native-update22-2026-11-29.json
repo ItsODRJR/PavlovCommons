@@ -58,10 +58,10 @@
     "credentialsRecorded": false
   },
   "capabilities": {
-    "clientLaunch": "Native lobby candidate prepared; original client hash validated. Live test pending manual helper opening.",
+    "clientLaunch": "live-tested: original Update 22 client reached native lobby create, status and join",
     "dedicatedStartup": "live-tested: engine initialized, ServerIdle and Datacenter loaded, StartPlay called",
     "nativeDiscoveryAssignment": "live-tested: original query URL, flat assignment accepted, original readiness/report URLs received",
-    "nativeConnection": "blocked pending live client test; separate adapter and helper built",
+    "nativeConnection": "failed first live attempt: original PreLogin rejected missing match key; corrected response pending player retry",
     "nativeWorkshopLoading": "blocked pending a real native Workshop test; no content was deployed by this change",
     "nativeMapRotationReconnect": "blocked pending player/Workshop tests"
   },
@@ -78,5 +78,17 @@
     "Legacy worker keys and player/session URL parameters are redacted from evidence.",
     "No binaries, Workshop files or private state are part of the repository changes.",
     "Two players, external reachability, native Workshop rotation and lobby-owner transfer remain unverified."
-  ]
+  ],
+  "clientAttempt": {
+    "timeUtc": "2026-11-29T20:36:11Z",
+    "map": "datacenter",
+    "mode": "DM",
+    "createStatusJoinHttp": 200,
+    "nativeUdpConnectionAccepted": true,
+    "failure": "PreLogin failure: Not authorized to join this game session",
+    "loginOptionKeyPresent": false,
+    "correction": "Update 22 join URL now carries the assigned match key as the native key option; original PreLogin check unchanged.",
+    "correctionVerification": "Six adapter/HTTP/restart tests passed; real player retry pending.",
+    "credentialsRecorded": false
+  }
 }
