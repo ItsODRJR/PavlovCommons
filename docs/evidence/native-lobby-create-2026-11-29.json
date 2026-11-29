@@ -136,7 +136,9 @@
       ],
       "authenticationHeaderName": "ServerKey",
       "observedPort": 19280,
-      "observedRegion": "America"
+      "observedRegion": "America",
+      "contentType": "text/json",
+      "versionHeader": "0.95.30"
     },
     "reports": [
       {
@@ -170,5 +172,11 @@
     "startPlay": true,
     "clientJoinAttemptedInBoundedProbe": false,
     "probeOwnedProcessesExited": true
+  },
+  "nativeHeaderRegression": {
+    "observed": "Original U28 dispatch uses Content-Type: text/json; native version 0.95.30",
+    "failure": "Worker ingress returned 415 while requiring application/json; worker exhausted retries and exited. Client helper had the same restrictive check and omitted its rejection from the recorder.",
+    "fix": "Accept exact text/json and application/json media types. Preserve browser-Origin rejection and reject browser form/plain media types. Record rejected native requests and display response codes in the developer pilot console.",
+    "nativePlayerRetest": "pending"
   }
 }

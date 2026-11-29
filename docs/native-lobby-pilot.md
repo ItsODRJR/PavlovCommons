@@ -35,3 +35,7 @@ The recorder saves bounded field shapes and response statuses, without headers o
 [Steam documents automatic lobby-owner transfer](https://partner.steamgames.com/doc/api/ISteamMatchmaking). That is separate from transferring a running game process or its state. The coordinator's cancellation test preserves a simulated established match when a waiting/lobby request is cancelled; it is not evidence that Pavlov host migration works. A dedicated match's lifetime should be independent of which player owns the lobby.
 
 The launcher-side Quick Session draft was saved privately and excluded from this change because it does not satisfy native in-game hosting. The existing community-server hosting flow remains available.
+
+## Native media type regression
+
+The unchanged U28 worker sends `Content-Type: text/json` with native `version: 0.95.30`. An application/json-only check incorrectly returned HTTP 415 until the worker exhausted its retries; the client helper had the same restrictive check and did not record early HTTP 403 rejections. Both pilot HTTP boundaries now accept the exact JSON media types `text/json` and `application/json`. Browser-Origin requests and simple browser form/plain content types remain rejected. The developer pilot console now shows startup text and native response codes. The corrected client handoff still needs a real player retest.

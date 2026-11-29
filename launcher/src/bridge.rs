@@ -13,6 +13,12 @@ use std::{
 fn fingerprint(upstream: &str) -> String {
     format!("{:x}", Sha256::digest(upstream.as_bytes()))
 }
+#[cfg(feature = "developer-tools")]
+fn native_json_type(value: &str) -> bool {
+    value.trim().split(';').next().is_some_and(|mime| {
+        mime.eq_ignore_ascii_case("application/json") || mime.eq_ignore_ascii_case("text/json")
+    })
+}
 fn response(stream: &mut TcpStream, status: u16, body: &[u8]) -> Result<()> {
     write!(
         stream,
@@ -51,11 +57,7 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
                     browser_origin = true;
                 }
                 if key.eq_ignore_ascii_case("content-type") {
-                    native_json = value
-                        .trim()
-                        .split(';')
-                        .next()
-                        .is_some_and(|v| v.eq_ignore_ascii_case("application/json"));
+                    native_json = native_json_type(value);
                 }
             }
             if key.eq_ignore_ascii_case("transfer-encoding") {
@@ -92,6 +94,7 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
     #[cfg(feature = "developer-tools")]
     if crate::native_session_pilot::client_route(parts[0], &normalized) {
         if browser_origin || !native_json {
+            crate::session_probe::record(parts[0], &normalized, &body, 403);
             return response(&mut stream,403,b"{\"result\":\"Error\",\"error\":\"Native pilot origin or content type rejected\"}");
         }
         match crate::native_session_pilot::forward(parts[0], &normalized, &body) {
@@ -262,6 +265,16 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "developer-tools")]
+    #[test]
+    fn native_json_accepts_measured_u28_type_without_accepting_browser_form_types() {
+        for value in ["text/json", "application/json", " text/json; charset=utf-8"] {
+            assert!(native_json_type(value));
+        }
+        for value in ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data", "text/jsonp", ""] {
+            assert!(!native_json_type(value));
+        }
+    }
     #[test]
     fn only_owned_matching_ports_change_in_the_local_response() {
         let original = serde_json::json!({"result":"Success","servers":[

@@ -27,6 +27,8 @@ fn main() -> eframe::Result {
             })
     {
         let community = backend::settings().directory;
+        eprintln!("Pavlov lobby pilot: listening on 127.0.0.1:3107");
+        eprintln!("Keep this window open. Lobby requests and their response codes appear below.");
         let result = bridge::serve(&community, 3107);
         if let Err(error) = result {
             let folder = backend::root().join("Diagnostics");

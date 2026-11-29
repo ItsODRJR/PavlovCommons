@@ -27,7 +27,7 @@ function handler(workerIngress=false){return async(req,res)=>{
     if(req.headers.host!==expected||req.headers['x-forwarded-for']||req.headers['x-commons-client-ip']||req.headers.origin&&req.headers.origin!=='http://'+expected)throw Object.assign(Error('Pilot origin rejected'),{status:403});
     if(req.method==='GET'&&req.url==='/_commons/native-health')answer={pilot:true,scope:'loopback-only',gameServerAssigned:false,joinWireVerified:false};
     else {
-      if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))throw Object.assign(Error('JSON required'),{status:415});
+      if(!/^(?:application|text)\/json(?:;|$)/i.test((req.headers['content-type']||'').trim()))throw Object.assign(Error('JSON required'),{status:415});
       let bytes=0;const chunks=[];
       for await(const c of req){bytes+=c.length;if(bytes>32768)throw Object.assign(Error('Request too large'),{status:413});chunks.push(c);}
       let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Object.assign(Error('Invalid JSON'),{status:400});}
@@ -54,12 +54,14 @@ console.log('Private configuration directory: '+folder);
 async function close(){if(workerServer)await new Promise(r=>workerServer.close(r));await new Promise(r=>server.close(r));db.close();}
 if(check) {
   try {
-    async function post(path,body,provider=false) {
-      const r=await fetch(origin+'/sessions/v1/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(provider?providerToken:pilotToken),...(provider?{'X-Commons-Provider':'pilot-provider'}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(3000)});
+    async function post(path,body,provider=false,contentType='application/json') {
+      const r=await fetch(origin+'/sessions/v1/'+path,{method:'POST',headers:{'Content-Type':contentType,Authorization:'Bearer '+(provider?providerToken:pilotToken),...(provider?{'X-Commons-Provider':'pilot-provider'}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(3000)});
       return {status:r.status,...await r.json()};
     }
-    const created=await post('create',{map:'datacenter',mode:'SND',region:'America',settings:{bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'}});
+    const created=await post('create',{map:'datacenter',mode:'SND',region:'America',settings:{bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'}},false,'text/json');
     if(created.status!==200||created.session.status!=='Pending')throw Error('Session was not queued');
+    const plain=await post('status',{id:created.session.id},false,'text/plain');
+    if(plain.status!==415)throw Error('Browser simple content type was accepted');
     const assignment=await post('server/dispatch',{},true);
     if(assignment.session?.id!==created.session.id)throw Error('Wrong provider assignment');
     await post('server/report',{id:created.session.id,dispatchKey:assignment.session.key,status:'InProgress',progress:0.5,source:'simulator'},true);

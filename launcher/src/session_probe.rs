@@ -49,6 +49,7 @@ pub fn record(method: &str, path: &str, body: &[u8], response_status: u16) {
     {
         return;
     }
+    eprintln!("Native lobby: {method} {path} -> HTTP {response_status}");
     let schema = serde_json::from_slice::<Value>(body)
         .ok()
         .map(|v| shape(&v, 0));
