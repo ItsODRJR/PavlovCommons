@@ -61,3 +61,5 @@ Ordinary downloads use the default features and do not include these commands. R
 For the isolated simulated-game transport demo, run `cargo test --locked --manifest-path relay-core/Cargo.toml` and `node scripts/relay-demo.mjs --check`. See [relay hosting](relay-hosting.md) and its [dated evidence](evidence/automatic-relay-2026-11-29.json).
 
 Upload only the Windows app ZIP as a release asset. GitHub already supplies source downloads for the release tag; do not upload a duplicate source ZIP or a separate checksum file. Bundled third-party sources and license notices stay inside the Windows ZIP.
+
+The Windows ZIP root contains `PavlovCommons.exe`, `Tools/`, `WorkshopHistory/` and `Licenses/`. Documentation stays on GitHub; license notices and corresponding tool sources are grouped under `Licenses/`. The package does not include a file-inventory JSON.
