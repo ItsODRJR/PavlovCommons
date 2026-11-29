@@ -98,16 +98,77 @@
     "lobbyCreation": "live-tested; player created a native lobby",
     "startRequest": "live-tested; native POST reached the adapter and received HTTP 501",
     "coordinator": "live-tested HTTP with simulated provider; queue, scoped dispatch, progress, cancellation and verification gate passed",
-    "nativeGameServerAssignment": "blocked; no documented or live-tested native dispatcher override or join-key contract identified in this bounded pass",
-    "nativePlayerJoin": "blocked; original game-server handoff has not been completed",
+    "nativeGameServerAssignment": "live-tested; unchanged original U28 server accepted an isolated Datacenter/SND assignment through native SERVERKEY/MSURL flags, loaded the map, started play and reported Fullfilled",
+    "nativePlayerJoin": "pending live player trial; connectUrl identified by read-only callback inspection; original client/server handshake remains unverified",
     "lobbyOwnershipTransfer": "documented only by Steam; not tested with two players",
     "gameHostMigration": "blocked; no game-state migration implemented or verified"
   },
   "limits": [
     "Request records contain field names/types, not values or authentication headers.",
     "Provider authorization and dispatchKey fields in the new coordinator are community pilot extensions, not claims about the original server wire format.",
-    "The pilot refuses Fullfilled by default until native handoff verification.",
+    "The default coordinator refuses Fullfilled. An explicit isolated --native-trial permits readiness only from its authenticated original-worker adapter; this is a test opt-in, not a verified player handshake.",
     "No client, Steam SDK, server or anti-cheat binary was changed during this investigation.",
     "The public directory and v0.8.0 release were not changed to advertise native lobby support."
-  ]
+  ],
+  "nativeServer": {
+    "app": 622970,
+    "depot": 622971,
+    "manifest": "6227886927471103421",
+    "build": 8076883,
+    "sha256": "67f625779f0459625935b9c4a85d26c964c4ea34e61537f911f349b1690f0c2e",
+    "sdkMatchesSteamManifest": true,
+    "sdkSha256": "deec7f5fe1f9fd0f6fb16da3634e13c214eb30ca97c7eff89e5e673a85cbeb54",
+    "launchFlags": [
+      "SERVERKEY",
+      "MSURL",
+      "REGION",
+      "MAXTRIES",
+      "userdir"
+    ],
+    "launchFailureBeforeUserDirOverride": "EOS SDK Invalid CacheDirectory supplied; UOnlineManager::Init assertion, SIGSEGV, exit -11",
+    "workaround": "Absolute short Linux userdir; no executable or SDK changes",
+    "dispatch": {
+      "method": "POST",
+      "path": "/sessions/v1/server/dispatch",
+      "bodyFields": [
+        "port",
+        "region"
+      ],
+      "authenticationHeaderName": "ServerKey",
+      "observedPort": 19280,
+      "observedRegion": "America"
+    },
+    "reports": [
+      {
+        "bodyFields": [
+          "id"
+        ]
+      },
+      {
+        "bodyFields": [
+          "id",
+          "maxPlayerCount",
+          "playerCount",
+          "status"
+        ],
+        "status": "Fullfilled",
+        "playerCount": 0,
+        "maxPlayerCount": 10
+      },
+      {
+        "bodyFields": [
+          "id",
+          "maxPlayerCount",
+          "playerCount"
+        ],
+        "playerCount": 0,
+        "maxPlayerCount": 10
+      }
+    ],
+    "engineInitialized": true,
+    "serverIdleLoaded": true,
+    "startPlay": true,
+    "clientJoinAttemptedInBoundedProbe": false,
+    "probeOwnedProcessesExited": true
+  }
 }

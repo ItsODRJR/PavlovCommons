@@ -2,7 +2,7 @@
 
 Update 28's real **Start** request was captured on November 29, 2026. It posts `map`, `mode`, `region` and match `settings` to `/sessions/v1/create`. The existing discovery adapter returns HTTP 501. That is a confirmed missing feature, rather than a headset setting. See the [redacted evidence](evidence/native-lobby-create-2026-11-29.json).
 
-The new coordinator implements a real persistent queue, scoped provider assignments, reconnecting to an assignment after restart, progress, cancellation and expiry. It is a **separate loopback development service**, not part of the public directory. Its ready/join response remains gated by default. The game server's native dispatch connection and join-key format have not been verified; no native match has started through it.
+The new coordinator implements a real persistent queue, scoped provider assignments, reconnecting to an assignment after restart, progress, cancellation and expiry. It is a **separate loopback development service**, not part of the public directory. Its ready/join response remains gated by default. The unchanged original U28 server has now accepted a native assignment, loaded Datacenter, started play and reported `Fullfilled`. A player connection through the native lobby remains under test.
 
 ## Reproduce the verified part
 
@@ -26,9 +26,9 @@ The recorder saves bounded field shapes and response statuses, without headers o
 
 ## What still has to work
 
-1. Configure an original dedicated server's native dispatcher to talk to the coordinator using a documented or live-tested interface. Static client code exposes dispatch/report routes, but that is not proof of a supported server URL override.
-2. Measure the server's native dispatch/report authentication and settings contract. The pilot's provider token and `dispatchKey` are **community extensions**, not an inferred official authentication format.
-3. Verify the native join-key encoding and original client/server handshake. The default coordinator refuses `Fullfilled` until this is established. A successful-looking JSON response must not substitute for a real server.
+1. **Verified:** stock server flags `-SERVERKEY`, `-MSURL`, `-REGION` and `-MAXTRIES` enable its native dispatcher. Dispatch uses a `ServerKey` header and a JSON `port`/`region` body. The server and EOS SDK match the downloaded Steam depot. An absolute Linux `-userdir` avoids the observed invalid EOS cache-directory crash.
+2. **Verified server assignment:** the original worker accepted `session` with map/mode/settings/id/key. Its first report contains only `id`; readiness adds `status: Fullfilled` and player counts; later reports omit status. The isolated native-worker adapter authenticates and merges these partial reports. The internal provider token and `dispatchKey` remain community extensions, separate from the original wire protocol.
+3. **Player test pending:** read-only inspection identifies `connectUrl` in the native join response. Verify this with the original client/server handshake. The default coordinator refuses `Fullfilled`. Explicit `--native-trial --native-address=<local-worker-IPv4>` adds a separate loopback worker ingress on port 3131; only an authenticated original-worker readiness report enables the test response. This opt-in does not claim that joining is already verified. No simulated provider is accepted as original-worker readiness.
 4. Observe the remaining client status/join/cancel request fields. The `id` shape used in the coordinator follows static callback inspection and fixtures; only create has been captured live. Empty team arrays are verified; nonempty team identity formats remain rejected.
 5. Run two players, including an original Workshop download, owner departure, match completion and map-change/reconnect before calling this supported.
 

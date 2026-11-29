@@ -5,18 +5,25 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {createNativeSessionPilot} from '../lib/native-session-pilot.mjs';
+import {createNativeWorkerPilot} from '../lib/native-worker-pilot.mjs';
 
 const check=process.argv.includes('--check');
+const nativeTrial=process.argv.includes('--native-trial');
+if(check&&nativeTrial)throw Error('The simulator check cannot enable a native trial');
+const nativeAddress=process.argv.find(v=>v.startsWith('--native-address='))?.split('=')[1];
+if(nativeTrial&&!nativeAddress)throw Error('Explicit local trial address required');
 const folder=resolve('.local','native-session-pilot-'+randomUUID());
 await mkdir(folder,{recursive:true,mode:0o700});
 const pilotToken=randomBytes(32).toString('hex'),providerToken=randomBytes(32).toString('hex');
 const db=new DatabaseSync(join(folder,'sessions.sqlite'));
-const coordinator=createNativeSessionPilot({db,pilotToken,providers:[{id:'pilot-provider',token:providerToken,maps:['datacenter'],modes:['SND'],regions:['America']}]});
-const server=http.createServer(async(req,res)=>{
+const coordinator=createNativeSessionPilot({db,pilotToken,allowUnverifiedNativeTrial:nativeTrial,providers:[{id:'pilot-provider',token:providerToken,maps:['datacenter'],modes:['SND'],regions:['America']}]});
+const workerKey=randomBytes(32).toString('hex');
+const worker=nativeTrial?createNativeWorkerPilot({coordinator,workerKey,providerToken,address:nativeAddress,port:19280}):null;
+function handler(workerIngress=false){return async(req,res)=>{
   res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');
   let status=200,answer;
   try {
-    const local=server.address(),expected='127.0.0.1:'+local.port;
+    const local=(workerIngress?workerServer:server).address(),expected='127.0.0.1:'+local.port;
     if(req.headers.host!==expected||req.headers['x-forwarded-for']||req.headers['x-commons-client-ip']||req.headers.origin&&req.headers.origin!=='http://'+expected)throw Object.assign(Error('Pilot origin rejected'),{status:403});
     if(req.method==='GET'&&req.url==='/_commons/native-health')answer={pilot:true,scope:'loopback-only',gameServerAssigned:false,joinWireVerified:false};
     else {
@@ -24,21 +31,27 @@ const server=http.createServer(async(req,res)=>{
       let bytes=0;const chunks=[];
       for await(const c of req){bytes+=c.length;if(bytes>32768)throw Object.assign(Error('Request too large'),{status:413});chunks.push(c);}
       let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw Object.assign(Error('Invalid JSON'),{status:400});}
-      answer=coordinator.route({path:req.url,method:req.method,body,headers:req.headers,remoteAddress:req.socket.remoteAddress});
+      const request={path:req.url,method:req.method,body,headers:req.headers,remoteAddress:req.socket.remoteAddress};
+      answer=workerIngress?worker.route(request):coordinator.route(request);
+      if(!workerIngress&&worker&&req.url==='/sessions/v1/join')answer={result:'Success',connectUrl:worker.connectUrl(body.id)};
     }
   }catch(error){status=error.status||500;answer={result:'Error',error:status===500?'Native pilot request failed':error.message};}
   res.writeHead(status);res.end(JSON.stringify(answer));
-});
+};}
+const server=http.createServer(handler());
+const workerServer=worker?http.createServer(handler(true)):null;
 server.requestTimeout=5000;server.headersTimeout=5000;server.maxConnections=16;server.maxHeadersCount=32;
 const port=check?0:3130;
 await new Promise((yes,no)=>{server.once('error',no);server.listen(port,'127.0.0.1',yes);});
+if(workerServer){workerServer.requestTimeout=5000;workerServer.headersTimeout=5000;workerServer.maxConnections=4;workerServer.maxHeadersCount=32;await new Promise((yes,no)=>{workerServer.once('error',no);workerServer.listen(3131,'127.0.0.1',yes);});}
 const origin='http://127.0.0.1:'+server.address().port;
 await writeFile(join(folder,'client.json'),JSON.stringify({enabled:true,origin,token:pilotToken}),{mode:0o600});
 await writeFile(join(folder,'provider.json'),JSON.stringify({origin,id:'pilot-provider',token:providerToken}),{mode:0o600});
+if(worker)await writeFile(join(folder,'worker.json'),JSON.stringify({origin:'http://127.0.0.1:3131',key:workerKey,port:19280,region:'America'}),{mode:0o600});
 console.log('Native session coordinator pilot: '+origin);
-console.log('No game binaries are launched; native join-key verification is disabled.');
+console.log(nativeTrial?'ISOLATED NATIVE TRIAL: readiness requires an authenticated original worker report; player handshake remains under test.':'No game binaries are launched; native join-key verification is disabled.');
 console.log('Private configuration directory: '+folder);
-async function close(){await new Promise(r=>server.close(r));db.close();}
+async function close(){if(workerServer)await new Promise(r=>workerServer.close(r));await new Promise(r=>server.close(r));db.close();}
 if(check) {
   try {
     async function post(path,body,provider=false) {
