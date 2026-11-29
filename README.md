@@ -1,5 +1,9 @@
 # Pavlov Commons
 
+> **Very new project — work in progress.** Pavlov Commons is in early development. Expect bugs, incomplete features, and changes as we build and test it together.
+
+We're looking to grow a community of people interested in classic Pavlov: players, testers, server hosts, map creators, and developers are all welcome. Follow development, share ideas, help test, or just come hang out in our [Discord community](https://discord.gg/MkKGgjwZpj).
+
 An independent, community-operated network for original **Pavlov PCVR Update 28** (recommended) and **Update 22** (classic). Players install separate Steam-owned builds, browse Workshop maps and historical uploads, and find independently hosted servers. Operators keep control of their own Linux game servers.
 
 **Experimental community release.** One-player local joining/movement has been tested on Update 22 with September 2019 ttt_town, and joining/interaction on Update 28 with Cooking. Full TTT rounds, outside-network two-player matches, and rotation/reconnect are **not verified**. This project is not affiliated with Vankrupt Games or Valve. It does not include games, Workshop packages, a Steam emulator, anti-cheat bypass, rankings or matchmaking.
