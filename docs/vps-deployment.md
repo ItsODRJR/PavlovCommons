@@ -1,5 +1,7 @@
 # Ubuntu VPS deployment
 
+For the native-lobby development branch, [prepare the authenticated HTTPS gateway and isolated America workers](production-native-lobbies.md) after this directory setup. That optional hosting extension requires licensed original server content and a new development launcher. Do not expose the developer pilot to enable it.
+
 This deploys the HTTPS directory, operator desk, outbound-agent enrollment API, and read-only game discovery. Game servers remain on independently controlled hosts. The VPS does not need Steam, Pavlov, Workshop packages, a headset, RCON passwords, or game-server administration access.
 
 ## Requirements

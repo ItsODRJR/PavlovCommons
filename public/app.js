@@ -396,7 +396,21 @@ async function publishSteam() {
     app.replaceChildren(el("h1","Server published"),el("p","Return to the app. Keep the server running to send status reports."),link("Open server page",result.url));
   }));
 }
-(location.pathname === "/publish"
+async function authorizeNativeLobbies() {
+  heading("Connect your launcher", "Authorize America lobby requests for this game build.");
+  const flow=new URL(location.href).searchParams.get("flow");
+  const data=await api("/lobbies/auth/preview?flow="+encodeURIComponent(flow));
+  app.append(el("p",data.build+" · Steam profile "+data.steamId));
+  app.append(el("p","This authorizes lobby requests. It does not replace game sign-in or verify a playable match.","notice"));
+  if(data.state==="verified")app.append(button("Authorize launcher",async()=>{
+    await api("/lobbies/auth/approve","POST",{id:flow});
+    app.replaceChildren(el("h1","Launcher authorized"),el("p","Return to the launcher."));
+  }));
+  else app.append(el("p","Return to the launcher, or start sign-in again if it expired."));
+}
+(location.pathname === "/lobby-sign-in"
+  ? authorizeNativeLobbies()
+  : location.pathname === "/publish"
   ? publishSteam()
   : location.pathname === "/operator"
     ? operator()

@@ -1,5 +1,7 @@
 # Native lobby instances
 
+For the new authenticated HTTPS client integration, see [production transport and operator setup](production-native-lobbies.md). The localhost pilot below remains private and must not be reverse-proxied or distributed to players. Existing released launchers do not gain remote lobby support by updating the directory alone.
+
 This is an isolated developer pilot. It is not enabled in the published player release or the public directory. Update 28 has local player connections through native lobby Start in SND and TDM. Update 22 has also completed a local Datacenter player join through native lobby Start, with the tester confirming it works.
 
 Each instance has a stable ID, its own credential and game port, and operator-declared maps, modes and regions. One instance handles one match at a time. Finished matches release their instance for the next lobby. Unsupported selections fail before entering the queue. A capability declaration is not evidence that a Workshop revision is compatible.

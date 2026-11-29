@@ -118,6 +118,8 @@ pub struct Launcher {
     delete_host: Option<String>,
     console_host: Option<String>,
     publish_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    lobby_signin_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    lobby_invite: String,
     console_text: String,
     last_console: Instant,
     total_pages: Option<u32>,
@@ -220,6 +222,8 @@ impl Launcher {
             delete_host: None,
             console_host: None,
             publish_cancel: None,
+            lobby_signin_cancel: None,
+            lobby_invite: String::new(),
             console_text: String::new(),
             last_console: Instant::now(),
             total_pages: None,
@@ -409,11 +413,13 @@ impl Launcher {
                 }
                 Event::Done(s) => {
                     self.publish_cancel = None;
+                    self.lobby_signin_cancel = None;
                     self.status = s;
                     self.hosts = hosting::hosts();
                 }
                 Event::Error(s) => {
                     self.publish_cancel = None;
+                    self.lobby_signin_cancel = None;
                     self.error = true;
                     self.status = s;
                 }
@@ -2152,6 +2158,52 @@ impl Launcher {
 
             if ui.small_button("Use Pavlov Commons default").clicked() {
                 self.settings.directory = DEFAULT_COMMUNITY.into();
+            }
+            ui.add_space(12.);
+            ui.strong("Native lobbies · America pilot");
+            ui.label("Use a development launcher with native lobby support. Existing releases do not support this flow.");
+            for build in Build::ALL {
+                ui.horizontal(|ui| {
+                    ui.label(build.title());
+                    let signed_in=crate::native_lobbies::has_authorization(&self.settings.directory,build);
+                    ui.label(if signed_in {"Authorized"} else {"Not signed in"});
+                    if ui.add_enabled(!self.busy,egui::Button::new("Sign in with Steam")).clicked() {
+                        let community=self.settings.directory.clone();let cancel=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                        self.lobby_signin_cancel=Some(cancel.clone());
+                        self.job("Opening Steam sign-in…",move |notice| {
+                            crate::native_lobbies::sign_in(&community,build,&notice,&cancel)?;
+                            Ok(Event::Done("Native lobby authorization saved. Launch the matching game build.".into()))
+                        });
+                    }
+                    if ui.add_enabled(!self.busy&&signed_in,egui::Button::new("Sign out")).clicked() {
+                        let community=self.settings.directory.clone();self.job("Revoking lobby authorization…",move |_| {
+                            crate::native_lobbies::sign_out(&community,build)?;Ok(Event::Done("Native lobby authorization revoked.".into()))
+                        });
+                    }
+                    if ui.add_enabled(!self.busy&&signed_in,egui::Button::new("Copy lobby invite")).clicked() {
+                        let community=self.settings.directory.clone();let context=self.ctx.clone();self.job("Creating a one-use lobby invitation…",move |_| {
+                            context.copy_text(crate::native_lobbies::invite(&community,build)?);
+                            Ok(Event::Done("One-use invitation copied. Share it privately; it expires in 10 minutes.".into()))
+                        });
+                    }
+                });
+            }
+            ui.add(egui::TextEdit::singleline(&mut self.lobby_invite).password(true).hint_text("Paste a lobby invitation"));
+            ui.horizontal(|ui| {
+                for build in Build::ALL {
+                    if ui.add_enabled(!self.busy,egui::Button::new(format!("Join invitation · {}",build.title()))).clicked() {
+                        let community=self.settings.directory.clone();let invitation=std::mem::take(&mut self.lobby_invite);
+                        self.job("Accepting lobby invitation…",move |_| {
+                            crate::native_lobbies::redeem(&community,build,&invitation)?;
+                            Ok(Event::Done("Invitation accepted. Join the owner's matching native game lobby.".into()))
+                        });
+                    }
+                }
+            });
+            if self.busy {
+                if let Some(cancel)=&self.lobby_signin_cancel {
+                    if ui.button("Cancel lobby sign-in").clicked(){cancel.store(true,std::sync::atomic::Ordering::Relaxed);}
+                }
             }
             ui.add_space(12.);
             ui.strong("Steam downloads");

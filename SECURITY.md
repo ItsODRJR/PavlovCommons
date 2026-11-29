@@ -1,5 +1,7 @@
 # Security
 
+The native-lobby development integration uses a separate Steam OpenID device flow, build-scoped expiring player tokens, lobby membership/invitations, and private per-build coordinators. Keep gateway/provider/worker credentials off player machines; never expose the localhost pilot or worker ingress. Windows player tokens use current-user DPAPI. Control-plane authorization is not proof of original game UDP/session enforcement or Pavlov ownership. See [native lobby production transport](docs/production-native-lobbies.md) for limits and the outside-player release gates.
+
 Use a supported, patched Node LTS and Ubuntu release. Follow [the VPS guide](docs/vps-deployment.md). Public email/password signup is disabled in production; create legacy operators offline. Steam-verified publishing is available separately without a Commons email/password account. Run the directory without root, behind HTTPS, with Node bound to loopback. Keep game RCON local to each host. Neither the directory nor launcher should receive RCON credentials from other operators.
 
 Report vulnerabilities using this repository's private GitHub security advisory channel when enabled. Do not post tokens, passwords, database copies or exploit payloads containing private data in public issues. If private reporting is unavailable, open an issue requesting a private contact without including vulnerability details.

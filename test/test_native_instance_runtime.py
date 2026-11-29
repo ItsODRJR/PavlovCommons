@@ -2,6 +2,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import io
 from pathlib import Path
 import tempfile
 import unittest
@@ -12,6 +13,15 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 
 class NativeRuntimeValidation(unittest.TestCase):
+    def test_native_logs_redact_both_credentials_and_bound_oversized_lines(self):
+        worker = 'a' * 64
+        assignment = 'b' * 64
+        lines = list(runtime.safe_log_lines(io.BytesIO(('worker=' + worker + ' match=' + assignment + '\n' + 'x' * 100000 + '\nnormal\n').encode()), worker))
+        output = ''.join(lines)
+        self.assertNotIn(worker, output)
+        self.assertNotIn(assignment, output)
+        self.assertIn('oversized native log line omitted', output)
+        self.assertTrue(output.endswith('normal\n'))
     def test_build_hash_worker_identity_and_local_origin_are_bound_before_process_start(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

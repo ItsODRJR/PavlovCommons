@@ -6,6 +6,7 @@ mod bridge;
 mod downloads;
 mod hosting;
 mod model;
+mod native_lobbies;
 #[cfg(any(test, feature = "developer-tools"))]
 mod native_session_pilot;
 mod publishing;
@@ -16,6 +17,14 @@ mod udp_relay;
 mod workshop;
 
 fn main() -> eframe::Result {
+    if std::env::args().any(|v| v=="--native-lobby-check") {
+        let origin=std::env::args().last().unwrap_or_default();
+        match native_lobbies::check_community(&origin) {
+            Ok(v)=>println!("Native lobby HTTPS protocol: {}; region: {}",v["protocol"],v["region"]),
+            Err(_)=>{eprintln!("Native lobby HTTPS verification failed");std::process::exit(1);}
+        }
+        return Ok(());
+    }
     #[cfg(feature = "developer-tools")]
     if std::env::args().len() == 1
         && std::env::current_exe()

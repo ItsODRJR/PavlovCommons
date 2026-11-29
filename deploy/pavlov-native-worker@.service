@@ -1,0 +1,36 @@
+[Unit]
+Description=Original Pavlov native worker (%i)
+After=network-online.target pavlov-native@%i.service
+Wants=network-online.target pavlov-native@%i.service
+ConditionPathExists=/srv/pavlov-native/%i/Pavlov/Binaries/Linux/PavlovServer
+[Service]
+User=pavlov-worker-%i
+Group=pavlov-worker-%i
+WorkingDirectory=/var/lib/pavlov-worker-%i
+ExecStart=/usr/bin/python3 /opt/pavlov-commons/agent/native_instance_runtime.py --config=/etc/pavlov-native-workers/%i/runtime.json
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+StateDirectory=pavlov-worker-%i
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=2G
+CPUQuota=75%
+TasksMax=128
+LimitNOFILE=4096
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

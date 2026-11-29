@@ -4,6 +4,7 @@ import { isIP } from "node:net";
 import { createSteamPublishing, cleanName } from "./lib/steam-publishing.mjs";
 import { nativeListings, publicIPv4 } from "./lib/discovery.mjs";
 import { createRelayServices } from "./lib/relay.mjs";
+import { createNativeLobbyGateway, loadNativeLobbyConfig } from "./lib/native-lobby-gateway.mjs";
 const derive = promisify(scrypt);
 const production = process.env.NODE_ENV === "production";
 const signupEnabled = process.env.SIGNUP_ENABLED === "1" || (!production && process.env.SIGNUP_ENABLED !== "0");
@@ -110,6 +111,7 @@ function view(r, owner = false) {
 }
 const relay = createRelayServices({db,get,save});
 const steamPublishing = createSteamPublishing({db,view,get,save,relayEnabled:()=>relay.enabled});
+const nativeLobbies = createNativeLobbyGateway({db,configs:loadNativeLobbyConfig(process.env.NATIVE_LOBBY_CONFIG_FILE)});
 const attempts = new Map();
 function rate(key, limit) {
   const now = Date.now();
@@ -184,6 +186,7 @@ const server = http.createServer(async (req, res) => {
         fail(400, "JSON object required");
     }
     if (await steamPublishing({path,method,b,req,res,ip,send,rate})) return;
+    if (await nativeLobbies({path,method,b,req,res,ip,send,rate})) return;
     if (await relay.route({path,method,b,req,ip,send})) return;
     if ((method === "GET" && path === "/v1/servers") || (method === "POST" && path === "/servers/v1/list")) {
       const build = path === "/v1/servers" ? "update22" : "update28";

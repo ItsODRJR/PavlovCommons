@@ -1,0 +1,35 @@
+[Unit]
+Description=Pavlov native lobby coordinator (%i, private)
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=pavlov-native-%i
+Group=pavlov-native-%i
+WorkingDirectory=/opt/pavlov-commons
+ExecStart=/usr/bin/node /opt/pavlov-commons/scripts/native-lobby-service.mjs --config=/etc/pavlov-native/%i/service.json
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+StateDirectory=pavlov-native-%i
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectProc=invisible
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=256M
+CPUQuota=25%
+TasksMax=64
+LimitNOFILE=2048
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

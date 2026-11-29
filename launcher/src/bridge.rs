@@ -1,4 +1,4 @@
-//! Loopback discovery adapter. Native session pilot forwarding exists only in explicit developer builds.
+//! Loopback discovery and authenticated HTTPS native-lobby adapter.
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{
@@ -13,13 +13,11 @@ use std::{
 fn fingerprint(upstream: &str) -> String {
     format!("{:x}", Sha256::digest(upstream.as_bytes()))
 }
-#[cfg(feature = "developer-tools")]
 fn native_json_type(value: &str) -> bool {
     value.trim().split(';').next().is_some_and(|mime| {
         mime.eq_ignore_ascii_case("application/json") || mime.eq_ignore_ascii_case("text/json")
     })
 }
-#[cfg(feature = "developer-tools")]
 fn legacy_client_version(value: &str) -> bool {
     value.trim().strip_prefix("0.60.").is_some_and(|patch| {
         !patch.is_empty() && patch.len() <= 4 && patch.bytes().all(|c| c.is_ascii_digit())
@@ -51,15 +49,14 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
     let request = lines.next().context("Missing request")?;
     let parts: Vec<_> = request.split_whitespace().collect();
     let mut length = 0usize;
-    #[cfg(feature = "developer-tools")]
     let mut browser_origin = false;
-    #[cfg(feature = "developer-tools")]
     let mut native_json = false;
-    #[cfg(feature = "developer-tools")]
     let mut legacy_version = false;
+    let mut host=String::new();
+    let mut host_count=0;
+    let mut length_count=0;
     for line in lines {
         if let Some((key, value)) = line.split_once(':') {
-            #[cfg(feature = "developer-tools")]
             {
                 if key.eq_ignore_ascii_case("origin") {
                     browser_origin = true;
@@ -71,10 +68,13 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
                     legacy_version = legacy_client_version(value);
                 }
             }
+            if key.eq_ignore_ascii_case("host") { host=value.trim().to_owned();host_count+=1; }
             if key.eq_ignore_ascii_case("transfer-encoding") {
                 return response(&mut stream, 400, b"{}");
             }
             if key.eq_ignore_ascii_case("content-length") {
+                length_count+=1;
+                if length_count>1 { return response(&mut stream,400,b"{}"); }
                 length = value.trim().parse()?;
             }
         }
@@ -100,17 +100,25 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":3,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":4,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
     }
-    #[cfg(feature = "developer-tools")]
-    if crate::native_session_pilot::client_route_for(build, parts[0], &normalized) {
+    if crate::native_lobbies::client_route_for(build, parts[0], &normalized) {
         if browser_origin
+            || host_count!=1 || host!=format!("127.0.0.1:{}",stream.local_addr()?.port())
             || !(native_json
                 || (build == crate::model::Build::Update22 && parts[0] == "GET" && legacy_version))
         {
+            #[cfg(any(test,feature="developer-tools"))]
             crate::session_probe::record(parts[0], &normalized, &body, 403);
             return response(&mut stream,403,b"{\"result\":\"Error\",\"error\":\"Native pilot origin or content type rejected\"}");
         }
+        if crate::native_lobbies::has_authorization(upstream,build) {
+            return match crate::native_lobbies::forward_for(upstream,build,parts[0],&normalized,&body) {
+                Ok((status,reply))=>response(&mut stream,status,&reply),
+                Err(_)=>response(&mut stream,503,b"{\"result\":\"Error\",\"error\":\"Native lobby service unavailable. Check Steam sign-in and worker availability.\"}"),
+            };
+        }
+        #[cfg(feature="developer-tools")]
         match crate::native_session_pilot::forward_for(build, parts[0], &normalized, &body) {
             Ok(Some((status, reply))) => {
                 crate::session_probe::record(parts[0], &normalized, &body, status);
@@ -126,6 +134,7 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
                 );
             }
         }
+        return response(&mut stream,401,b"{\"result\":\"Error\",\"error\":\"Sign in with Steam for this build in launcher Settings.\"}");
     }
     #[cfg(any(test, feature = "developer-tools"))]
     crate::session_probe::record(parts[0], &normalized, &body, 501);
@@ -252,7 +261,8 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
             .json()?;
         ensure!(
             v["service"] == "commons-discovery"
-                && (build == crate::model::Build::Update28 || v["protocol"] == 3)
+                && v["protocol"] == 4
+                && v["nativeLobbies"] == true
                 && v["upstream"].as_str() == Some(&fingerprint(upstream)),
             "Another community connection is using this local discovery port."
         );
@@ -284,6 +294,21 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn native_forwarding_rejects_browser_origins_wrong_hosts_and_worker_routes() {
+        let local=TcpListener::bind("127.0.0.1:0").unwrap();let addr=local.local_addr().unwrap();
+        let task=std::thread::spawn(move||{for _ in 0..4 {let (s,_)=local.accept().unwrap();handle(s,"https://community.example",crate::model::Build::Update28).unwrap();}});
+        for (extra,path,expected) in [
+            (format!("Host: {addr}\r\nOrigin: https://evil.example\r\nContent-Type: application/json\r\n"),"/sessions/v1/create",403),
+            ("Host: rebinding.example\r\nContent-Type: application/json\r\n".into(),"/sessions/v1/create",403),
+            (format!("Host: {addr}\r\nContent-Type: text/plain\r\n"),"/sessions/v1/create",403),
+            (format!("Host: {addr}\r\nContent-Type: application/json\r\n"),"/sessions/v1/server/dispatch",501),
+        ] {
+            let mut s=TcpStream::connect(addr).unwrap();write!(s,"POST {path} HTTP/1.1\r\n{extra}Content-Length: 2\r\n\r\n{{}}").unwrap();
+            let mut reply=String::new();s.read_to_string(&mut reply).unwrap();assert!(reply.starts_with(&format!("HTTP/1.1 {expected}")));
+        }
+        task.join().unwrap();
+    }
     #[cfg(feature = "developer-tools")]
     #[test]
     fn native_json_accepts_measured_u28_type_without_accepting_browser_form_types() {

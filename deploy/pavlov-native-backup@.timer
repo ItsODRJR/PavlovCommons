@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily private native lobby backup %i
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=30m
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,514 @@
+//! Production HTTPS native-lobby client. Player tokens are never pilot/worker keys.
+use crate::{backend, model::Build};
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::Sender,
+    },
+    time::{Duration, Instant},
+};
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Credential {
+    community: String,
+    build: String,
+    token: String,
+    expires_at: i64,
+}
+fn valid_secret(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+fn origin(value: &str) -> Result<reqwest::Url> {
+    let u = reqwest::Url::parse(value)?;
+    ensure!(
+        u.scheme() == "https"
+            && u.host_str().is_some()
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.path() == "/"
+            && u.query().is_none()
+            && u.fragment().is_none(),
+        "Native lobbies require a plain HTTPS community origin."
+    );
+    Ok(u)
+}
+fn directory() -> Result<PathBuf> {
+    let p = backend::root().join("NativeLobbies");
+    fs::create_dir_all(&p)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(p)
+}
+fn path(base: &str, build: Build) -> Result<PathBuf> {
+    let u = origin(base)?;
+    Ok(directory()?.join(format!(
+        "{}-{}.dat",
+        format!(
+            "{:x}",
+            Sha256::digest(u.origin().ascii_serialization().as_bytes())
+        ),
+        build.key()
+    )))
+}
+#[cfg(windows)]
+mod protected {
+    use super::*;
+    #[repr(C)]
+    struct Blob {
+        size: u32,
+        data: *mut u8,
+    }
+    #[link(name = "crypt32")]
+    unsafe extern "system" {
+        fn CryptProtectData(
+            input: *const Blob,
+            description: *const u16,
+            entropy: *const Blob,
+            reserved: *const std::ffi::c_void,
+            prompt: *const std::ffi::c_void,
+            flags: u32,
+            output: *mut Blob,
+        ) -> i32;
+        fn CryptUnprotectData(
+            input: *const Blob,
+            description: *mut *mut u16,
+            entropy: *const Blob,
+            reserved: *const std::ffi::c_void,
+            prompt: *const std::ffi::c_void,
+            flags: u32,
+            output: *mut Blob,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn LocalFree(memory: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    }
+    pub fn transform(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>> {
+        ensure!(bytes.len() <= 16384, "Lobby authorization file too large.");
+        let input = Blob {
+            size: bytes.len() as u32,
+            data: bytes.as_ptr() as *mut u8,
+        };
+        let mut output = Blob {
+            size: 0,
+            data: std::ptr::null_mut(),
+        };
+        // DPAPI binds this secret to the current Windows user. Never use machine scope.
+        let ok = unsafe {
+            if encrypt {
+                CryptProtectData(
+                    &input,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    1,
+                    &mut output,
+                )
+            } else {
+                CryptUnprotectData(
+                    &input,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    1,
+                    &mut output,
+                )
+            }
+        };
+        ensure!(
+            ok != 0,
+            "Windows could not protect or unlock this lobby authorization."
+        );
+        let result =
+            unsafe { std::slice::from_raw_parts(output.data, output.size as usize).to_vec() };
+        unsafe {
+            LocalFree(output.data.cast());
+        }
+        Ok(result)
+    }
+}
+fn store(c: &Credential, build: Build) -> Result<()> {
+    let destination = path(&c.community, build)?;
+    let bytes = serde_json::to_vec(c)?;
+    #[cfg(windows)]
+    let bytes = protected::transform(&bytes, true)?;
+    let pending = destination.with_extension(format!("{}.pending", uuid::Uuid::new_v4()));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&pending)?;
+    file.write_all(&bytes)?;
+    file.sync_all()?;
+    drop(file);
+    // Reuse the launcher's Windows rename retry behavior without exposing plaintext.
+    let mut tries = 0;
+    loop {
+        match fs::rename(&pending, &destination) {
+            Ok(()) => break,
+            Err(e)
+                if tries < 20
+                    && matches!(
+                        e.kind(),
+                        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::AlreadyExists
+                    ) =>
+            {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => {
+                let _ = fs::remove_file(&pending);
+                return Err(e.into());
+            }
+        }
+    }
+    Ok(())
+}
+fn load(base: &str, build: Build) -> Result<Credential> {
+    let p = path(base, build)?;
+    ensure!(
+        fs::metadata(&p)?.len() <= 16384,
+        "Lobby authorization file too large."
+    );
+    let bytes = fs::read(p)?;
+    #[cfg(windows)]
+    let bytes = protected::transform(&bytes, false)?;
+    let c: Credential = serde_json::from_slice(&bytes)?;
+    ensure!(
+        origin(&c.community)?.origin() == origin(base)?.origin()
+            && c.build == build.key()
+            && valid_secret(&c.token)
+            && c.expires_at > chrono::Utc::now().timestamp_millis(),
+        "Sign in with Steam again for this community and build."
+    );
+    Ok(c)
+}
+pub fn has_authorization(base: &str, build: Build) -> bool {
+    load(base, build).is_ok()
+}
+fn api(base: &str, path: &str, body: Option<&Value>, token: Option<&str>) -> Result<Value> {
+    let u = origin(base)?;
+    ensure!(
+        path.starts_with("/api/lobbies/") && !path.contains(['?', '#']),
+        "Invalid native lobby API path."
+    );
+    let mut req = backend::http()?
+        .request(
+            if body.is_some() {
+                reqwest::Method::POST
+            } else {
+                reqwest::Method::GET
+            },
+            u.join(path)?,
+        )
+        .timeout(Duration::from_secs(8));
+    if let Some(body) = body {
+        ensure!(
+            serde_json::to_vec(body)?.len() <= 32768,
+            "Native lobby request too large."
+        );
+        req = req.json(body);
+    }
+    if let Some(t) = token {
+        ensure!(valid_secret(t), "Invalid lobby authorization.");
+        req = req.bearer_auth(t);
+    }
+    let reply = req
+        .send()
+        .context("The HTTPS lobby service is unavailable.")?;
+    let status = reply.status();
+    let mut bytes = Vec::new();
+    reply.take(32769).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 32768, "Lobby response too large.");
+    let value: Value = serde_json::from_slice(&bytes).context("Invalid lobby service response.")?;
+    ensure!(
+        status.is_success(),
+        "{}",
+        value["error"].as_str().unwrap_or("Lobby request failed.")
+    );
+    Ok(value)
+}
+pub fn check_community(base: &str) -> Result<Value> {
+    let v = api(base, "/api/lobbies/config", None, None)?;
+    ensure!(
+        v["protocol"] == 1 && v["region"] == "America",
+        "This community does not support the new native lobby client."
+    );
+    Ok(v)
+}
+pub fn sign_in(
+    base: &str,
+    build: Build,
+    notice: &Sender<String>,
+    cancel: &AtomicBool,
+) -> Result<()> {
+    let root = origin(base)?;
+    check_community(base)?;
+    let started = api(
+        base,
+        "/api/lobbies/auth/device",
+        Some(&json!({"build":build.key()})),
+        None,
+    )?;
+    let id = started["id"].as_str().context("Sign-in request missing.")?;
+    let proof = started["proof"]
+        .as_str()
+        .context("Sign-in proof missing.")?;
+    ensure!(
+        valid_secret(id) && valid_secret(proof),
+        "Invalid sign-in request."
+    );
+    let browser = reqwest::Url::parse(
+        started["authorizationUrl"]
+            .as_str()
+            .context("Sign-in link missing.")?,
+    )?;
+    let q: Vec<_> = browser.query_pairs().collect();
+    ensure!(
+        browser.origin() == root.origin()
+            && browser.username().is_empty()
+            && browser.password().is_none()
+            && browser.path() == "/api/lobbies/auth/start"
+            && browser.fragment().is_none()
+            && q.len() == 1
+            && q[0].0 == "flow"
+            && q[0].1 == id,
+        "Community returned an unexpected sign-in link."
+    );
+    open::that(browser.as_str())?;
+    let _ = notice.send(format!(
+        "Sign in with Steam in your browser, then authorize {} lobby requests.",
+        build.title()
+    ));
+    let deadline = Instant::now() + Duration::from_secs(600);
+    while Instant::now() < deadline {
+        if cancel.load(Ordering::Relaxed) {
+            anyhow::bail!("Lobby sign-in cancelled.");
+        }
+        std::thread::sleep(Duration::from_secs(3));
+        let v = api(
+            base,
+            "/api/lobbies/auth/poll",
+            Some(&json!({"id":id,"proof":proof})),
+            None,
+        )?;
+        if v["state"] == "authorized" {
+            let c = Credential {
+                community: root.origin().ascii_serialization(),
+                build: build.key().into(),
+                token: v["token"]
+                    .as_str()
+                    .context("Lobby authorization missing.")?
+                    .into(),
+                expires_at: v["expiresAt"].as_i64().context("Lobby expiry missing.")?,
+            };
+            ensure!(
+                valid_secret(&c.token) && v["build"] == build.key(),
+                "Lobby authorization belongs to a different build."
+            );
+            store(&c, build)?;
+            return Ok(());
+        }
+        ensure!(
+            v["state"] != "consumed",
+            "Sign-in was already consumed; start again."
+        );
+    }
+    anyhow::bail!("Lobby sign-in expired. Try again.")
+}
+pub fn sign_out(base: &str, build: Build) -> Result<()> {
+    let c = load(base, build)?;
+    api(
+        base,
+        &format!("/api/lobbies/{}/logout", build.key()),
+        Some(&json!({})),
+        Some(&c.token),
+    )?;
+    fs::remove_file(path(base, build)?)?;
+    Ok(())
+}
+pub fn client_route_for(build: Build, method: &str, path: &str) -> bool {
+    if path.len() > 2048 || path.contains(['?', '#', '%', '\\']) {
+        return false;
+    }
+    if build == Build::Update28 {
+        return method == "POST"
+            && [
+                "/sessions/v1/create",
+                "/sessions/v1/status",
+                "/sessions/v1/join",
+                "/sessions/v1/cancel",
+            ]
+            .contains(&path);
+    }
+    let p: Vec<_> = path.split('/').collect();
+    match p.as_slice() {
+        ["", "v2", "server", "find", map, mode, "America"] => {
+            method == "POST"
+                && !map.is_empty()
+                && !mode.is_empty()
+                && map.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && mode.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        }
+        ["", "v1", "server", "find", "status" | "cancel", id]
+        | ["", "v1", "server", "get", "full", id] => {
+            method == "GET" && uuid::Uuid::parse_str(id).is_ok()
+        }
+        ["", "v1", "server", "join", id, steam] => {
+            method == "GET"
+                && uuid::Uuid::parse_str(id).is_ok()
+                && steam.len() == 17
+                && steam.bytes().all(|b| b.is_ascii_digit())
+        }
+        _ => false,
+    }
+}
+pub fn forward_for(
+    base: &str,
+    build: Build,
+    method: &str,
+    path: &str,
+    body: &[u8],
+) -> Result<(u16, Vec<u8>)> {
+    ensure!(
+        client_route_for(build, method, path),
+        "Unsupported native client operation."
+    );
+    ensure!(body.len() <= 24576, "Native request too large.");
+    let c = load(base, build).context("Sign in with Steam for this build in Settings.")?;
+    let body: Value = if body.is_empty() {
+        json!({})
+    } else {
+        serde_json::from_slice(body)?
+    };
+    let v = api(
+        base,
+        &format!("/api/lobbies/{}/request", build.key()),
+        Some(&json!({"method":method,"path":path,"body":body})),
+        Some(&c.token),
+    )?;
+    let native = v.get("native").context("Native response missing.")?;
+    if path == "/sessions/v1/create" || path.starts_with("/v2/server/find/") {
+        let id = v["lobbyId"].as_str().context("Lobby identity missing.")?;
+        ensure!(uuid::Uuid::parse_str(id).is_ok(), "Invalid lobby identity.");
+        backend::save(
+            &directory()?.join(format!(
+                "last-{}-{}.json",
+                format!("{:x}", Sha256::digest(c.community.as_bytes())),
+                build.key()
+            )),
+            &json!({"id":id}),
+        )?;
+    }
+    Ok((200, serde_json::to_vec(native)?))
+}
+pub fn invite(base: &str, build: Build) -> Result<String> {
+    let c = load(base, build)?;
+    let last = directory()?.join(format!(
+        "last-{}-{}.json",
+        format!("{:x}", Sha256::digest(c.community.as_bytes())),
+        build.key()
+    ));
+    let id: Value = backend::load(&last).context("Create a native lobby in the game first.")?;
+    let v = api(
+        base,
+        &format!("/api/lobbies/{}/invite", build.key()),
+        Some(&json!({"sessionId":id["id"]})),
+        Some(&c.token),
+    )?;
+    let invite = v["invite"].as_str().context("Lobby invitation missing.")?;
+    ensure!(valid_secret(invite), "Invalid lobby invitation.");
+    Ok(invite.into())
+}
+pub fn redeem(base: &str, build: Build, invite: &str) -> Result<()> {
+    ensure!(
+        valid_secret(invite.trim()),
+        "Paste a valid lobby invitation."
+    );
+    let c = load(base, build)?;
+    api(
+        base,
+        &format!("/api/lobbies/{}/redeem", build.key()),
+        Some(&json!({"invite":invite.trim()})),
+        Some(&c.token),
+    )?;
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[cfg(windows)]
+    #[test]
+    fn windows_authorization_is_dpapi_ciphertext_for_the_current_user() {
+        let plaintext=b"test-only lobby authorization";
+        let encrypted=protected::transform(plaintext,true).unwrap();
+        assert_ne!(encrypted,plaintext);
+        assert_eq!(protected::transform(&encrypted,false).unwrap(),plaintext);
+    }
+    #[test]
+    fn remote_authentication_requires_https_without_redirect_or_userinfo_targets() {
+        for v in [
+            "http://example.test",
+            "http://127.0.0.1:4130",
+            "https://user:pass@example.test",
+            "https://example.test/path",
+            "https://example.test/?token=x",
+            "https://example.test/#x",
+        ] {
+            assert!(origin(v).is_err());
+        }
+        assert!(origin("https://community.example").is_ok());
+    }
+    #[test]
+    fn worker_routes_and_build_crossovers_are_never_forwarded() {
+        assert!(client_route_for(
+            Build::Update28,
+            "POST",
+            "/sessions/v1/create"
+        ));
+        for p in [
+            "/sessions/v1/server/dispatch",
+            "/sessions/v1/server/report",
+            "/api/enroll",
+            "https://evil.example",
+            "/v1/server/query/America/19320/private",
+        ] {
+            assert!(!client_route_for(Build::Update28, "POST", p));
+            assert!(!client_route_for(Build::Update22, "GET", p));
+        }
+        assert!(!client_route_for(
+            Build::Update22,
+            "POST",
+            "/sessions/v1/create"
+        ));
+        assert!(!client_route_for(
+            Build::Update22,
+            "POST",
+            "/v2/server/find/datacenter/SND/Europe"
+        ));
+        assert!(client_route_for(
+            Build::Update22,
+            "POST",
+            "/v2/server/find/datacenter/SND/America"
+        ));
+    }
+}

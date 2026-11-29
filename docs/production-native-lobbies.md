@@ -1,0 +1,98 @@
+# Native lobbies over HTTPS — development pilot
+
+This branch adds a production client transport to the isolated native-lobby work. The existing released Windows launcher does **not** support this flow. Control-plane tests and local native joins do not establish an outside two-player match, Workshop compatibility, or lobby-owner transfer.
+
+## Players
+
+1. Install a development launcher built from this branch and the matching original Steam-owned Update 22 or Update 28 client. Keep Steam/SteamVR and the original authentication components intact.
+2. Save the community HTTPS address in **Settings**. Under **Native lobbies**, sign in with Steam for the selected build and authorize the launcher in the browser.
+3. Ask the operator for pilot creator access, then start with **America / Datacenter / SND** in the matching game. The community needs an available, verified original worker for that build.
+4. For a second tester, the owner chooses **Copy lobby invite** in Settings. The tester signs in for the same build, pastes the one-use invitation, then joins the owner's matching native game lobby. Invitations expire after ten minutes. Keep invitations private.
+
+Close an older loopback helper before starting the development launcher; it requires helper protocol 4 and never kills unrelated listeners. Update 22's assigned match key is included automatically in the native connection URL. No pilot configuration or worker key belongs on a player's PC.
+
+## Operator preparation
+
+Read [VPS deployment](vps-deployment.md), [native compatibility](compatibility.md), and [security](../SECURITY.md). Back up SQLite using `scripts/backup-directory.py` before installing code. Preserve the existing environment, keys, directory accounts/listings, proxy, and SSH. Keep `PUBLIC_ORIGIN` exact, secure cookies, closed legacy signup, loopback Node binding, and overwritten real-client-IP handling.
+
+Install the directory's `server.mjs`, `lib`, `public`, `config`, `agent`, and `scripts` as root-owned code in `/opt/pavlov-commons`. Run Node 24 LTS. Then prepare private identities without starting games:
+
+```sh
+sudo python3 scripts/provision-native-lobbies.py --public-ipv4 YOUR_PUBLIC_IPV4 --node /path/to/maintained/node
+```
+
+The provisioner creates one disabled slot per build and separate nologin coordinator/worker users. Existing configuration and credentials are preserved; conflicting layouts fail rather than being replaced. It does not download content, change the firewall, or start a game. Install the four `deploy/pavlov-native*` systemd templates. The provisioner writes the coordinator's Node runtime override. Install `deploy/native-directory.conf` as a new directory service drop-in, preserving existing overrides.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now pavlov-native@update22 pavlov-native@update28
+sudo systemctl enable --now pavlov-native-backup@update22.timer pavlov-native-backup@update28.timer
+sudo systemctl restart pavlov-directory
+```
+
+`GET /api/lobbies/config` must report protocol 1, America, and honest worker availability. Prepared slots are not available until original workers are enabled and make authenticated native requests. Existing Steam publishing remains separate. Neither the pilot client nor worker listeners should appear in Caddy/Nginx configuration.
+
+Eligibility first requires an authenticated original SDK query; the private supervisor then confirms that its owned process remains alive. Eligibility does not mean a map or match is ready. For original builds that do not repeat idle queries, the supervisor reserves a compatible waiting allocation and restarts only its own idle process to collect it. Clients must still wait for the actual SDK readiness report. The original `MAXTRIES` string parser requires a numeric suffix without `=`; the runtime uses this syntax without modifying the executable.
+
+Initially, only verified SteamIDs listed in the private gateway configuration's `creatorSteamIds` array may create lobbies. Other Steam-authenticated players need a one-use invitation to join. Restart the directory after changing this list; existing tokens retain their identities. This prevents arbitrary Steam accounts from consuming the two pilot slots. `allowAnyCreator: true` is a deliberate later operator choice, not a default, and still does not prove Steam game ownership.
+
+### Original game content and activation
+
+Obtain original dedicated-server depot **622971** for app **622970** through licensed Steam access. Update 22 uses manifest `7227586504867893056`; Update 28 uses `6227886927471103421`. Anonymous access may be denied. Keep password/Guard entry in Steam's own interactive terminal; never put passwords in command arguments, environment variables, Git, or chat.
+
+SteamCMD uses the same depot output directory for both manifests. Preserve/import the first build before downloading the second. After each complete Steam download, run:
+
+```sh
+sudo python3 scripts/install-native-worker.py update22 --source /private/Steam/download
+# Repeat with update28 and its own exact manifest.
+```
+
+The importer verifies the original executable hash and stock PAK presence, rejects unsafe symlinks, refuses to overwrite existing content, and installs a read-only, build-private tree. It does not modify Steam/authentication/anti-cheat binaries. Do not distribute those trees or Workshop packages. Templates expect `/srv/pavlov-native/update22` and `/srv/pavlov-native/update28`.
+
+Once the deployment/tests are ready, activate each verified worker deliberately:
+
+```sh
+sudo python3 scripts/install-native-worker.py update22 --activate
+sudo python3 scripts/install-native-worker.py update28 --activate
+```
+
+Activation backs up existing coordinator state, preserves credentials, checks port availability, and adds only that worker's game/status UDP pair before starting its own service. It requires a working firewalld policy; it never flushes rules or stops unrelated processes. Provider firewall rules must also allow the pair. A missing/mismatched executable or absent stock PAK fails closed; the importer does not certify every content revision. The unit's condition prevents a missing game executable from being started. A verified binary and an idle worker are still not a verified match.
+
+Default capacity is **one Update 22 worker and one Update 28 worker**, not 50 matches. Each game has a 2 GiB memory cap and 75% of one CPU; each coordinator has 256 MiB and 25% CPU. Measure real game startup and match performance before expanding. No bots, Workshop content, or broad capabilities are enabled by default. Explicit map/mode lists can be reviewed and changed privately; wildcard routing additionally requires `allowBroadCapabilities: true`. A declaration does not install or certify content.
+
+## Ports and trust boundaries
+
+| Endpoint | Binding / purpose |
+| --- | --- |
+| TCP 443, 80 | Existing HTTPS API and HTTP redirect/certificate validation |
+| UDP 19320 / 19720 | Update 22 game / status, opened on activation |
+| UDP 19328 / 19728 | Update 28 game / status, opened on activation |
+| TCP 4140 / 4130 | Private Update 22 / Update 28 gateway RPC, literal loopback only |
+| TCP 4141 / 4131 | Private Update 22 / Update 28 native-worker ingress, loopback only |
+| TCP 3000 | Existing directory Node process, loopback only |
+
+Preserve existing SSH ports and other services. Never open RCON, databases, private RPC/ingress, developer pilot ports, or diagnostics. Ordinary web proxies do not carry game UDP. Only the public HTTPS API accepts launcher requests; private listeners reject forwarded headers, browser origins, wrong Host headers, missing credentials, and oversized requests.
+
+Steam OpenID provides a verified SteamID, **not proof of Pavlov ownership or a successful protected game session**. It requires a browser-bound, short-lived device flow and explicit browser approval. The device proof can be consumed once. Server-side tokens are hashed, expire after 24 hours, and are scoped to one game build. Logout revokes a token; blocked SteamIDs are checked on each request. Windows stores launcher tokens with current-user DPAPI; Unix uses private directories/files. Download-tool logins and QR tokens are not identity proof.
+
+Each lobby is owned by its verified Steam profile. Status, full details and join require ownership or a redeemed invitation; only the owner may cancel or create invitations. Membership is capped at eight. Native player-supplied IDs are not trusted as authentication; Update 22's join ID must match Steam sign-in. Public clients cannot request worker dispatch/report or arbitrary upstream URLs. Queue capacity, per-profile creation, per-IP/per-profile calls, Steam verification, body sizes, response sizes, and upstream concurrency are bounded.
+
+Worker/provider/gateway keys are separate, private, and build-specific. Coordinator databases and backups are not readable by workers. Workers do not inherit the directory environment or Steam Web API key. The original native SDK necessarily uses its own worker key in its process arguments; privileged host administrators remain trusted. Logs mask worker and assignment keys and rotate at approximately 8 MiB per file, three files per worker. This does not make an already-compromised VPS trustworthy.
+
+## Recovery and acceptance
+
+Private state is in `/var/lib/pavlov-native-update22` and `...update28`; each supervisor has its own `pavlov-worker-*` state. Backups are in `/var/backups/pavlov-native-*`. Back up `/etc/pavlov-native*`, `/etc/pavlov-commons`, the directory SQLite database and both coordinator SQLite databases privately; they contain credentials or match secrets. Daily SQLite timers use the supplied consistent-backup tool. Encrypt off-VPS copies to keys held separately and test restoration before relying on them.
+
+Restart coordinators with their existing database/profile/key files. A live worker report can restore the same allocation and match key within its freshness window. Process stop/start clears readiness before another client can join, while preserving allocation identity for recovery. Startup has a bounded 120-second grace; ready reports expire after 30 seconds; waiting requests expire after 90 seconds and matches have an absolute two-hour cap. The supervisor stops only its own expired-match process before reuse. An ended allocation must never be revived. A short coordinator outage does not itself kill a running game. Tokens and profile identities must not be regenerated during routine restarts.
+
+For rollback, stop only native worker/coordinator units and remove the new directory drop-in; restore the prior root-owned directory release, and a matching SQLite backup if needed for schema compatibility. Preserve the failed state/database/WAL/SHM privately first. Do not overwrite current listings with an older snapshot casually. Remove only UDP rules added for these workers, after stopping them. Keep SSH, HTTPS and unrelated rules. Never restore all PM2/firewall state indiscriminately.
+
+Before an outside playtest, record these separately for **both** builds:
+
+- Original executable validation, stock map StartPlay, native dispatch/readiness and assigned endpoint/key.
+- Real Steam browser authorization with the development Windows launcher.
+- Unauthorized cross-user/build requests, queue exhaustion, expiry/reuse, and directory/coordinator/owned-worker restarts.
+- Two licensed clients on different external networks joining the same stock-map match. Test that nonmembers and stale allocations cannot access control-plane secrets; separately assess original game UDP/authentication behavior.
+- Complete PvP play, then compatible Workshop changes/reconnects and lobby-owner transfer as separate gates.
+
+Automated provider/worker fixtures verify control-plane behavior only. They do not prove UDP delivery, Steam ownership/authentication compatibility, raw game-port isolation, Workshop availability, a full TTT round, or an outside two-player match. Update 22 requires the assigned match key; do not invent a keyless join. Update 28's measured original connection behavior remains unchanged and needs its own protected-session and outside-player tests.
