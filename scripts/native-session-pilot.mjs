@@ -2,8 +2,8 @@
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {mkdir,writeFile} from 'node:fs/promises';
-import {resolve,join} from 'node:path';
+import {mkdir,writeFile,readFile,realpath} from 'node:fs/promises';
+import {resolve,join,dirname,basename} from 'node:path';
 import {createNativeSessionPilot} from '../lib/native-session-pilot.mjs';
 import {createNativeWorkerPilot} from '../lib/native-worker-pilot.mjs';
 
@@ -12,12 +12,16 @@ const nativeTrial=process.argv.includes('--native-trial');
 if(check&&nativeTrial)throw Error('The simulator check cannot enable a native trial');
 const nativeAddress=process.argv.find(v=>v.startsWith('--native-address='))?.split('=')[1];
 if(nativeTrial&&!nativeAddress)throw Error('Explicit local trial address required');
-const folder=resolve('.local','native-session-pilot-'+randomUUID());
+const resume=process.argv.find(v=>v.startsWith('--resume='))?.slice('--resume='.length);
+if(check&&resume)throw Error('The simulator check cannot resume a native trial');
+const folder=resolve(resume||join('.local','native-session-pilot-'+randomUUID()));
+if(resume&&(dirname(folder)!==resolve('.local')||!/^native-session-pilot-[a-f0-9-]{36}$/.test(basename(folder))||await realpath(folder)!==folder))throw Error('Resume requires an existing private pilot directory within this checkout');
 await mkdir(folder,{recursive:true,mode:0o700});
-const pilotToken=randomBytes(32).toString('hex'),providerToken=randomBytes(32).toString('hex');
+async function saved(name){const raw=await readFile(join(folder,name),'utf8');if(raw.length>4096)throw Error('Invalid private pilot configuration');return JSON.parse(raw);}
+const pilotToken=resume?(await saved('client.json')).token:randomBytes(32).toString('hex'),providerToken=resume?(await saved('provider.json')).token:randomBytes(32).toString('hex');
 const db=new DatabaseSync(join(folder,'sessions.sqlite'));
-const coordinator=createNativeSessionPilot({db,pilotToken,allowUnverifiedNativeTrial:nativeTrial,providers:[{id:'pilot-provider',token:providerToken,maps:['datacenter'],modes:['SND'],regions:['America']}]});
-const workerKey=randomBytes(32).toString('hex');
+const coordinator=createNativeSessionPilot({db,pilotToken,allowUnverifiedNativeTrial:nativeTrial,providers:[{id:'pilot-provider',token:providerToken,maps:['datacenter'],modes:['SND','TDM','DM','GUN'],regions:['America']}]});
+const workerKey=resume&&nativeTrial?(await saved('worker.json')).key:randomBytes(32).toString('hex');
 const worker=nativeTrial?createNativeWorkerPilot({coordinator,workerKey,providerToken,address:nativeAddress,port:19280}):null;
 function handler(workerIngress=false){return async(req,res)=>{
   res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');

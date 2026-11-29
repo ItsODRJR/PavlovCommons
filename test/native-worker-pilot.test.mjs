@@ -6,7 +6,7 @@ import {createNativeWorkerPilot} from '../lib/native-worker-pilot.mjs';
 
 test('original worker reports are scoped, partial, and cannot announce readiness before the actual report',()=>{
   const db=new DatabaseSync(':memory:'),pilotToken='a'.repeat(64),providerToken='b'.repeat(64),workerKey='c'.repeat(64);
-  const coordinator=createNativeSessionPilot({db,pilotToken,allowUnverifiedNativeTrial:true,providers:[{id:'pilot-provider',token:providerToken,maps:['datacenter'],modes:['SND'],regions:['America']}]});
+  const coordinator=createNativeSessionPilot({db,pilotToken,allowUnverifiedNativeTrial:true,providers:[{id:'pilot-provider',token:providerToken,maps:['datacenter'],modes:['SND','TDM'],regions:['America']}]});
   const worker=createNativeWorkerPilot({coordinator,providerToken,workerKey,address:'172.19.1.2',port:19280});
   assert.throws(()=>createNativeWorkerPilot({coordinator,providerToken,workerKey,address:'172.19.1.2;quit',port:19280}),/configuration/);
   const client=(path,body)=>coordinator.route({path:'/sessions/v1/'+path,method:'POST',body,headers:{authorization:'Bearer '+pilotToken},remoteAddress:'127.0.0.1'});
@@ -27,5 +27,12 @@ test('original worker reports are scoped, partial, and cannot announce readiness
     assert.equal(client('status',{id:session.id}).session.status,'Fullfilled');
     client('cancel',{id:session.id});
     assert.equal(client('status',{id:session.id}).session.status,'Fullfilled');
+    call('report',{id:session.id,status:'Ended',playerCount:0,maxPlayerCount:10});
+    const second=client('create',{map:'datacenter',mode:'TDM',region:'America',settings:{bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'}}).session;
+    assert.equal(call('dispatch',{port:19280,region:'America'}).session.mode,'TDM');
+    assert.throws(()=>worker.connectUrl(second.id),/readiness/);
+    assert.throws(()=>call('report',{id:session.id,status:'Fullfilled'}),/mismatch/);
+    call('report',{id:second.id,status:'Fullfilled',playerCount:0,maxPlayerCount:10});
+    assert.equal(worker.connectUrl(second.id),'open 172.19.1.2:19280');
   }finally{db.close();}
 });

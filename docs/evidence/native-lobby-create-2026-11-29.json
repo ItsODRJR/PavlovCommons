@@ -550,5 +550,22 @@
     "playerConfirmedMapLoaded": true,
     "playerMovementConfirmation": "pending",
     "scope": "One local Windows client to its independently running original Linux U28 worker; not a two-player or outside-network test"
+  },
+  "modeSelectionRegression": {
+    "capturedSelection": {
+      "map": "datacenter",
+      "mode": "TDM"
+    },
+    "rootCause": "The pilot provider was registered for SND only; TDM queued without a compatible provider and expired.",
+    "configuredModesAfterFix": [
+      "SND",
+      "TDM",
+      "DM",
+      "GUN"
+    ],
+    "modeValidation": "Selections with no configured provider now return HTTP 409 before queuing; live HTTP rejection verified.",
+    "repeatAssignment": "Unit-tested original worker Ended report followed by a new TDM assignment, with fresh readiness and stale assignment rejection.",
+    "resume": "Live CLI resume preserved all client/provider/worker configuration and both previous session records.",
+    "liveTdmLoad": "pending"
   }
 }

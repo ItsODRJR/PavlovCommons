@@ -59,3 +59,19 @@ test('cancel is idempotent for waiting sessions and does not kill an established
     assert.equal(h.call('cancel',{id:b.session.id}).session.status,'Fullfilled');
   }finally{h.db.close();}
 });
+
+test('unsupported selections fail before queuing and an ended match releases the worker for a different mode',()=>{
+  const h=fixture({providers:[{id:'one',token:providerToken,maps:['datacenter'],modes:['SND','TDM'],regions:['America']}]});
+  try {
+    for(const unsupported of [{...draft,map:'othermap'},{...draft,mode:'GUN'},{...draft,region:'Other'}])assert.throws(()=>h.call('create',unsupported),/No pilot worker supports/);
+    assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM native_pilot_sessions').get().n,0);
+    const a=h.call('create',draft),first=h.call('server/dispatch',{},true);
+    h.call('server/report',{id:a.session.id,dispatchKey:first.session.key,status:'Ended',progress:0},true);
+    const secondDraft={...draft,mode:'TDM',settings:{...draft.settings,matchLength:17}};
+    const b=h.call('create',secondDraft),second=h.call('server/dispatch',{},true);
+    assert.notEqual(first.session.id,second.session.id);
+    assert.equal(second.session.id,b.session.id);
+    assert.equal(second.session.mode,'TDM');
+    assert.equal(second.session.settings.matchLength,17);
+  }finally{h.db.close();}
+});
