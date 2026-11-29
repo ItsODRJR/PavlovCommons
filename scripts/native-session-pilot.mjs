@@ -55,6 +55,8 @@ function handler(workerIngress=false){return async(req,res)=>{
       }
     }
   }catch(error){status=error.status||500;answer=legacy?{error:status,message:status===500?'Native pilot request failed':error.message}:{result:'Error',error:status===500?'Native pilot request failed':error.message};}
+  // Developer service only: explain client failures without URLs, player IDs or credentials.
+  if(!workerIngress&&status>=400&&status<500)console.warn('Native client request rejected: HTTP '+status+' - '+(legacy?answer.message:answer.error));
   res.writeHead(status);res.end(JSON.stringify(answer));
 };}
 const server=http.createServer(handler());

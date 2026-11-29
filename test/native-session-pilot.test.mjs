@@ -64,7 +64,7 @@ test('cancel is idempotent for waiting sessions and does not kill an established
 test('unsupported selections fail before queuing and an ended match releases the worker for a different mode',()=>{
   const h=fixture({providers:[{id:'one',token:providerToken,maps:['datacenter'],modes:['SND','TDM'],regions:['America']}]});
   try {
-    for(const unsupported of [{...draft,map:'othermap'},{...draft,mode:'GUN'},{...draft,region:'Other'}])assert.throws(()=>h.call('create',unsupported),/No pilot worker supports/);
+    for(const unsupported of [{...draft,map:'othermap'},{...draft,mode:'GUN'},{...draft,region:'Other'}])assert.throws(()=>h.call('create',unsupported),error=>error.status===409&&error.message==='No pilot worker supports '+unsupported.map.toLowerCase()+' / '+unsupported.mode+' / '+unsupported.region);
     assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM native_pilot_sessions').get().n,0);
     const a=h.call('create',draft),first=h.call('server/dispatch',{},true);
     h.call('server/report',{id:a.session.id,dispatchKey:first.session.key,status:'Ended',progress:0},true);
