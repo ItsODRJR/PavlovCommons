@@ -19,6 +19,12 @@ fn native_json_type(value: &str) -> bool {
         mime.eq_ignore_ascii_case("application/json") || mime.eq_ignore_ascii_case("text/json")
     })
 }
+#[cfg(feature = "developer-tools")]
+fn legacy_client_version(value: &str) -> bool {
+    value.trim().strip_prefix("0.60.").is_some_and(|patch| {
+        !patch.is_empty() && patch.len() <= 4 && patch.bytes().all(|c| c.is_ascii_digit())
+    })
+}
 fn response(stream: &mut TcpStream, status: u16, body: &[u8]) -> Result<()> {
     write!(
         stream,
@@ -28,7 +34,7 @@ fn response(stream: &mut TcpStream, status: u16, body: &[u8]) -> Result<()> {
     stream.write_all(body)?;
     Ok(())
 }
-fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
+fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> Result<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut header = Vec::new();
@@ -49,6 +55,8 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
     let mut browser_origin = false;
     #[cfg(feature = "developer-tools")]
     let mut native_json = false;
+    #[cfg(feature = "developer-tools")]
+    let mut legacy_version = false;
     for line in lines {
         if let Some((key, value)) = line.split_once(':') {
             #[cfg(feature = "developer-tools")]
@@ -58,6 +66,9 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
                 }
                 if key.eq_ignore_ascii_case("content-type") {
                     native_json = native_json_type(value);
+                }
+                if key.eq_ignore_ascii_case("version") {
+                    legacy_version = legacy_client_version(value);
                 }
             }
             if key.eq_ignore_ascii_case("transfer-encoding") {
@@ -89,15 +100,18 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":3,"upstream":fingerprint(upstream),"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":3,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
     }
     #[cfg(feature = "developer-tools")]
-    if crate::native_session_pilot::client_route(parts[0], &normalized) {
-        if browser_origin || !native_json {
+    if crate::native_session_pilot::client_route_for(build, parts[0], &normalized) {
+        if browser_origin
+            || !(native_json
+                || (build == crate::model::Build::Update22 && parts[0] == "GET" && legacy_version))
+        {
             crate::session_probe::record(parts[0], &normalized, &body, 403);
             return response(&mut stream,403,b"{\"result\":\"Error\",\"error\":\"Native pilot origin or content type rejected\"}");
         }
-        match crate::native_session_pilot::forward(parts[0], &normalized, &body) {
+        match crate::native_session_pilot::forward_for(build, parts[0], &normalized, &body) {
             Ok(Some((status, reply))) => {
                 crate::session_probe::record(parts[0], &normalized, &body, status);
                 return response(&mut stream, status, &reply);
@@ -202,6 +216,11 @@ pub fn serve(upstream: &str, port: u16) -> Result<()> {
         "Invalid local discovery port"
     );
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))?;
+    let build = if port == 3116 {
+        crate::model::Build::Update22
+    } else {
+        crate::model::Build::Update28
+    };
     let active = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
@@ -212,7 +231,7 @@ pub fn serve(upstream: &str, port: u16) -> Result<()> {
         let upstream = upstream.to_owned();
         let active = active.clone();
         std::thread::spawn(move || {
-            let _ = handle(stream, &upstream);
+            let _ = handle(stream, &upstream, build);
             active.fetch_sub(1, Ordering::SeqCst);
         });
     }
@@ -271,9 +290,19 @@ mod tests {
         for value in ["text/json", "application/json", " text/json; charset=utf-8"] {
             assert!(native_json_type(value));
         }
-        for value in ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data", "text/jsonp", ""] {
+        for value in [
+            "text/plain",
+            "application/x-www-form-urlencoded",
+            "multipart/form-data",
+            "text/jsonp",
+            "",
+        ] {
             assert!(!native_json_type(value));
         }
+        assert!(legacy_client_version("0.60.10"));
+        assert!(!legacy_client_version(""));
+        assert!(!legacy_client_version("0.95.30"));
+        assert!(!legacy_client_version("0.60.invalid"));
     }
     #[test]
     fn only_owned_matching_ports_change_in_the_local_response() {
@@ -313,7 +342,7 @@ mod tests {
         let worker = std::thread::spawn(move || {
             for _ in 0..3 {
                 let (s, _) = local.accept().unwrap();
-                handle(s, &format!("http://{addr}")).unwrap();
+                handle(s, &format!("http://{addr}"), crate::model::Build::Update28).unwrap();
             }
         });
         for (request, expected) in [

@@ -566,6 +566,11 @@
     "modeValidation": "Selections with no configured provider now return HTTP 409 before queuing; live HTTP rejection verified.",
     "repeatAssignment": "Unit-tested original worker Ended report followed by a new TDM assignment, with fresh readiness and stale assignment rejection.",
     "resume": "Live CLI resume preserved all client/provider/worker configuration and both previous session records.",
-    "liveTdmLoad": "pending"
+    "liveTdmLoad": {
+      "result": "live-tested",
+      "serverAssignedAtUtc": "2026-11-29T19:54:31.900Z",
+      "networkJoinAtUtc": "2026-11-29T19:54:41.161Z",
+      "playerReported": "All works after the mode fix"
+    }
   }
 }

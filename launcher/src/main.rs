@@ -23,13 +23,28 @@ fn main() -> eframe::Result {
             .and_then(|p| p.file_stem().map(|n| n.to_string_lossy().to_string()))
             .as_deref()
             .is_some_and(|name| {
-                ["PavlovCommons-LobbyDiagnostic", "PavlovCommons-LobbyPilot"].contains(&name)
+                [
+                    "PavlovCommons-LobbyDiagnostic",
+                    "PavlovCommons-LobbyPilot",
+                    "PavlovCommons-LobbyUpdate22",
+                ]
+                .contains(&name)
             })
     {
         let community = backend::settings().directory;
-        eprintln!("Pavlov lobby pilot: listening on 127.0.0.1:3107");
+        let port = if std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_stem().map(|n| n.to_string_lossy().to_string()))
+            .as_deref()
+            == Some("PavlovCommons-LobbyUpdate22")
+        {
+            3116
+        } else {
+            3107
+        };
+        eprintln!("Pavlov lobby pilot: listening on 127.0.0.1:{port}");
         eprintln!("Keep this window open. Lobby requests and their response codes appear below.");
-        let result = bridge::serve(&community, 3107);
+        let result = bridge::serve(&community, port);
         if let Err(error) = result {
             let folder = backend::root().join("Diagnostics");
             let _ = std::fs::create_dir_all(&folder);

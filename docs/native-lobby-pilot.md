@@ -1,4 +1,4 @@
-# Native lobby pilot — not playable yet
+# Native lobby hosting - isolated multi-build pilot
 
 Update 28's real **Start** request was captured on November 29, 2026. It posts `map`, `mode`, `region` and match `settings` to `/sessions/v1/create`. The initial discovery adapter returned HTTP 501. The explicitly enabled developer pilot now completes the native create/status/join flow locally; the released player build still omits it. See the [redacted evidence](evidence/native-lobby-create-2026-11-29.json).
 
@@ -49,3 +49,9 @@ A real lobby completed create, status polling and join with HTTP 200; the origin
 The development provider is configured for Datacenter in SND, TDM, DM and GUN. SND has a local player join record; the additional modes are configured capabilities and still require individual live tests. A selection without a matching configured provider now returns HTTP 409 before queuing. Previously the SND-only provider accepted TDM requests into an unserviceable queue. Tests cover an Ended report releasing the provider for a fresh TDM assignment and resetting its readiness.
 
 To restart this private coordinator without replacing its credentials or SQLite session history, pass `--resume=<existing .local/native-session-pilot-UUID directory>` from the same checkout. Outside directories and symlinks are rejected. A live resume retained client/provider/worker configuration and both existing session records. The local test supervisor separately restarts its own original worker after a native match ends; it leaves the backend running. This does not prove host migration or a two-player match.
+
+## Reusable instance profiles and Update 22
+
+[Native instance hosting](native-instance-hosting.md) describes profiles with multiple stable worker IDs, configurable addresses, game/status ports, maps, modes and regions. Queues are build-pinned, workers authenticate independently, and an existing database cannot be relabeled as another build. Native worker callbacks restore their existing assignment after a coordinator restart rather than claiming a second session. A real HTTP test covers two simulated Update 22 workers, distinct endpoints and credentials, restart, and resumed reports. This is protocol evidence, not two-player evidence.
+
+Update 22 uses `POST /v2/server/find/<map>/<mode>/<region>`, legacy status/join routes, and worker query/ready/report URLs. Its unchanged original Linux server accepted a flat `result: OK` assignment, loaded Datacenter, and sent readiness and player-count reports. Its native client adapter and separate helper are built; the live client test is waiting for the helper to be opened manually. No Update 28 worker may accept its sessions.

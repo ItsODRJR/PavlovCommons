@@ -37,6 +37,19 @@ fn shape(value: &Value, depth: usize) -> Value {
     }
 }
 pub fn record(method: &str, path: &str, body: &[u8], response_status: u16) {
+    let path = if path.starts_with("/v2/server/find/") {
+        "/v2/server/find/:map/:mode/:region"
+    } else if path.starts_with("/v1/server/find/status/") {
+        "/v1/server/find/status/:session"
+    } else if path.starts_with("/v1/server/find/cancel/") {
+        "/v1/server/find/cancel/:session"
+    } else if path.starts_with("/v1/server/join/") {
+        "/v1/server/join/:session/:player"
+    } else if path.starts_with("/v1/server/get/full/") {
+        "/v1/server/get/full/:session"
+    } else {
+        path
+    };
     if !cfg!(feature = "developer-tools")
         || ![
             "/sessions/v1/create",
@@ -44,6 +57,11 @@ pub fn record(method: &str, path: &str, body: &[u8], response_status: u16) {
             "/sessions/v1/status",
             "/sessions/v1/cancel",
             "/sessions/v1/server/report",
+            "/v2/server/find/:map/:mode/:region",
+            "/v1/server/find/status/:session",
+            "/v1/server/find/cancel/:session",
+            "/v1/server/join/:session/:player",
+            "/v1/server/get/full/:session",
         ]
         .contains(&path)
     {

@@ -1,0 +1,40 @@
+import copy
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('native_runtime', Path(__file__).resolve().parents[1] / 'agent/native_instance_runtime.py')
+runtime = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(runtime)
+
+class NativeRuntimeValidation(unittest.TestCase):
+    def test_build_hash_worker_identity_and_local_origin_are_bound_before_process_start(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            game = root / 'Game'
+            exe = game / 'Pavlov/Binaries/Linux/PavlovServer'
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b'non-executable test fixture')
+            worker = {'id':'test-host','build':'update22','key':'a'*64,'origin':'http://127.0.0.1:3141','port':19320,'region':'America'}
+            file = root / 'worker.json'
+            file.write_text(json.dumps(worker))
+            config = {'build':'update22','game':str(game),'worker':str(file)}
+            with patch.dict(runtime.BUILDS, {'update22':hashlib.sha256(exe.read_bytes()).hexdigest()}):
+                self.assertEqual(runtime.validate(config)[1], exe.resolve())
+                for changes in [{'build':'update28'},{'origin':'http://remote.example:3141'},{'origin':'http://user:secret@127.0.0.1:3141'},{'port':'19320;quit'},{'key':'invalid'}]:
+                    bad = copy.deepcopy(worker)
+                    bad.update(changes)
+                    file.write_text(json.dumps(bad))
+                    with self.assertRaises(ValueError):
+                        runtime.validate(config)
+                file.write_text(json.dumps(worker))
+                exe.write_bytes(b'changed server build')
+                with self.assertRaisesRegex(ValueError, 'does not match'):
+                    runtime.validate(config)
+
+if __name__ == '__main__':
+    unittest.main()

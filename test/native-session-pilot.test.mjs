@@ -13,6 +13,7 @@ function fixture(options={}) {
 }
 test('native captured request shape is bounded and unknown identity formats remain gated',()=>{
   assert.equal(nativeDraft(draft).map,'datacenter');
+  assert.equal(nativeDraft({...draft,map:'UGC1773275497'}).map,'UGC1773275497');
   for(const bad of [{...draft,map:'../other'},{...draft,mode:'SND;cmd'},{...draft,settings:{...draft.settings,team0:['unverified-player']}},{...draft,settings:{...draft.settings,command:'exec'}},{...draft,steamId:'claimed-owner'}])assert.throws(()=>nativeDraft(bad));
 });
 test('real queue records stay Pending without a provider; private assignment keys never leak',()=>{

@@ -1,0 +1,82 @@
+{
+  "date": "2026-11-29",
+  "client": {
+    "app": 555160,
+    "depot": 555161,
+    "manifest": "5248439082244650066",
+    "sha256": "2613a4317c149ed5cfa141a5a61ba33282a3513ce397a7cebe5abeff3d2265ad"
+  },
+  "server": {
+    "app": 622970,
+    "depot": 622971,
+    "manifest": "7227586504867893056",
+    "sha256": "6f4a36d6d9571d61905710d0ec577c84268e6f3031fdb5e5cbc423c90fdc995d",
+    "nativeVersion": "0.60.10"
+  },
+  "serverProbe": {
+    "scope": "Real original Update 22 dedicated server, native assignment and readiness probe",
+    "observedLocalRequests": [
+      {
+        "method": "GET",
+        "path": "/v1/server/query/America/19320/[worker-key]",
+        "nativeVersion": "0.60.10"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/motd/counter",
+        "nativeVersion": "0.60.10"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/server/ready/[session-id]/[worker-key]",
+        "nativeVersion": "0.60.10"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/server/report/[session-id]/[worker-key]/America/datacenter/Datacenter/SND/0",
+        "nativeVersion": "0.60.10"
+      },
+      {
+        "method": "GET",
+        "path": "/v1/server/report/[session-id]/[worker-key]/America/datacenter/Datacenter/SND/0",
+        "nativeVersion": "0.60.10"
+      }
+    ],
+    "engineInitialized": true,
+    "serverIdleLoaded": true,
+    "startPlay": true,
+    "originalServerHash": "6f4a36d6d9571d61905710d0ec577c84268e6f3031fdb5e5cbc423c90fdc995d",
+    "ownedChildExited": true,
+    "childExitCode": -9,
+    "nativeWorkerFlags": [
+      "SERVERKEY",
+      "MSURL",
+      "REGION",
+      "MAXTRIES"
+    ],
+    "clientJoinAttempted": false,
+    "credentialsRecorded": false
+  },
+  "capabilities": {
+    "clientLaunch": "Native lobby candidate prepared; original client hash validated. Live test pending manual helper opening.",
+    "dedicatedStartup": "live-tested: engine initialized, ServerIdle and Datacenter loaded, StartPlay called",
+    "nativeDiscoveryAssignment": "live-tested: original query URL, flat assignment accepted, original readiness/report URLs received",
+    "nativeConnection": "blocked pending live client test; separate adapter and helper built",
+    "nativeWorkshopLoading": "blocked pending a real native Workshop test; no content was deployed by this change",
+    "nativeMapRotationReconnect": "blocked pending player/Workshop tests"
+  },
+  "universalInstanceVerification": {
+    "profiles": "configurable build, IDs, endpoints, ports and map/mode/region capabilities",
+    "buildIsolation": "unit-tested independent databases and provider build pins; wrong-build database resume rejected",
+    "multiInstanceHttp": "live HTTP test with two simulated workers and separate credentials/endpoints; not two real players or independently hosted machines",
+    "coordinatorRestart": "real HTTP restart test preserved client/worker credentials and resumed an existing worker report",
+    "linuxSupervisor": "live-tested original U22 hash validation and worker startup; only owned processes managed"
+  },
+  "limits": [
+    "Original client, server and SDK files were not modified.",
+    "No anti-cheat, Steam authentication or publisher credential bypass was implemented.",
+    "Legacy worker keys and player/session URL parameters are redacted from evidence.",
+    "No binaries, Workshop files or private state are part of the repository changes.",
+    "Two players, external reachability, native Workshop rotation and lobby-owner transfer remain unverified."
+  ]
+}

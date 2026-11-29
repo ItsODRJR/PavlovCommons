@@ -1,0 +1,6 @@
+{
+  "build": "update22",
+  "game": "/srv/pavlov/update22",
+  "worker": "/srv/pavlov-commons/.local/native-session-pilot-REPLACE/workers/classic-one.json",
+  "state": "/srv/pavlov-commons/worker-state/classic-one"
+}

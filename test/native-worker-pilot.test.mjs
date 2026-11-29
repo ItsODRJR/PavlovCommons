@@ -25,6 +25,9 @@ test('original worker reports are scoped, partial, and cannot announce readiness
     assert.equal(worker.connectUrl(session.id),'open 172.19.1.2:19280');
     call('report',{id:session.id,playerCount:1,maxPlayerCount:10});
     assert.equal(client('status',{id:session.id}).session.status,'Fullfilled');
+    const resumed=createNativeWorkerPilot({coordinator,providerToken,workerKey,address:'172.19.1.2',port:19280});
+    resumed.route({path:'/sessions/v1/server/report',method:'POST',body:{id:session.id,playerCount:1,maxPlayerCount:10},headers:{serverkey:workerKey},remoteAddress:'127.0.0.1'});
+    assert.equal(resumed.connectUrl(session.id),'open 172.19.1.2:19280');
     client('cancel',{id:session.id});
     assert.equal(client('status',{id:session.id}).session.status,'Fullfilled');
     call('report',{id:session.id,status:'Ended',playerCount:0,maxPlayerCount:10});

@@ -1,3 +1,25 @@
+# Compatibility and local lobby evidence
+
+## Current native lobby result - 2026-11-29
+
+This section supersedes the dated baseline below. Native lobby hosting remains an isolated developer pilot, separate from the published directory release. Update 28 client manifest 2934106283677526882 and server manifest 6227886927471103421 have real local player joins through native lobby Start in Datacenter/SND and Datacenter/TDM. Update 22 client manifest 5248439082244650066 is installed and fingerprinted; its matching server manifest 7227586504867893056 accepted a native assignment and reported readiness. The new Update 22 native client test is pending manual helper opening.
+
+| Native capability | Update 28 | Update 22 |
+| --- | --- | --- |
+| Client launch | live-tested | original build previously launched; new native lobby run pending |
+| Dedicated startup | live-tested | live-tested |
+| Lobby-to-worker assignment | live-tested | live-tested server-side; client request run pending |
+| Player connection | live-tested locally, one player, SND and TDM | blocked pending client/headset test |
+| Original Workshop loading through native lobby | blocked pending test | blocked pending test |
+| Workshop map change and reconnect | blocked pending test | blocked pending test |
+| Two players / outside network | blocked pending tester and route test | blocked pending tester and route test |
+| Steam identity / protected-session compatibility | unverified | unverified |
+
+Update 28 fixes addressed native text/json rejection, an expired temporary backend, a missing open prefix in the original ConsoleCommand handoff, and a mode-filtered worker queue. Update 22's original worker uses a different legacy URL protocol; its server assignment, ready and report requests were captured without credentials. See [Update 28 evidence](evidence/native-lobby-create-2026-11-29.json), [Update 22 evidence](evidence/native-update22-2026-11-29.json), and [repeatable instance setup](native-instance-hosting.md). Simulator evidence does not pass the playable-revival release gate.
+
+<details>
+<summary>Earlier investigation (November 24-28)</summary>
+
 # Update 28 compatibility — 2026-11-24
 
 ## Follow-up — 2026-11-28
@@ -81,3 +103,5 @@ These environmental blockers are not game failures. Other Steam libraries were n
 **Directory demo: passed** with labeled simulation, including fresh Git clone, real Python enrollment/reporting, expiry and public rotation. **Host pilot: blocked** on two independently controlled real Linux hosts and real telemetry; fixture enrollment/rotation/revocation passes but does not substitute. **Playable revival: blocked** on publisher-supported exact client/server availability and two VR players, including one without the selected map.
 
 Next action for the first match is to obtain authorized matching builds and record their manifests, not implement a launcher. Use [playtest.md](playtest.md) to capture launch, backend listing, cold-map acquisition, two-player match, rotation, and reconnect in order. Leave each gate closed unless its own evidence passes. If the original backend or anti-cheat rejects a supported build, preserve the exact error and seek publisher support; do not patch or bypass it.
+
+</details>

@@ -1,5 +1,6 @@
 //! Explicit developer opt-in to the separate loopback coordinator, never a public API override.
 #![cfg_attr(not(feature = "developer-tools"), allow(dead_code))]
+use crate::model::Build;
 use anyhow::{Result, ensure};
 use serde::Deserialize;
 use std::io::Read;
@@ -21,6 +22,18 @@ pub fn client_route(method: &str, path: &str) -> bool {
         ]
         .contains(&path)
 }
+pub fn client_route_for(build: Build, method: &str, path: &str) -> bool {
+    if build == Build::Update28 {
+        return client_route(method, path);
+    }
+    let p: Vec<_> = path.split('/').filter(|v| !v.is_empty()).collect();
+    match p.as_slice() {
+        ["v2", "server", "find", _, _, _] => method == "POST",
+        ["v1", "server", "find", "status" | "cancel", _] => method == "GET",
+        ["v1", "server", "join", _, _] | ["v1", "server", "get", "full", _] => method == "GET",
+        _ => false,
+    }
+}
 fn origin(config: &Config) -> Result<reqwest::Url> {
     let url = reqwest::Url::parse(&config.origin)?;
     ensure!(
@@ -40,12 +53,19 @@ fn origin(config: &Config) -> Result<reqwest::Url> {
     );
     Ok(url)
 }
+#[cfg(test)]
 fn send(config: &Config, path: &str, body: &[u8]) -> Result<(u16, Vec<u8>)> {
+    send_method(config, "POST", path, body)
+}
+fn send_method(config: &Config, method: &str, path: &str, body: &[u8]) -> Result<(u16, Vec<u8>)> {
     ensure!(config.enabled, "Native session pilot is disabled");
     let base = origin(config)?;
     ensure!(body.len() <= 32768, "Native session request too large");
     let response = crate::backend::http()?
-        .post(base.join(path)?)
+        .request(
+            reqwest::Method::from_bytes(method.as_bytes())?,
+            base.join(path)?,
+        )
         .bearer_auth(&config.token)
         .header("Content-Type", "application/json")
         .body(body.to_vec())
@@ -58,11 +78,20 @@ fn send(config: &Config, path: &str, body: &[u8]) -> Result<(u16, Vec<u8>)> {
     let _: serde_json::Value = serde_json::from_slice(&bytes)?;
     Ok((status, bytes))
 }
-pub fn forward(method: &str, path: &str, body: &[u8]) -> Result<Option<(u16, Vec<u8>)>> {
-    if !client_route(method, path) {
+pub fn forward_for(
+    build: Build,
+    method: &str,
+    path: &str,
+    body: &[u8],
+) -> Result<Option<(u16, Vec<u8>)>> {
+    if !client_route_for(build, method, path) {
         return Ok(None);
     }
-    let file = crate::backend::root().join("Diagnostics/native-session-pilot.json");
+    let file = crate::backend::root().join(if build == Build::Update22 {
+        "Diagnostics/native-session-pilot-update22.json"
+    } else {
+        "Diagnostics/native-session-pilot.json"
+    });
     if !file.is_file() {
         return Ok(None);
     }
@@ -70,7 +99,7 @@ pub fn forward(method: &str, path: &str, body: &[u8]) -> Result<Option<(u16, Vec
     if !config.enabled {
         return Ok(None);
     }
-    Ok(Some(send(&config, path, body)?))
+    Ok(Some(send_method(&config, method, path, body)?))
 }
 #[cfg(test)]
 mod tests {
@@ -87,6 +116,36 @@ mod tests {
             assert!(!client_route("POST", path));
         }
         assert!(!client_route("GET", "/sessions/v1/status"));
+        assert!(client_route_for(
+            Build::Update22,
+            "GET",
+            "/v1/server/find/status/known-session"
+        ));
+        assert!(client_route_for(
+            Build::Update22,
+            "POST",
+            "/v2/server/find/datacenter/TDM/America"
+        ));
+        assert!(!client_route_for(
+            Build::Update22,
+            "POST",
+            "/sessions/v1/create"
+        ));
+        assert!(!client_route_for(
+            Build::Update28,
+            "GET",
+            "/v1/server/find/status/known-session"
+        ));
+        assert!(!client_route_for(
+            Build::Update22,
+            "GET",
+            "/v1/server/query/America/19320/private-key"
+        ));
+        assert!(!client_route_for(
+            Build::Update22,
+            "GET",
+            "/v1/server/report/id/key/America/map/label/TDM/1"
+        ));
     }
     #[test]
     fn private_pilot_credentials_cannot_be_sent_to_remote_or_redirect_origins() {
