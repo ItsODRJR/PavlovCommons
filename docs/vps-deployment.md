@@ -79,3 +79,17 @@ Before calling the VPS ready, check: HTTPS certificate, closed signup, unauthori
 Security measures reduce risk; they do not make this unhackable. There is no MFA, email verification/recovery, external audit or distributed rate limiter. Use restricted operator onboarding for the pilot. See [security policy](../SECURITY.md).
 
 References: [systemd sandboxing](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html), [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy), [Caddy body limits](https://caddyserver.com/docs/caddyfile/directives/request_body), [Node HTTP limits](https://nodejs.org/api/http.html).
+
+## Steam publishing (0.7.0)
+
+Deploy the updated `server.mjs`, `lib/`, and `public/` together and restart the directory service after taking the usual database backup. The SQLite migration adds flow/nonce tables and keeps existing users, listings and enrollments. `SIGNUP_ENABLED=0` should stay set: Steam publishing is a separate identity flow and does not create email/password accounts.
+
+Check `https://YOUR-DOMAIN/api/steam/config` returns `steamPublishing: true`. The current launcher detects an older server and gives an update-required message. Keep `PUBLIC_ORIGIN`, HTTPS, `COOKIE_SECURE=1`, `TRUST_PROXY=loopback`, and Caddy's overwritten `X-Commons-Client-IP` configuration. The detected listing address is the launcher's HTTPS peer IPv4, not an arbitrary submitted address. This does not probe or verify the game UDP ports.
+
+For public Steam profile names, set `STEAM_WEB_API_KEY` privately in the service environment. Only the VPS uses that key for Valve's documented [GetPlayerSummaries](https://partner.steamgames.com/doc/webapi/ISteamUser#GetPlayerSummaries) endpoint. Identity is checked with [Steam OpenID](https://partner.steamgames.com/doc/features/auth). OpenID needs no key. Without the key or during profile lookup failure, the listing uses the verified SteamID/profile URL and a generic Steam-player label. Never put the key in Git, the Windows app or a public support message.
+
+`BLOCKED_SERVER_WORDS` adds comma-separated moderation terms; `STEAM_BLOCKED_IDS` blocks listed SteamIDs from future publishing. The built-in filter normalizes basic spaced/leet evasions but is not comprehensive moderation. Publishing is limited to five servers per SteamID, bounded flows, request rates, and four concurrent provider checks. A blocked SteamID does not automatically remove existing published listings; operators can unpublish the affected rows as part of moderation. Existing scoped credentials can be revoked using the operator tools or service-side administration.
+
+Verify with a real Steam browser sign-in, preview and explicit Publish, then check that re-publishing keeps the same listing ID. Restart older game-host supervisors after updating the app to enable background publication reports. Test with an outside player before treating the address as joinable. No game login, ownership or anti-cheat authorization is inferred from Steam OpenID.
+
+If another reverse proxy sits in front of Caddy, verify the real client-IP handling before enabling automatic publication. A CDN edge address is not the host PC address. Do not trust arbitrary forwarded headers from internet clients.

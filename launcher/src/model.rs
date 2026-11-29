@@ -209,6 +209,10 @@ pub struct Server {
     #[serde(default)]
     pub configured_server_version: Option<String>,
     #[serde(default)]
+    pub owner_steam_name: Option<String>,
+    #[serde(default)]
+    pub owner_steam_id: Option<String>,
+    #[serde(default)]
     pub heartbeat_ttl_ms: u64,
     #[serde(default)]
     pub region: String,

@@ -18,7 +18,7 @@ You need to own Pavlov on Steam and have SteamVR and a compatible headset. The W
 
 ## Host a game server
 
-Use **Host** in the launcher to choose a build, configure your server, and add maps. You can run it on your own computer with Linux/WSL or export the setup to a Linux host. Connect it to an existing community so players can find it.
+Use **Host** in the launcher to choose a build, configure your server, and add maps. You can run it on your own computer with Linux/WSL or export the setup to a Linux host. Publish a local server through Steam sign-in, with no separate Commons account. The community directory must support Steam publishing.
 
 [**Game-server hosting guide**](docs/host-a-server.md)
 

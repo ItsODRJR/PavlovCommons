@@ -114,6 +114,7 @@ pub struct Launcher {
     host_editor: Option<HostEditor>,
     delete_host: Option<String>,
     console_host: Option<String>,
+    publish_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     console_text: String,
     last_console: Instant,
     total_pages: Option<u32>,
@@ -215,6 +216,7 @@ impl Launcher {
             host_editor: None,
             delete_host: None,
             console_host: None,
+            publish_cancel: None,
             console_text: String::new(),
             last_console: Instant::now(),
             total_pages: None,
@@ -402,8 +404,13 @@ impl Launcher {
                     self.servers = s;
                     continue;
                 }
-                Event::Done(s) => self.status = s,
+                Event::Done(s) => {
+                    self.publish_cancel = None;
+                    self.status = s;
+                    self.hosts = hosting::hosts();
+                }
                 Event::Error(s) => {
+                    self.publish_cancel = None;
                     self.error = true;
                     self.status = s;
                 }
@@ -1333,6 +1340,16 @@ impl Launcher {
         });
         ui.add_space(10.);
         ui.separator();
+        if let Some(name) = &s.owner_steam_name {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Hosted by");
+                if let Some(id) = &s.owner_steam_id {
+                    ui.hyperlink_to(name, format!("https://steamcommunity.com/profiles/{id}"));
+                } else {
+                    ui.label(name);
+                }
+            });
+        }
         Self::pair(ui, "Game build", &Self::server_game(s));
         Self::pair(ui, "Status", s.status_label());
         Self::pair(
@@ -2028,11 +2045,46 @@ impl Launcher {
                             }
                         }
                     }
-                    if ui.button("Publish listing").clicked() {
-                        let _ = open::that(format!(
-                            "{}/operator",
-                            self.settings.directory.trim_end_matches('/')
-                        ));
+                    if ui
+                        .add_enabled(!self.busy, egui::Button::new("Publish listing"))
+                        .clicked()
+                    {
+                        let settings = self.settings.clone();
+                        let host = host.clone();
+                        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                        self.publish_cancel = Some(cancel.clone());
+                        self.job("Opening Steam publishing…", move |notice| {
+                            let result =
+                                crate::publishing::publish(&settings, &host, &notice, &cancel);
+                            if result
+                                .as_ref()
+                                .is_err_and(|e| e.to_string() == "Publishing cancelled.")
+                            {
+                                return Ok(Event::Done("Publishing cancelled.".into()));
+                            }
+                            result?;
+                            Ok(Event::Done(
+                                "Server published. Outside connection is not yet verified.".into(),
+                            ))
+                        });
+                    }
+                    if let Some(link) = &host.listing_url {
+                        if ui.button("Server page").clicked() {
+                            let _ = open::that(link);
+                        }
+                        if ui
+                            .add_enabled(!self.busy, egui::Button::new("Unpublish"))
+                            .clicked()
+                        {
+                            let host = host.clone();
+                            self.job("Unpublishing…", move |_| {
+                                crate::publishing::unpublish(&host)?;
+                                Ok(Event::Done(
+                                    "Listing unpublished. Your server and enrollment are kept."
+                                        .into(),
+                                ))
+                            });
+                        }
                     }
                 });
             });
@@ -2193,6 +2245,11 @@ impl eframe::App for Launcher {
                     ui.horizontal(|ui| {
                         if self.busy {
                             ui.add(egui::Spinner::new().size(12.));
+                        }
+                        if let Some(cancel) = &self.publish_cancel {
+                            if ui.small_button("Cancel publishing").clicked() {
+                                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
                         }
                         ui.add(
                             egui::Label::new(RichText::new(&self.status).size(11.).color(

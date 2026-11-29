@@ -645,6 +645,11 @@ pub fn servers(s: &Settings) -> Result<Vec<Server>> {
                         })
                     })
                     .collect(),
+                owner_steam_name: r["ownerSteam"]["displayName"].as_str().map(String::from),
+                owner_steam_id: r["ownerSteam"]["steamId"]
+                    .as_str()
+                    .filter(|id| id.len() == 17 && id.bytes().all(|c| c.is_ascii_digit()))
+                    .map(String::from),
                 name: r["name"].as_str().unwrap_or("Community server").into(),
                 build: r["requiredBuild"]
                     .as_str()

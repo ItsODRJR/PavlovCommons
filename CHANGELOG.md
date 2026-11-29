@@ -1,3 +1,12 @@
+# 0.7.0 — Steam server publishing (2026-11-29)
+
+- Publish from Host through Steam browser sign-in and a public-details review, without a Commons email/password account.
+- Link a verified Steam profile; resolve the public persona name when the VPS has a Steam Web API key.
+- Filter server names, bound publication requests, reject replayed sign-ins, and limit listings per Steam profile.
+- Detect the host connection's public IPv4; keep listing identity and scoped credentials across republishing/address changes. UDP forwarding and gameplay remain explicitly unverified.
+- Report from the host supervisor without exposing administration; add Unpublish and cancellation controls.
+- Requires the matching directory update. Real Steam browser sign-in and external joining remain deployment/playtest gates.
+
 # 0.6.1 — Workshop downloads and server console (2026-11-29)
 
 - Download public historical Workshop manifests anonymously, avoiding the signed-in SteamCloud handle lookup. Verified the September 2019 ttt_town upload through Steam.

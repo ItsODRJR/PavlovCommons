@@ -396,6 +396,10 @@ pub fn console_text(h: &Host) -> Result<String> {
             h.folder.join("Game/Pavlov/Saved/Logs/Pavlov.log"),
         ),
         ("Startup error", h.folder.join("supervisor-error.txt")),
+        (
+            "Directory reporting",
+            h.folder.join("publication-error.txt"),
+        ),
     ] {
         if path.is_file() {
             let mut file = fs::File::open(path)?;
@@ -466,6 +470,7 @@ fn run_service(h: &Host) -> Result<()> {
     .stdout(log.try_clone()?)
     .stderr(log)
     .spawn()?;
+    let mut last_publication = std::time::Instant::now() - Duration::from_secs(30);
     loop {
         let running = child.try_wait()?.is_none();
         save(
@@ -474,6 +479,11 @@ fn run_service(h: &Host) -> Result<()> {
         )?;
         if !running {
             break;
+        }
+        if last_publication.elapsed() >= Duration::from_secs(30) {
+            let host = h.clone();
+            std::thread::spawn(move || crate::publishing::report(&host));
+            last_publication = std::time::Instant::now();
         }
         if h.folder.join("stop.request").exists() {
             save(

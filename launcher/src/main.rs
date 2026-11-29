@@ -5,6 +5,7 @@ mod bridge;
 mod downloads;
 mod hosting;
 mod model;
+mod publishing;
 mod workshop;
 
 fn main() -> eframe::Result {

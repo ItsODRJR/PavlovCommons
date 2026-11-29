@@ -62,6 +62,7 @@ function details(s) {
       "eyebrow",
     ),
     el("h2", s.name),
+    ...(s.ownerSteam ? [link("Hosted by "+s.ownerSteam.displayName,s.ownerSteam.profileUrl)] : []),
   );
   for (const t of [
     "Agent: " + s.agentStatus,
@@ -157,6 +158,7 @@ async function directory() {
           "eyebrow",
         ),
         el("h2", s.name),
+    ...(s.ownerSteam ? [link("Hosted by "+s.ownerSteam.displayName,s.ownerSteam.profileUrl)] : []),
         el("span", "Agent: " + s.agentStatus, "tag"),
         el("span", "Game: " + s.gameStatus, "tag"),
         el("p", s.rotation.length + " Workshop maps · Join unverified"),
@@ -340,9 +342,26 @@ async function page(id) {
   await refresh();
   setInterval(() => refresh().catch(message), 5000);
 }
-(location.pathname === "/operator"
-  ? operator()
-  : location.pathname.startsWith("/servers/")
-    ? page(location.pathname.split("/")[2])
-    : directory()
+async function publishSteam() {
+  heading("Publish your server", "No Commons account needed. Review the public details before publishing.");
+  const flow=new URL(location.href).searchParams.get("flow");
+  const data=await api("/steam/preview?flow="+encodeURIComponent(flow));
+  app.append(el("h2",data.name));
+  if(data.ownerSteam)app.append(link("Hosted by "+data.ownerSteam.displayName,data.ownerSteam.profileUrl));
+  app.append(el("p",data.gameBuild+" · "+data.address));
+  app.append(el("p","Publishing makes this IP address public. Port forwarding and outside joining are not yet verified.","notice"));
+  const maps=el("ol");for(const map of data.rotation)maps.append(el("li",map.title));app.append(maps);
+  if(data.state==="published")app.append(el("p","Published. You can return to the app."));
+  else app.append(button("Publish",async()=>{
+    const result=await api("/steam/publish","POST",{id:flow});
+    app.replaceChildren(el("h1","Server published"),el("p","Return to the app. Keep the server running to send status reports."),link("Open server page",result.url));
+  }));
+}
+(location.pathname === "/publish"
+  ? publishSteam()
+  : location.pathname === "/operator"
+    ? operator()
+    : location.pathname.startsWith("/servers/")
+      ? page(location.pathname.split("/")[2])
+      : directory()
 ).catch(message);

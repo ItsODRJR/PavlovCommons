@@ -1,7 +1,8 @@
 import http from "node:http";
 import { promisify } from "node:util";
 import { isIP } from "node:net";
-import { nativeListings } from "./lib/discovery.mjs";
+import { createSteamPublishing, cleanName } from "./lib/steam-publishing.mjs";
+import { nativeListings, publicIPv4 } from "./lib/discovery.mjs";
 const derive = promisify(scrypt);
 const production = process.env.NODE_ENV === "production";
 const signupEnabled = process.env.SIGNUP_ENABLED === "1" || (!production && process.env.SIGNUP_ENABLED !== "0");
@@ -105,6 +106,7 @@ function view(r, owner = false) {
     },
   };
 }
+const steamPublishing = createSteamPublishing({db,view,get,save});
 const attempts = new Map();
 function rate(key, limit) {
   const now = Date.now();
@@ -178,6 +180,7 @@ const server = http.createServer(async (req, res) => {
       if (!b || typeof b !== "object" || Array.isArray(b))
         fail(400, "JSON object required");
     }
+    if (await steamPublishing({path,method,b,req,res,ip,send,rate})) return;
     if ((method === "GET" && path === "/v1/servers") || (method === "POST" && path === "/servers/v1/list")) {
       const build = path === "/v1/servers" ? "update22" : "update28";
       const listings = db.prepare("SELECT * FROM servers").all().map(r=>({...r,data:JSON.parse(r.data)})).filter(r=>r.data.published).map(r=>view(r));
@@ -288,6 +291,14 @@ const server = http.createServer(async (req, res) => {
         )
       )
         fail(400, "Invalid telemetry; unknown values must be null");
+      if (r.data.ownerSteam) {
+        const address = ip?.replace(/^::ffff:/, '');
+        const port = Number.isInteger(b.port) && b.port >= 1024 && b.port <= 65135 ? b.port : /:(\d+)$/.exec(r.data.address)?.[1];
+        if (publicIPv4(address) && port) {
+          r.data.address = address + ':' + port;
+          if (r.data.publication) r.data.publication.address = r.data.address;
+        }
+      }
       r.data.lastReport = Date.now();
       r.data.telemetry = {
         source: b.source,
@@ -342,7 +353,7 @@ const server = http.createServer(async (req, res) => {
       if (b.gameBuild !== undefined && !Object.hasOwn(supportedBuilds.builds, b.gameBuild)) fail(400, "Unsupported game build");
       const id = randomUUID(),
         data = {
-          name: b.name,
+          name: cleanName(b.name),
           address: b.address,
           gameBuild: b.gameBuild || "update28",
           requiredBuild: b.gameBuild === "update22" ? "Original PCVR Update 22 — local joining tested; public compatibility unverified" : requiredClient,
@@ -401,7 +412,7 @@ const server = http.createServer(async (req, res) => {
         for (const k of ["name", "address"])
           if (k in b) {
             if (!str(b[k], k === "name" ? 100 : 200)) fail(400, "Invalid " + k);
-            r.data[k] = b[k];
+            r.data[k] = k === "name" ? cleanName(b[k]) : b[k];
           }
         if ("published" in b) {
           if (typeof b.published !== "boolean")

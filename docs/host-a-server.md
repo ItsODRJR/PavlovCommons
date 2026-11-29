@@ -1,6 +1,6 @@
 # Host a game server
 
-You run your own game server and connect it to a community directory. Ask the community for its address and an operator account; public account registration may be closed. You do not need to host the central directory yourself.
+You run your own game server and connect it to a community directory. Publishing a server running on this PC uses Steam sign-in; there is no separate Commons account to create. You do not need to host the central directory yourself.
 
 ## Set up your server
 
@@ -18,9 +18,15 @@ The app does not install WSL or configure your router automatically. Internet pl
 
 ## Let players find it
 
-Choose **Publish listing** to open your community's operator desk. Sign in, register the server with the correct build and public address, add your map rotation, preview, and publish it.
+Choose **Publish listing**, sign in with Steam in the browser, review the server name, build, maps and detected public IP address, then press **Publish**. A name filter and per-profile listing limit apply. Your public Steam profile is linked to the listing; your private Steam login name and download session stay on your PC. Download QR sign-in does not prove your identity to the directory, so publishing uses Steam's browser sign-in separately.
 
-Enroll the host's status helper using [the Linux enrollment instructions](operator-setup.md). This lets the listing show recent status reports. Keep the enrollment token private. Published map rotations describe what you intend to run; configure the real server to use those same maps.
+The address comes from the game host PC's connection to the directory. Use this automatic flow for a server on that same PC, not a remote Linux export. VPN exits and carrier-grade NAT can make that address unsuitable for incoming players. The review page explicitly tells you that publishing makes the address public. Seeing an IP does not verify that game UDP ports are forwarded.
+
+The launcher stores one server-scoped reporting credential locally and keeps the listing and credential when you republish. After updating the launcher, restart a server that was started by an older launcher so it can send the new background reports. These reports refresh the address and reporting status while retaining unknown player counts and current maps. **Unpublish** hides the listing while keeping the server, rotation and credential.
+
+A community directory needs version 0.7.0 or later for this flow. Profile names use the directory operator's Steam Web API key; without it, the verified SteamID and profile link remain available with a generic public label. A name filter is a moderation baseline and can be extended by the community operator.
+
+For a separate Linux host, [Linux enrollment](operator-setup.md) remains available through the community operator desk. The directory never receives your local RCON password.
 
 Public in-game listings currently require a public IPv4 address. A running process or a visible listing does not prove outside players can join. Test with someone on another internet connection before inviting a larger group.
 

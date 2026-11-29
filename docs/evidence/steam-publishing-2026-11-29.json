@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-29",
+  "release": "0.7.0",
+  "implementation": [
+    "No Commons email/password account required for the new Steam browser flow",
+    "Name moderation baseline, per-SteamID five-server quota, bounded IP request rates and four concurrent provider checks",
+    "Detected public IPv4 derived from trusted HTTPS peer, never arbitrary submitted address",
+    "Stable listing keyed by verified Steam identity and local server identity; credential reused on republish",
+    "Explicit public-IP review before browser Publish; scoped unpublish and cancellation",
+    "Unknown game status, map and player counts retained by supervisor reporting; no RCON credentials sent"
+  ],
+  "verification": {
+    "rust": {
+      "passed": 18,
+      "failed": 0
+    },
+    "node": {
+      "passed": 22,
+      "failed": 0,
+      "skipped": 1,
+      "newPublishingTests": 8
+    },
+    "coverage": [
+      "Steam provider endpoint/return URL/signed identity/fresh nonce checks with simulated provider replies",
+      "Cookie binding, replay rejection, caller proof, cancellation, moderation and private IP rejection",
+      "Production HTTP origins, signup closed, rate limit and no legacy user created",
+      "Republish keeps listing and token hash; rotation retains original content ID",
+      "Authenticated report changes public IP/port without changing identity or rotation; report expiry remains unknown"
+    ],
+    "realSteamBrowserSignIn": "blocked pending directory deployment and manual Steam authentication",
+    "externalGameUDPReachability": "not tested; no supported historical query interface verified in this pass",
+    "ui": "Packaged 0.7.0 opened; existing builds and running server retained; Host controls fit the normal window. No live Steam publishing or game restart attempted."
+  },
+  "liveVps": {
+    "url": "https://pavlov.itsodrjr.dev/api/steam/config",
+    "status": 404,
+    "body": {
+      "error": "Route not found"
+    },
+    "requiredAction": "Update directory server, lib and public assets; restart service; configure private STEAM_WEB_API_KEY for public persona names"
+  },
+  "identityNotes": "OpenID verifies Steam identity only, not game ownership or a download-session identity. Provider replies were simulated in automated sign-in tests; no real Steam account was authenticated by the agent."
+}
