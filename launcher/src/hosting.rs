@@ -222,22 +222,33 @@ pub fn sync_rotation(h: &Host) -> Result<()> {
     save(&receipt, &final_files)
 }
 pub fn configuration(h: &Host) -> String {
+    let native_rotation = h.build == Build::Update28 || h.rotation.is_empty();
     let mut s = format!(
-        "[/Script/Pavlov.DedicatedServer]\nbEnabled=true\nServerName=\"{}\"\nMaxPlayers={}\nbSecured=true\n",
-        h.name, h.capacity
+        "[/Script/Pavlov.DedicatedServer]\nbEnabled={}\nServerName=\"{}\"\nMaxPlayers={}\nbSecured=true\nbEnableBots=false\n",
+        native_rotation, h.name, h.capacity
     );
     if h.rotation.is_empty() {
         s.push_str("MapRotation=(MapId=\"datacenter\", GameMode=\"DM\")\n");
-    }
-    for m in &h.rotation {
+    } else if native_rotation && let Some(map) = h.rotation.first() {
         s.push_str(&format!(
             "MapRotation=(MapId=\"UGC{}\", GameMode=\"{}\")\n",
-            m.id, h.mode
+            map.id, h.mode
         ));
     }
+    // U28 obtains the exact package through WORKSHOP_CACHE. U22 lacks that
+    // interface: preinstall the package and disable automatic rotation.
+    // Multi-map drafts stay saved but are blocked before install/start/export.
     s
 }
+fn supported_rotation(h: &Host) -> Result<()> {
+    ensure!(
+        h.rotation.len() <= 1,
+        "Pinned multi-map rotation is not verified yet. Keep this draft, but use one map to start the server without replacing its version."
+    );
+    Ok(())
+}
 pub fn prepare(s: &Settings, h: &Host, notice: &Sender<String>) -> Result<()> {
+    supported_rotation(h)?;
     let server = h.folder.join("Game");
     let exe = server.join("Pavlov/Binaries/Linux/PavlovServer");
     if !exe.is_file() {
@@ -307,9 +318,25 @@ pub fn prepare(s: &Settings, h: &Host, notice: &Sender<String>) -> Result<()> {
     Ok(())
 }
 pub fn export(h: &Host, dest: &Path) -> Result<()> {
+    supported_rotation(h)?;
     fs::create_dir_all(dest)?;
     save(&dest.join("server.json"), h)?;
     fs::write(dest.join("Game.ini"), configuration(h))?;
+    fs::write(
+        dest.join("host-runtime.py"),
+        include_str!("../../agent/host_runtime.py"),
+    )?;
+    let map = h.rotation.first().map(|m| -> Result<Value> {
+        Ok(json!({"id":m.id,"file":"/path/to/selected/LinuxServer.pak","sha256":sha256(&m.folder.join("LinuxServer.pak"))?,"asset":map_asset(&m.folder.join("LinuxServer.pak"))?}))
+    }).transpose()?;
+    save(
+        &dest.join("runtime.example.json"),
+        &json!({"server":"/path/to/original/server","serverHash":h.build.server_hash(),"port":h.port,"map":map,"mode":h.mode,"nativeCache":h.build==Build::Update28}),
+    )?;
+    fs::write(
+        dest.join("LAUNCH.txt"),
+        "Install Python 3. Copy runtime.example.json to runtime.json and set server and map.file to your Linux paths. Keep the recorded fingerprints.\n\npython3 host-runtime.py --config runtime.json\n\nUpdate 28 uses its native -WORKSHOP_CACHE=1 interface at Linux loopback 127.0.0.1:6700. Do not expose that cache port. One U28 pinned-map host per Linux network namespace is supported. Update 22 lacks that interface: install the original selected LinuxServer.pak under Pavlov/Content/Paks/ and keep the exported Game.ini, which disables automatic rotation. The runner starts its exact level directly. No multi-map travel is claimed.\n",
+    )?;
     fs::write(
         dest.join("START-HERE.txt"),
         format!(
@@ -337,6 +364,7 @@ pub fn wsl_path(path: &Path) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().into())
 }
 pub fn start(h: &Host) -> Result<()> {
+    supported_rotation(h)?;
     ensure!(
         h.folder
             .join("Game/Pavlov/Binaries/Linux/PavlovServer")
@@ -432,55 +460,67 @@ pub fn service() -> Result<()> {
             &json!({"running":!stopped,"time":chrono::Utc::now().timestamp_millis(),"error":"The server supervisor stopped. Check the selected map, game build, and Linux setup."}),
         );
         let _ = fs::write(h.folder.join("supervisor-error.txt"), format!("{error:#}"));
+        crate::publishing::report(&h);
     }
     result
 }
 fn run_service(h: &Host) -> Result<()> {
+    supported_rotation(h)?;
     fs::create_dir_all(&h.folder)?;
     let dir = wsl_path(&h.folder.join("Game"))?;
     ensure!(
         sha256(&h.folder.join("Game/Pavlov/Binaries/Linux/PavlovServer"))? == h.build.server_hash(),
         "Server build changed"
     );
-    // Positional arguments keep paths and map names out of shell code.
-    let shell = "set -eu; cd \"$1\"; chmod +x Pavlov/Binaries/Linux/PavlovServer; echo $$ > ../game.pid; awk '{print $22}' /proc/$$/stat > ../game.start; export LD_LIBRARY_PATH=\"$1/linux64:$1\"; export SteamAppId=555160 SteamGameId=555160; exec ./Pavlov/Binaries/Linux/PavlovServer \"$3\" -port=\"$2\" -log -unattended";
-    let travel = if let Some(m) = h.rotation.first() {
-        format!(
-            "{}?game={}",
-            map_asset(&m.folder.join("LinuxServer.pak"))?,
-            h.mode
-        )
-    } else {
-        String::new()
-    };
+    fs::write(
+        h.folder.join("host-runtime.py"),
+        include_str!("../../agent/host_runtime.py"),
+    )?;
+    let map = h.rotation.first().map(|m| -> Result<Value> {
+        let file = m.folder.join("LinuxServer.pak");
+        Ok(json!({"id":m.id,"file":wsl_path(&file)?,"sha256":sha256(&file)?,"asset":map_asset(&file)?}))
+    }).transpose()?;
+    save(
+        &h.folder.join("runtime.json"),
+        &json!({"server":dir,"serverHash":h.build.server_hash(),"port":h.port,"map":map,"mode":h.mode,"nativeCache":h.build==Build::Update28}),
+    )?;
+    let runner = wsl_path(&h.folder.join("host-runtime.py"))?;
+    let config = wsl_path(&h.folder.join("runtime.json"))?;
     let log = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(h.folder.join("server.log"))?;
-    let mut child = hidden(Command::new("wsl.exe").args([
-        "--exec",
-        "sh",
-        "-c",
-        shell,
-        "commons-host",
-        &dir,
-        &h.port.to_string(),
-        &travel,
-    ]))
-    .stdout(log.try_clone()?)
-    .stderr(log)
-    .spawn()?;
+    let mut reader = crate::telemetry::LogReader::new(log.metadata()?.len());
+    let mut child =
+        hidden(Command::new("wsl.exe").args(["--exec", "python3", &runner, "--config", &config]))
+            .stdout(log.try_clone()?)
+            .stderr(log)
+            .spawn()?;
     let mut last_publication = std::time::Instant::now() - Duration::from_secs(30);
+    let mut last_report_state: Option<(String, Option<String>)> = None;
     loop {
         let running = child.try_wait()?.is_none();
+        let _ = reader.poll(&h.folder.join("server.log"));
+        let observation = &reader.observation;
         save(
             &h.folder.join("status.json"),
-            &json!({"running":running,"time":chrono::Utc::now().timestamp_millis(),"gameStatus":"unknown","players":null}),
+            &json!({"running":running,"time":chrono::Utc::now().timestamp_millis(),
+                "gameStatus":observation.game_status(running),"currentMap":if running {observation.current_map.clone()}else{None},
+                "players":null,"build":h.build.title(),"observation":"current-process-and-log",
+                "error":if observation.failed {Some("The game server crashed. Open Console for the error.")}else{None}}),
         )?;
         if !running {
+            crate::publishing::report(h);
             break;
         }
-        if last_publication.elapsed() >= Duration::from_secs(30) {
+        let report_state = (
+            observation.game_status(running).to_owned(),
+            observation.current_map.clone(),
+        );
+        if last_publication.elapsed() >= Duration::from_secs(30)
+            || last_report_state.as_ref() != Some(&report_state)
+        {
+            last_report_state = Some(report_state);
             let host = h.clone();
             std::thread::spawn(move || crate::publishing::report(&host));
             last_publication = std::time::Instant::now();
@@ -501,8 +541,9 @@ fn run_service(h: &Host) -> Result<()> {
             }
             save(
                 &h.folder.join("status.json"),
-                &json!({"running":false,"time":chrono::Utc::now().timestamp_millis()}),
+                &json!({"running":false,"time":chrono::Utc::now().timestamp_millis(),"gameStatus":"offline","currentMap":null,"players":null,"build":h.build.title()}),
             )?;
+            crate::publishing::report(h);
             break;
         }
         std::thread::sleep(Duration::from_secs(1));
@@ -754,7 +795,6 @@ pub fn pilot(source: &Path, map_source: &Path, output: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     #[test]
     fn console_preserves_recent_output_and_startup_errors_with_bounded_reads() {
         let folder = std::env::temp_dir().join(format!("commons-console-{}", uuid::Uuid::new_v4()));
@@ -832,10 +872,15 @@ mod tests {
         .unwrap();
         assert_eq!(edited.id, old.id);
         assert_eq!(edited.folder, old.folder);
-        assert!(
-            configuration(&edited).find("UGC456").unwrap()
-                < configuration(&edited).find("UGC123").unwrap()
+        assert_eq!(
+            edited
+                .rotation
+                .iter()
+                .map(|m| m.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["456", "123", "456"]
         );
+        assert!(supported_rotation(&edited).is_err());
         sync_rotation(&edited).unwrap();
         assert_eq!(
             fs::read(paks.join("pakchunk900-LinuxServer.pak")).unwrap(),
@@ -944,37 +989,36 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
     #[test]
-    fn server_configuration_preserves_order_and_never_enables_remote_admin() {
-        let s = Settings::default();
-        let rotation = vec![
-            HostMap {
-                id: "456".into(),
-                title: "First".into(),
-                content_id: "1".into(),
-                folder: PathBuf::new(),
-            },
-            HostMap {
-                id: "123".into(),
-                title: "Second".into(),
-                content_id: "2".into(),
-                folder: PathBuf::new(),
-            },
-        ];
-        let h = Host {
-            id: "x".into(),
-            name: "Community".into(),
-            build: Build::Update22,
-            folder: s.library,
-            port: 17822,
-            capacity: 8,
-            mode: "CUSTOM".into(),
-            rotation,
-            listing_url: None,
-            build_folders: BTreeMap::new(),
+    fn pinned_startup_keeps_one_native_rotation_entry_and_gates_multiple_maps() {
+        let folder = std::env::temp_dir().join(format!("commons-config-{}", uuid::Uuid::new_v4()));
+        let settings = Settings {
+            library: folder.clone(),
+            ..Default::default()
         };
+        let map = fixture_map(&folder, "123", "1");
+        let h = create(
+            &settings,
+            "Pinned server",
+            Build::Update22,
+            17828,
+            8,
+            vec![map.clone()],
+        )
+        .unwrap();
         let text = configuration(&h);
-        assert!(text.find("UGC456").unwrap() < text.find("UGC123").unwrap());
+        assert!(!text.contains("MapRotation="));
+        assert!(text.contains("bEnabled=false"));
+        let mut modern = h.clone();
+        modern.build = Build::Update28;
+        let modern_text = configuration(&modern);
+        assert!(modern_text.contains("bEnabled=true"));
+        assert!(modern_text.contains("MapRotation=(MapId=\"UGC123\", GameMode=\"CUSTOM\")"));
         assert!(!text.contains("Password"));
         assert!(text.contains("bSecured=true"));
+        assert!(supported_rotation(&h).is_ok());
+        let mut multiple = h.clone();
+        multiple.rotation.push(map);
+        assert!(supported_rotation(&multiple).is_err());
+        fs::remove_dir_all(folder).unwrap();
     }
 }

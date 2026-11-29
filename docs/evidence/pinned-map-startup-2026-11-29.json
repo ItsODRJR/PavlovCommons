@@ -1,0 +1,80 @@
+{
+  "date": "2026-11-29",
+  "launcherVersion": "0.7.1",
+  "build": {
+    "name": "Original PCVR Update 22",
+    "clientManifest": "5248439082244650066",
+    "serverManifest": "7227586504867893056",
+    "originalServerSha256": "6f4a36d6d9571d61905710d0ec577c84268e6f3031fdb5e5cbc423c90fdc995d"
+  },
+  "map": {
+    "itemId": "1773275497",
+    "manifestId": "5120556982375226963",
+    "upload": "2019-09-04",
+    "linuxPakSha256": "06384e77d7757096fc3147bca0713e5fd61112a9c9ae69762906dba65891435b"
+  },
+  "failure": {
+    "error": "SIGSEGV: invalid attempt to read memory at address 0x0000000000000044",
+    "class": "TTT_V13_R01/Misc/TTT_PlayerInfo",
+    "cause": "Native rotation fetched the latest Workshop package over the selected historical map.",
+    "latestPackageSha256": "84b70f5ddcde2e2437885dc64e2f48cb6f34bf8e94b7a0ec7b90634fb94f4733"
+  },
+  "attempts": [
+    {
+      "path": "Direct historical map, native manager enabled, no rotation entries",
+      "result": "failed",
+      "reason": "Engine switched to Datacenter after the initial selected-map load."
+    },
+    {
+      "path": "Update 22 -WORKSHOP_CACHE=1",
+      "result": "failed",
+      "reason": "This exact U22 binary lacks that interface. The current Steam package still mounted and SIGSEGV reproduced."
+    },
+    {
+      "path": "Preinstalled historical map, direct startup level, native automatic rotation disabled with bEnabled=false",
+      "result": "live-tested",
+      "restartedMapStartUtc": "2026-11-29T08:57:05.323Z",
+      "observedSecondsAfterRestartStartPlay": 111,
+      "nativeMapLoads": 1,
+      "fatalErrors": 0,
+      "latestWorkshopDownloads": 0
+    }
+  ],
+  "capabilities": {
+    "dedicatedServerStartup": {
+      "status": "live-tested",
+      "evidence": "Launcher Start on this PC reached the selected map StartPlay. Game UDP 17828 bound inside WSL."
+    },
+    "serverDiscovery": {
+      "status": "live-tested",
+      "evidence": "Public U22 /v1/servers returned the stable listing and UGC1773275497. In-client refresh was not repeated in this test."
+    },
+    "workshopMapLoading": {
+      "status": "live-tested",
+      "scope": "Original Linux package mounted and engine StartPlay; no new player match claimed."
+    },
+    "stopRestartReporting": {
+      "status": "live-tested",
+      "evidence": "Public API observed online, offline and online using the existing listing. Listing, rotation and credential were retained."
+    },
+    "playerConnection": {
+      "status": "blocked",
+      "reason": "No outside-player test. Windows had no UDP 17828/18228 endpoint; inbound delivery to WSL remains unverified."
+    },
+    "playerCounts": {
+      "status": "blocked",
+      "reason": "No supported player-count observation enabled. API remains null."
+    },
+    "mapRotationReconnect": {
+      "status": "blocked",
+      "reason": "Pinned multi-map travel is unverified. Multi-map drafts are retained but start/export are gated."
+    }
+  },
+  "listingId": "83b8b9bb-b2ae-4c72-b0a7-8e270074bfe6",
+  "limits": [
+    "Original server executable and Steam map bytes preserved.",
+    "U28 cache transport was tested previously; this U22 fix does not establish general map/build compatibility.",
+    "No full TTT round, cold-client download, public two-player match or second independent host is claimed.",
+    "WSL and Windows network settings were not changed."
+  ]
+}

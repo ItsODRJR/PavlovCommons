@@ -1,3 +1,11 @@
+# 0.7.1 — pinned map startup and game status (2026-11-29)
+
+- Fix Update 22 single-map startup replacing a historical Workshop selection with the latest upload: preinstall the selected package and disable native automatic rotation before starting its level directly.
+- Use Update 28's native loopback Workshop-cache interface for pinned single-map startup. Do not expose the cache publicly; map/build compatibility still needs testing.
+- Keep multi-map drafts, but gate starting/exporting them until pinned map-change behavior is verified.
+- Observe the owned process and its current log segment for map startup, crashes and shutdown. Report those states using the existing listing credential; keep player counts unknown.
+- Exclude explicitly offline game reports from native discovery after the directory is updated. Outside connectivity and successful player joins remain separate checks.
+
 # Directory update — clearer connection warnings (2026-11-29)
 
 - Show prominent red warnings for missing/expired reports and explicitly offline game servers on public pages and directory cards.

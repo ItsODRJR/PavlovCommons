@@ -1796,6 +1796,9 @@ impl Launcher {
                     }
                 }
             }
+            if draft.rotation.len() > 1 {
+                ui.label(RichText::new("This rotation stays saved, but starting pinned multi-map rotation is not verified yet. Use one map to host safely.").small().color(Color32::from_rgb(242,194,113)));
+            }
             if !draft.rotation.is_empty() {
                 ui.horizontal(|ui| {
                     ui.label("Game mode");
@@ -1933,7 +1936,9 @@ impl Launcher {
                         Ok(()) => {
                             finished = true;
                             self.error = false;
-                            self.status = "Server saved. Start it to apply the rotation.".into();
+                            self.status =
+                                "Server saved. Single-map hosting preserves its selected version."
+                                    .into();
                         }
                         Err(error) => {
                             self.error = true;

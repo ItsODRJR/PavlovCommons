@@ -164,7 +164,29 @@ pub fn unpublish(host: &Host) -> Result<()> {
     )?;
     Ok(())
 }
+fn telemetry_payload(port: u16, status: &Value, now: i64) -> Value {
+    let fresh = status["time"]
+        .as_i64()
+        .is_some_and(|t| now >= t && now - t < 5000);
+    let state = if fresh && status["running"] == false {
+        "offline"
+    } else if fresh {
+        status["gameStatus"]
+            .as_str()
+            .filter(|s| ["online", "offline", "unknown"].contains(s))
+            .unwrap_or("unknown")
+    } else {
+        "unknown"
+    };
+    // Keep the existing protocol source for compatibility with deployed directories.
+    // The extra observation label is explicit; no player counts are inferred.
+    json!({"source":"unknown","observation":"current-process-and-log","gameStatus":state,
+        "currentMap":if state=="online" {status["currentMap"].as_str()}else{None},
+        "players":null,"build":if fresh {status["build"].as_str()}else{None},"port":port})
+}
+static REPORT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub fn report(host: &Host) {
+    let _guard = REPORT_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let Ok(c) = load::<Credential>(&path(host)) else {
         return;
     };
@@ -174,12 +196,13 @@ pub fn report(host: &Host) {
     if url(&c.community).is_err() {
         return;
     }
-    // A running process cannot tell us players, the loaded map or joinability.
-    let payload = json!({"source":"unknown","gameStatus":"unknown","players":null,"currentMap":null,"build":null,"port":host.port});
+    let status = load::<Value>(&host.folder.join("status.json")).unwrap_or(Value::Null);
+    let payload = telemetry_payload(host.port, &status, chrono::Utc::now().timestamp_millis());
     let result = (|| -> Result<()> {
         let reply = http()?
             .post(format!("{}/api/servers/{id}/heartbeat", c.community))
             .bearer_auth(c.token)
+            .timeout(Duration::from_secs(5))
             .json(&payload)
             .send()?;
         ensure!(
@@ -196,6 +219,31 @@ pub fn report(host: &Host) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn telemetry_uses_fresh_observations_and_keeps_unobserved_player_counts_unknown() {
+        let status = json!({"time":1000,"running":true,"gameStatus":"online","currentMap":"UGC123","build":"Update 22","players":99});
+        let payload = telemetry_payload(17828, &status, 1100);
+        assert_eq!(payload["gameStatus"], "online");
+        assert_eq!(payload["currentMap"], "UGC123");
+        assert!(payload["players"].is_null());
+        assert_eq!(payload["build"], "Update 22");
+        for now in [999, 6100] {
+            let p = telemetry_payload(17828, &status, now);
+            assert_eq!(p["gameStatus"], "unknown");
+            assert!(p["currentMap"].is_null());
+            assert!(p["build"].is_null());
+        }
+        let stopped =
+            json!({"time":1000,"running":false,"gameStatus":"online","currentMap":"UGC123"});
+        let p = telemetry_payload(17828, &stopped, 1100);
+        assert_eq!(p["gameStatus"], "offline");
+        assert!(p["currentMap"].is_null());
+        let crashed = json!({"time":1000,"running":true,"gameStatus":"offline","currentMap":null});
+        assert_eq!(
+            telemetry_payload(17828, &crashed, 1100)["gameStatus"],
+            "offline"
+        );
+    }
     #[test]
     fn browser_auth_is_bound_to_the_selected_community_and_request() {
         let origin = url("https://community.example").unwrap();

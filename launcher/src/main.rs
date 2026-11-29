@@ -6,6 +6,7 @@ mod downloads;
 mod hosting;
 mod model;
 mod publishing;
+mod telemetry;
 mod workshop;
 
 fn main() -> eframe::Result {
