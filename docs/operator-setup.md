@@ -4,7 +4,7 @@ You control your game host. The directory cannot launch it, change its maps, or 
 
 ## 1. Create the listing
 
-Visit `/operator` on your community directory's HTTPS URL. Create an account with a unique password of at least 12 characters and sign in. Register a descriptive name and public address. This creates a private draft with a stable URL. Add three rotation lines, for example:
+Visit `/operator` on your community directory's HTTPS URL. Sign in with the operator account supplied by your community. If registration is enabled, create an account with a unique password of at least 12 characters; otherwise ask the community operator for access. Register a descriptive name and public address. This creates a private draft with a stable URL. Add three rotation lines, for example:
 
 ```text
 1661803933 | Mirage (check availability) | SND

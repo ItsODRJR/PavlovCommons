@@ -1,0 +1,48 @@
+# Development and maintenance
+
+This guide is for contributors and people maintaining the directory service. Players can use the [Windows release](https://github.com/ItsODRJR/PavlovCommons/releases); game hosts should start with [host a game server](host-a-server.md).
+
+For the central directory, use [Ubuntu VPS deployment](vps-deployment.md) and review [the security policy](../SECURITY.md). Game hosts connecting to an existing community do not need to deploy the directory themselves.
+
+## Run the demo and tests
+
+Node 22.13+ (maintained 24 LTS preferred), Python 3.10+, no npm runtime dependencies:
+
+```sh
+npm test
+python3 -m unittest discover -s test -p 'test_*.py'
+node scripts/demo.mjs --check
+node scripts/clean-checkout.mjs
+```
+
+On Windows use `npm.cmd` and `py` if needed. `npm run demo` leaves a labelled simulator directory running with a temporary account/listing. Simulator evidence counts only for directory lifecycle behavior.
+
+For a persistent **local development** directory run `npm start` and visit http://127.0.0.1:3000/operator. Development signup is available; production signup is closed by default. Never expose development mode or the loopback protocol probe scripts to the internet.
+
+## Build and package the desktop app
+
+The desktop UI, installation management, verification, search, version selection, map activation, server setup, and local host supervisor are Rust. Steam content downloads use unmodified SteamRE DepotDownloader 3.4.0. Steam version history uses the separately bundled, source-included SteamKit2 helper; its replaceable library and licenses are included. The existing Node directory and outbound Linux agent are preserved rather than migrated or reset.
+
+Build with a current Rust MSVC toolchain:
+
+```powershell
+cargo test --manifest-path launcher/Cargo.toml
+cargo build --release --manifest-path launcher/Cargo.toml
+py scripts/prepare-tool-sources.py
+py scripts/package-rust-launcher.py --downloader-dir PATH_TO_VERIFIED_DEPOTDOWNLOADER --history-dir PATH_TO_BUILT_HISTORY_BUNDLE
+```
+
+All game binaries, game runtimes, Workshop packages, credentials, local server logs, and databases are excluded from release bundles. This Windows build is unsigned.
+
+## Components and evidence
+
+| Component | Role |
+|---|---|
+| `launcher/` | Rust desktop app, installations, Workshop library, local Linux hosting and HTTPS discovery helper |
+| `server.mjs`, `lib/`, `public/` | Directory/operator UI, scoped enrollment, read-only discovery and SQLite persistence |
+| `agent/`, `hosttools/` | Outbound reporting and independent Linux operator tooling |
+| `deploy/` | Ubuntu service, HTTPS and environment templates |
+| `scripts/`, `test/` | Reproducible demos, packaging, diagnostics and tests |
+| `installer/windows/` | Historical C# playtest tooling; the current desktop app is Rust |
+
+[Compatibility overview](compatibility.md), [Update 22 map tests](update22-ttt-server.md), and [dated evidence](evidence/) preserve the scope and errors of each test. Older reports describe their original test state and may be superseded by later evidence. A reporting agent, running process, visible server row, map loading and a complete playable round are separate capabilities.
