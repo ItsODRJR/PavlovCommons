@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-29",
+  "scope": "Directory website and build-specific join copy; Windows launcher unchanged",
+  "checks": {
+    "nodeTests": {
+      "passed": 29,
+      "failed": 0,
+      "skipped": 1
+    },
+    "newStatusTests": 7,
+    "browser": [
+      "Missing reports: prominent red warning and amber outside-connection badge",
+      "Expired reports: red reports-stopped warning in directory card",
+      "Fresh online report: still amber outside-connection warning",
+      "Host help opens with configured UDP 17828 and 18228, firewall and WSL guidance",
+      "Expanded help remains open across automatic status refresh"
+    ]
+  },
+  "evidenceGates": [
+    "No missing-heartbeat-to-blocked-port inference",
+    "No verified or failed reachability display without a recent dated evidence record",
+    "Unknown player/map/build values preserved"
+  ],
+  "deployment": "Source update must be deployed to the VPS; no production file or network configuration was changed in this pass",
+  "preview": "Isolated localhost directory with labeled fixture listings; no real connectivity probe, router change or player join attempted"
+}

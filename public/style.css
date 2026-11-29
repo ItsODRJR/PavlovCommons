@@ -185,3 +185,26 @@ footer {
     margin-left: 8px;
   }
 }
+
+/* Reporting and outside reachability are separate facts, never all-green tags. */
+.hosted-by { display: block; margin: 4px 0 12px; }
+.statuses { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.statuses .tag { margin: 0; border-radius: 4px; }
+.tag--danger { color: #ffb7b0; border-color: #a85b55; background: #36201f; }
+.tag--warning { color: #f2d394; border-color: #8c774b; background: #302b1f; }
+.tag--success { color: #b7e899; border-color: #4c6249; background: #1d2c20; }
+.connection-alert { margin: 18px 0 24px; padding: 16px 18px; border: 1px solid; border-left-width: 4px; border-radius: 4px; }
+.connection-alert--danger { color: #ffc1b9; background: #30201f; border-color: #b6655d; }
+.connection-alert--warning { color: #f2d394; background: #2c291e; border-color: #99834f; }
+.connection-alert--success { color: #b7e899; background: #1d2c20; border-color: #4c6249; }
+.connection-alert h3 { margin: 0 0 6px; font-size: 18px; }
+.connection-alert p { margin: 0; color: #dedbd3; max-width: 850px; }
+.connection-substatus { margin-top: 12px; padding-top: 10px; border-top: 1px solid #77604a; color: #f2d394; }
+.connection-substatus p { margin-top: 3px; }
+.connection-help { margin-top: 14px; color: #e8ece7; }
+.connection-help summary { cursor: pointer; font-weight: 600; }
+.host-checklist { margin: 10px 0 0; padding-left: 22px; }
+.host-checklist li { border: 0; padding: 4px 0; max-width: 850px; }
+.connection-alert--compact { padding: 12px 14px; margin: 14px 0; }
+.connection-alert--compact h3 { font-size: 16px; }
+.connection-alert--compact p { font-size: 14px; }

@@ -1,3 +1,10 @@
+# Directory update — clearer connection warnings (2026-11-29)
+
+- Show prominent red warnings for missing/expired reports and explicitly offline game servers on public pages and directory cards.
+- Keep outside connectivity amber and unverified unless a recent evidence-backed check is recorded; never diagnose a blocked port from a missing heartbeat alone.
+- Add a collapsible host checklist with the actual game UDP port and port 400 higher, firewall/WSL routing guidance, and an outside-player test.
+- Fix Update 22 pages displaying an Update 28 join warning. This is a directory/web update; no Windows app download is required.
+
 # 0.7.0 — Steam server publishing (2026-11-29)
 
 - Publish from Host through Steam browser sign-in and a public-details review, without a Commons email/password account.

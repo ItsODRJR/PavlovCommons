@@ -102,7 +102,7 @@ function view(r, owner = false) {
       status: "blocked",
       instructions: null,
       reason:
-        "No live-verified Update 28 join method. Reporting does not prove joinability.",
+        `Outside joining has not been verified for this ${s.gameBuild === "update22" ? "Update 22" : "Update 28"} server. Reporting does not prove joinability.`,
     },
   };
 }
@@ -141,8 +141,8 @@ const server = http.createServer(async (req, res) => {
     if (["/api/signup","/api/login","/api/enroll"].includes(path)) rate(ip + ":auth", 20);
     if (method === "GET" && !path.startsWith("/api/") && path !== "/v1/servers") {
       const file =
-        path === "/app.js"
-          ? "app.js"
+        path === "/app.js" || path === "/connection-status.js"
+          ? path.slice(1)
           : path === "/style.css"
             ? "style.css"
             : "index.html";

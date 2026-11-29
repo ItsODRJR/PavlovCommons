@@ -1,3 +1,5 @@
+import { connectionStatus } from "/connection-status.js";
+
 const app = document.querySelector("#app");
 const el = (tag, text, cls) => {
   const n = document.createElement(tag);
@@ -51,6 +53,44 @@ function heading(title, sub) {
   m.role = "status";
   app.append(m);
 }
+const expandedConnectionHelp = new Set();
+function statusTags(s) {
+  const state = connectionStatus(s);
+  const row = el("div", undefined, "statuses");
+  row.append(el("span",state.report.label,"tag tag--"+state.report.severity));
+  row.append(el("span",state.fresh && s.gameStatus === "online" ? "Game reported online" : state.fresh && s.gameStatus === "offline" ? "Game reported offline" : "Game status unknown", "tag tag--"+(state.fresh && s.gameStatus === "online" ? "success" : state.fresh && s.gameStatus === "offline" ? "danger" : "warning")));
+  row.append(el("span",state.connection.title,"tag tag--"+state.connection.severity));
+  return row;
+}
+function connectionNotice(s, compact = false) {
+  const state = connectionStatus(s);
+  const primary = state.connection.severity === "danger" ? state.connection
+    : state.report.severity === "danger" ? state.report
+    : state.connection.severity !== "success" ? state.connection : state.report;
+  const box = el("section",undefined,"connection-alert connection-alert--"+primary.severity+(compact ? " connection-alert--compact" : ""));
+  box.setAttribute("aria-label","Server connection status");
+  box.append(el("h3",(primary.severity === "danger" ? "! " : primary.severity === "warning" ? "⚠ " : "")+primary.title));
+  box.append(el("p",primary.message));
+  if(primary !== state.connection && state.connection.severity !== "success") {
+    const extra=el("div",undefined,"connection-substatus");
+    extra.append(el("strong",state.connection.title));
+    if(!compact)extra.append(el("p",state.connection.message));
+    box.append(extra);
+  }
+  if(!compact && (state.report.severity !== "success" || state.connection.severity !== "success")) {
+    const help=el("details",undefined,"connection-help");
+    help.open=expandedConnectionHelp.has(s.id);
+    help.addEventListener("toggle",()=>help.open ? expandedConnectionHelp.add(s.id) : expandedConnectionHelp.delete(s.id));
+    help.append(el("summary","I'm the host — what should I check?"));
+    const steps=el("ol",undefined,"host-checklist");
+    if(state.report.severity !== "success")steps.append(el("li","Start or restart this server with the latest launcher. Open Host → Console and check for startup or directory-reporting errors."));
+    steps.append(el("li",state.ports.length ? `For outside players, forward UDP ${state.ports[0]} and ${state.ports[1]} to the game host, and allow those ports through its firewall.` : "For outside players, forward the configured game UDP port and the port 400 higher to the game host, and allow them through its firewall."));
+    steps.append(el("li","If hosting through WSL, check inbound UDP routing to Linux too. A router forward alone may not reach the Linux server."));
+    steps.append(el("li","Ask someone on a different internet connection to join. Missing status reports alone do not tell us whether a port is blocked."));
+    help.append(steps);box.append(help);
+  }
+  return box;
+}
 function details(s) {
   const box = el("section", undefined, "card");
   box.append(
@@ -58,18 +98,13 @@ function details(s) {
       "div",
       s.telemetry.source === "simulator"
         ? "SIMULATED TELEMETRY · NO GAME TEST"
-        : "HOST TELEMETRY",
+        : "COMMUNITY SERVER",
       "eyebrow",
     ),
     el("h2", s.name),
-    ...(s.ownerSteam ? [link("Hosted by "+s.ownerSteam.displayName,s.ownerSteam.profileUrl)] : []),
+    ...(s.ownerSteam ? [Object.assign(link("Hosted by "+s.ownerSteam.displayName,s.ownerSteam.profileUrl),{className:"hosted-by"})] : []),
   );
-  for (const t of [
-    "Agent: " + s.agentStatus,
-    "Game: " + s.gameStatus,
-    "Join: unverified",
-  ])
-    box.append(el("span", t, "tag"));
+  box.append(statusTags(s), connectionNotice(s));
   const dl = el("dl");
   for (const [k, v] of Object.entries({
     "Required build": s.requiredBuild,
@@ -94,7 +129,7 @@ function details(s) {
     );
   box.append(
     dl,
-    el("p", s.join.reason, "notice"),
+    ...(s.join?.status === "live-tested" && s.join.instructions ? [el("p",s.join.instructions,"notice")] : []),
     el(
       "h3",
       s.isOwnerPreview ? "Saved draft rotation" : "Published Workshop rotation",
@@ -135,7 +170,7 @@ function details(s) {
 async function directory() {
   heading(
     "Find your next server.",
-    "A home for independently hosted Pavlov Update 28 servers and their original Steam Workshop rotations.",
+    "Community-hosted servers for original Pavlov Updates 22 and 28.",
   );
   app.append(
     el(
@@ -158,10 +193,10 @@ async function directory() {
           "eyebrow",
         ),
         el("h2", s.name),
-    ...(s.ownerSteam ? [link("Hosted by "+s.ownerSteam.displayName,s.ownerSteam.profileUrl)] : []),
-        el("span", "Agent: " + s.agentStatus, "tag"),
-        el("span", "Game: " + s.gameStatus, "tag"),
-        el("p", s.rotation.length + " Workshop maps · Join unverified"),
+    ...(s.ownerSteam ? [Object.assign(link("Hosted by "+s.ownerSteam.displayName,s.ownerSteam.profileUrl),{className:"hosted-by"})] : []),
+        statusTags(s),
+        connectionNotice(s,true),
+        el("p", s.rotation.length + " Workshop maps"),
         link("View server & rotation →", "/servers/" + s.id),
       );
       grid.append(c);
@@ -331,8 +366,8 @@ async function operator() {
 }
 async function page(id) {
   heading(
-    "Server field notes.",
-    "Reported status, published rotation, and explicit connection compatibility.",
+    "Server details",
+    "Connection status, server information and Workshop maps.",
   );
   const box = el("div");
   app.append(box);
