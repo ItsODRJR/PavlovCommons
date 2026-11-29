@@ -54,7 +54,10 @@ pub fn save<T: Serialize>(p: &Path, v: &T) -> Result<()> {
     Ok(())
 }
 pub fn settings() -> Settings {
-    if let Ok(s) = load(&root().join("settings.json")) {
+    if let Ok(mut s) = load::<Settings>(&root().join("settings.json")) {
+        if s.migrate_default_community() {
+            let _ = save(&root().join("settings.json"), &s);
+        }
         return s;
     }
     let mut s = Settings::default();

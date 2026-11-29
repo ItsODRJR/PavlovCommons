@@ -8,7 +8,7 @@ parser.add_argument('--history-dir', default='dist/player-update22-directory-tes
 parser.add_argument('--downloader-dir', required=True)
 parser.add_argument('--third-party-sources', default='.local/third-party-source')
 args = parser.parse_args()
-out = ROOT / 'dist' / 'PavlovCommons-0.5.0-windows'
+out = ROOT / 'dist' / 'PavlovCommons-0.5.1-windows'
 out.mkdir(parents=True, exist_ok=True)
 exe = ROOT / 'launcher/target/release/pavlov-commons.exe'
 if not exe.is_file():
@@ -52,7 +52,7 @@ shutil.copy2(sources/'sources.json',out/'Third-party-source/sources.json')
 for path in ['Program.cs', 'WorkshopHistory.csproj']:
     (out / 'WorkshopHistory-source').mkdir(exist_ok=True)
     shutil.copy2(ROOT / 'scripts/workshop-history' / path, out / 'WorkshopHistory-source' / path)
-(out / 'START-HERE.md').write_text((ROOT / 'docs/rust-launcher.md').read_text(encoding='utf-8').replace('](vps-deployment.md)', '](https://github.com/ItsODRJR/PavlovCommons/blob/master/docs/vps-deployment.md)'), encoding='utf-8')
+(out / 'START-HERE.md').write_text((ROOT / 'docs/rust-launcher.md').read_text(encoding='utf-8').replace('](host-a-server.md)', '](https://github.com/ItsODRJR/PavlovCommons/blob/master/docs/host-a-server.md)'), encoding='utf-8')
 shutil.copy2(ROOT / 'SECURITY.md', out / 'SECURITY.md')
 shutil.copy2(ROOT / 'LICENSE', out / 'LICENSE.txt')
 
@@ -77,12 +77,12 @@ for p in files:
     if p.suffix.lower() == '.dll' and p.name != 'SteamKit2.dll':
         raise ValueError('Unexpected DLL.')
 (out / 'bundle-files.json').write_text(json.dumps({str(p.relative_to(out)): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}, indent=2), encoding='utf-8')
-archive = ROOT / 'dist/PavlovCommons-0.5.0-rust-windows.zip'
+archive = ROOT / 'dist/PavlovCommons-0.5.1-rust-windows.zip'
 with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
     for p in sorted(out.rglob('*')):
         if p.is_file():
             z.write(p, str(p.relative_to(out)))
-source_archive = ROOT / 'dist/PavlovCommons-0.5.0-rust-source.zip'
+source_archive = ROOT / 'dist/PavlovCommons-0.5.1-rust-source.zip'
 with zipfile.ZipFile(source_archive, 'w', compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
     for folder in ['launcher', 'lib', 'deploy', '.github', 'config', 'scripts', 'agent', 'hosttools', 'docs', 'test', 'public', 'installer']:
         for p in (ROOT / folder).rglob('*'):

@@ -30,7 +30,7 @@ Open **Servers** and select a listing to see its game build, map, player count a
 
 ## Choose your community
 
-Your community supplies the directory address. Enter its HTTPS address in **Settings** and choose **Use this community for both builds**. Ask in [Discord](https://discord.gg/MkKGgjwZpj) for the current test setup; public service setup is still in progress.
+The app defaults to **https://pavlov.itsodrjr.dev** for both supported builds. You do not need to enter separate game-connection addresses or ports. To use another community, enter its HTTPS address in **Settings** and choose **Save settings**. Ask in [Discord](https://discord.gg/MkKGgjwZpj) if you need help finding a test server.
 
 ## Host a server
 

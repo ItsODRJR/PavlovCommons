@@ -1627,37 +1627,16 @@ impl Launcher {
     fn settings_view(&mut self, ui: &mut egui::Ui) {
         Self::title(ui, "Settings", "Your library and your community.");
         Self::card().show(ui, |ui| {
-            ui.label(RichText::new("Community directory").strong());
-            ui.text_edit_singleline(&mut self.settings.directory);
+            ui.label(RichText::new("Community").strong());
+            ui.add(egui::TextEdit::singleline(&mut self.settings.directory).desired_width(340.));
             ui.label(
-                RichText::new("The server website supplied by your community.")
+                RichText::new("One community address for the server list and both game builds.")
                     .small()
                     .color(MUTED),
             );
-            if ui.button("Use this community for both builds").clicked() {
-                match api::url(&self.settings.directory) {
-                    Ok(url) if url.scheme() == "https" => {
-                        self.settings.master28 =
-                            self.settings.directory.trim_end_matches('/').to_owned();
-                        self.settings.master22 = self.settings.master28.clone();
-                        self.persist();
-                        self.refresh_servers();
-                        self.status =
-                            "Community selected. Public discovery connects when you launch.".into();
-                        self.error = false;
-                    }
-                    _ => {
-                        self.status = "Enter your community's HTTPS address first.".into();
-                        self.error = true;
-                    }
-                }
+            if ui.small_button("Use Pavlov Commons default").clicked() {
+                self.settings.directory = DEFAULT_COMMUNITY.into();
             }
-            ui.add_space(6.);
-            ui.label(RichText::new("Game connection").strong());
-            ui.label("Update 28");
-            ui.text_edit_singleline(&mut self.settings.master28);
-            ui.label("Update 22");
-            ui.text_edit_singleline(&mut self.settings.master22);
             ui.add_space(16.);
             if ui.button("Choose library folder").clicked() {
                 if let Some(p) = rfd::FileDialog::new().pick_folder() {
@@ -1670,7 +1649,7 @@ impl Launcher {
                     .color(MUTED),
             );
             ui.add_space(6.);
-            ui.horizontal(|ui| {
+            ui.collapsing("Advanced tools", |ui| {
                 if ui.button("Choose download helper").clicked() {
                     self.settings.downloader = rfd::FileDialog::new()
                         .add_filter("DepotDownloader", &["exe"])
@@ -1684,14 +1663,19 @@ impl Launcher {
             });
             ui.add_space(6.);
             if Self::primary(ui, "Save settings").clicked() {
-                let valid = api::url(&self.settings.directory)
-                    .and_then(|_| api::url(&self.settings.master28))
-                    .and_then(|_| api::url(&self.settings.master22));
+                let community = self
+                    .settings
+                    .directory
+                    .trim()
+                    .trim_end_matches('/')
+                    .to_owned();
+                let valid = api::url(&community);
                 match valid {
                     Ok(_) => {
+                        self.settings.use_community(&community);
                         self.persist();
                         self.refresh_servers();
-                        self.status = "Settings saved.".into();
+                        self.status = "Community and settings saved for both builds.".into();
                         self.error = false;
                     }
                     Err(e) => {

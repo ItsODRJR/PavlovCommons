@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+
+pub const DEFAULT_COMMUNITY: &str = "https://pavlov.itsodrjr.dev";
 use std::{collections::BTreeMap, path::PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -82,15 +84,36 @@ impl Default for Settings {
             selected: Build::Update28,
             folders: BTreeMap::new(),
             library: data_root().join("Library"),
-            directory: "http://127.0.0.1:3000".into(),
-            master28: "http://127.0.0.1:3107".into(),
-            master22: "http://127.0.0.1:3111".into(),
+            directory: DEFAULT_COMMUNITY.into(),
+            master28: DEFAULT_COMMUNITY.into(),
+            master22: DEFAULT_COMMUNITY.into(),
             downloader: None,
             history_helper: None,
         }
     }
 }
 impl Settings {
+    pub fn use_community(&mut self, address: &str) {
+        let address = address.trim().trim_end_matches('/').to_owned();
+        self.directory = address.clone();
+        self.master28 = address.clone();
+        self.master22 = address;
+    }
+    pub fn migrate_default_community(&mut self) -> bool {
+        let matches = |value: &str, port: u16| {
+            let value = value.trim_end_matches('/');
+            value == format!("http://127.0.0.1:{port}")
+                || value == format!("http://localhost:{port}")
+        };
+        if matches(&self.directory, 3000)
+            && (matches(&self.master28, 3107) || self.master28 == DEFAULT_COMMUNITY)
+            && (matches(&self.master22, 3111) || self.master22 == DEFAULT_COMMUNITY)
+        {
+            self.use_community(DEFAULT_COMMUNITY);
+            return true;
+        }
+        false
+    }
     pub fn master(&self, b: Build) -> &str {
         if b == Build::Update28 {
             &self.master28
@@ -260,6 +283,31 @@ pub struct HostMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn default_community_is_shared_and_legacy_migration_preserves_installs() {
+        let fresh = Settings::default();
+        assert_eq!(fresh.directory, DEFAULT_COMMUNITY);
+        for b in Build::ALL {
+            assert_eq!(fresh.master(b), DEFAULT_COMMUNITY);
+        }
+        let mut old = Settings {
+            directory: "http://127.0.0.1:3000".into(),
+            master28: "http://127.0.0.1:3107".into(),
+            master22: "http://127.0.0.1:3111".into(),
+            ..Default::default()
+        };
+        old.folders
+            .insert("update22".into(), PathBuf::from("existing-game"));
+        assert!(old.migrate_default_community());
+        assert_eq!(old.folder(Build::Update22), PathBuf::from("existing-game"));
+        assert_eq!(old.master(Build::Update22), DEFAULT_COMMUNITY);
+        assert!(!old.migrate_default_community());
+        old.use_community("https://another.example/");
+        assert!(!old.migrate_default_community());
+        assert_eq!(old.master(Build::Update28), "https://another.example");
+        old.directory = "http://localhost:3000".into();
+        assert!(!old.migrate_default_community()); // An intentional custom game endpoint is retained.
+    }
     #[test]
     fn dates_are_suggestions_not_compatibility() {
         let m = MapItem {

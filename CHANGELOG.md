@@ -1,3 +1,10 @@
+# 0.5.1 — default community (2026-11-29)
+
+- Use https://pavlov.itsodrjr.dev as the default directory and discovery community for both builds.
+- Replace separate game-connection addresses with one community setting; download helper choices are under Advanced tools.
+- Migrate the old default loopback setup while preserving installed builds and intentional custom communities.
+- Verified VPS health and both discovery endpoints over HTTPS; the directory currently has no registered hosts. Real public joining remains unverified.
+
 # 0.5.0 — public community preview (2026-11-29)
 
 - Rust Windows launcher with independent Update 22/28 install locations, paginated Workshop search/history and compact server browser.

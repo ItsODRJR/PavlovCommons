@@ -60,7 +60,7 @@ Enroll on each independent game host using [operator setup](operator-setup.md) a
 
 ## Players and game discovery
 
-In launcher **Settings**, enter `https://YOUR_DOMAIN` and choose **Use this community for both builds**. The launcher uses a small local, loopback-only helper for legacy game HTTP discovery while fetching public listings from your VPS over verified HTTPS. It forwards only Update 22 `GET /v1/servers` and Update 28 `POST /servers/v1/list`; it does not forward cookies, authorization, player login or session requests. Unsupported routes fail. The helper is a separate background process; the game does not need the UI window to stay open.
+In launcher **Settings**, enter `https://YOUR_DOMAIN` and choose **Save settings**. The launcher uses a small local, loopback-only helper for legacy game HTTP discovery while fetching public listings from your VPS over verified HTTPS. It forwards only Update 22 `GET /v1/servers` and Update 28 `POST /servers/v1/list`; it does not forward cookies, authorization, player login or session requests. Unsupported routes fail. The helper is a separate background process; the game does not need the UI window to stay open.
 
 The legacy development probe also uses port 3107. If it is already running on a test PC, stop that specific older probe before switching to a VPS community. The launcher refuses to kill or replace an unrelated listener. A helper already connected to a different community must be closed before changing communities. Never expose port 3107 outside localhost.
 
