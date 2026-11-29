@@ -1,0 +1,113 @@
+{
+  "date": "2026-11-29",
+  "build": "Original PCVR Update 28 / build 8076838 / manifest 2934106283677526882",
+  "originalClientSha256": "46c115f1b065f34e11a3edbc9b966fe4a3092d60ed6bd04afc48389dd51e8b9c",
+  "capturedRequests": [
+    {
+      "bytes": 243,
+      "method": "POST",
+      "path": "/sessions/v1/create",
+      "response": 501,
+      "schema": {
+        "map": {
+          "length": 10,
+          "type": "string"
+        },
+        "mode": {
+          "length": 3,
+          "type": "string"
+        },
+        "region": {
+          "length": 7,
+          "type": "string"
+        },
+        "settings": {
+          "bCompetitive": "boolean",
+          "bHardcore": "boolean",
+          "matchLength": "number",
+          "matchType": {
+            "length": 6,
+            "type": "string"
+          },
+          "team0": {
+            "item": null,
+            "length": 0,
+            "type": "array"
+          },
+          "team1": {
+            "item": null,
+            "length": 0,
+            "type": "array"
+          },
+          "weaponFilter": {
+            "length": 4,
+            "type": "string"
+          }
+        }
+      },
+      "scope": "request shape only; native sessions not implemented",
+      "time": "2026-11-29T17:01:29.472494100+00:00"
+    },
+    {
+      "bytes": 243,
+      "method": "POST",
+      "path": "/sessions/v1/create",
+      "response": 501,
+      "schema": {
+        "map": {
+          "length": 10,
+          "type": "string"
+        },
+        "mode": {
+          "length": 3,
+          "type": "string"
+        },
+        "region": {
+          "length": 7,
+          "type": "string"
+        },
+        "settings": {
+          "bCompetitive": "boolean",
+          "bHardcore": "boolean",
+          "matchLength": "number",
+          "matchType": {
+            "length": 6,
+            "type": "string"
+          },
+          "team0": {
+            "item": null,
+            "length": 0,
+            "type": "array"
+          },
+          "team1": {
+            "item": null,
+            "length": 0,
+            "type": "array"
+          },
+          "weaponFilter": {
+            "length": 4,
+            "type": "string"
+          }
+        }
+      },
+      "scope": "request shape only; native sessions not implemented",
+      "time": "2026-11-29T17:01:35.439020800+00:00"
+    }
+  ],
+  "results": {
+    "lobbyCreation": "live-tested; player created a native lobby",
+    "startRequest": "live-tested; native POST reached the adapter and received HTTP 501",
+    "coordinator": "live-tested HTTP with simulated provider; queue, scoped dispatch, progress, cancellation and verification gate passed",
+    "nativeGameServerAssignment": "blocked; no documented or live-tested native dispatcher override or join-key contract identified in this bounded pass",
+    "nativePlayerJoin": "blocked; original game-server handoff has not been completed",
+    "lobbyOwnershipTransfer": "documented only by Steam; not tested with two players",
+    "gameHostMigration": "blocked; no game-state migration implemented or verified"
+  },
+  "limits": [
+    "Request records contain field names/types, not values or authentication headers.",
+    "Provider authorization and dispatchKey fields in the new coordinator are community pilot extensions, not claims about the original server wire format.",
+    "The pilot refuses Fullfilled by default until native handoff verification.",
+    "No client, Steam SDK, server or anti-cheat binary was changed during this investigation.",
+    "The public directory and v0.8.0 release were not changed to advertise native lobby support."
+  ]
+}

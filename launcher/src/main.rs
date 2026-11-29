@@ -6,12 +6,38 @@ mod bridge;
 mod downloads;
 mod hosting;
 mod model;
+#[cfg(any(test, feature = "developer-tools"))]
+mod native_session_pilot;
 mod publishing;
+#[cfg(any(test, feature = "developer-tools"))]
+mod session_probe;
 mod telemetry;
 mod udp_relay;
 mod workshop;
 
 fn main() -> eframe::Result {
+    #[cfg(feature = "developer-tools")]
+    if std::env::args().len() == 1
+        && std::env::current_exe()
+            .ok()
+            .and_then(|p| p.file_stem().map(|n| n.to_string_lossy().to_string()))
+            .as_deref()
+            .is_some_and(|name| {
+                ["PavlovCommons-LobbyDiagnostic", "PavlovCommons-LobbyPilot"].contains(&name)
+            })
+    {
+        let community = backend::settings().directory;
+        let result = bridge::serve(&community, 3107);
+        if let Err(error) = result {
+            let folder = backend::root().join("Diagnostics");
+            let _ = std::fs::create_dir_all(&folder);
+            let _ = std::fs::write(
+                folder.join("probe-startup.txt"),
+                format!("Diagnostic adapter could not start: {error}"),
+            );
+        }
+        return Ok(());
+    }
     if std::env::args().any(|x| x == "--steam-download") {
         if let Err(error) = downloads::worker() {
             eprintln!("{error:#}");

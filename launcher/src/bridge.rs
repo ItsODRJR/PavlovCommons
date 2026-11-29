@@ -1,4 +1,4 @@
-//! Read-only loopback discovery adapter. No credentials, player sessions, or administration.
+//! Loopback discovery adapter. Native session pilot forwarding exists only in explicit developer builds.
 use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
 use std::{
@@ -39,8 +39,25 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
     let request = lines.next().context("Missing request")?;
     let parts: Vec<_> = request.split_whitespace().collect();
     let mut length = 0usize;
+    #[cfg(feature = "developer-tools")]
+    let mut browser_origin = false;
+    #[cfg(feature = "developer-tools")]
+    let mut native_json = false;
     for line in lines {
         if let Some((key, value)) = line.split_once(':') {
+            #[cfg(feature = "developer-tools")]
+            {
+                if key.eq_ignore_ascii_case("origin") {
+                    browser_origin = true;
+                }
+                if key.eq_ignore_ascii_case("content-type") {
+                    native_json = value
+                        .trim()
+                        .split(';')
+                        .next()
+                        .is_some_and(|v| v.eq_ignore_ascii_case("application/json"));
+                }
+            }
             if key.eq_ignore_ascii_case("transfer-encoding") {
                 return response(&mut stream, 400, b"{}");
             }
@@ -52,9 +69,9 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
     if length > 32768 {
         return response(&mut stream, 413, b"{}");
     }
+    let mut body = vec![0; length];
     if length > 0 {
-        let mut discard = vec![0; length];
-        stream.read_exact(&mut discard)?;
+        stream.read_exact(&mut body)?;
     }
     if parts.len() != 3 {
         return response(&mut stream, 400, b"{}");
@@ -70,8 +87,31 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":3,"upstream":fingerprint(upstream)}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":3,"upstream":fingerprint(upstream),"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
     }
+    #[cfg(feature = "developer-tools")]
+    if crate::native_session_pilot::client_route(parts[0], &normalized) {
+        if browser_origin || !native_json {
+            return response(&mut stream,403,b"{\"result\":\"Error\",\"error\":\"Native pilot origin or content type rejected\"}");
+        }
+        match crate::native_session_pilot::forward(parts[0], &normalized, &body) {
+            Ok(Some((status, reply))) => {
+                crate::session_probe::record(parts[0], &normalized, &body, status);
+                return response(&mut stream, status, &reply);
+            }
+            Ok(None) => {}
+            Err(_) => {
+                crate::session_probe::record(parts[0], &normalized, &body, 503);
+                return response(
+                    &mut stream,
+                    503,
+                    b"{\"result\":\"Error\",\"error\":\"Local session pilot unavailable\"}",
+                );
+            }
+        }
+    }
+    #[cfg(any(test, feature = "developer-tools"))]
+    crate::session_probe::record(parts[0], &normalized, &body, 501);
     let path =
         match (parts[0], normalized.as_str()) {
             ("GET", "/v1/servers") => "/v1/servers",
@@ -155,7 +195,7 @@ fn rewrite_owned(value: &mut serde_json::Value, routes: &[(String, u16, u16)]) {
 pub fn serve(upstream: &str, port: u16) -> Result<()> {
     crate::backend::url(upstream)?;
     ensure!(
-        [3107, 3115, 3116].contains(&port),
+        [3107, 3115, 3116].contains(&port) || (cfg!(feature = "developer-tools") && port == 3117),
         "Invalid local discovery port"
     );
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))?;

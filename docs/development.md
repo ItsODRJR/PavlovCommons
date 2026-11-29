@@ -63,3 +63,5 @@ For the isolated simulated-game transport demo, run `cargo test --locked --manif
 Upload only the Windows app ZIP as a release asset. GitHub already supplies source downloads for the release tag; do not upload a duplicate source ZIP or a separate checksum file. Bundled third-party sources and license notices stay inside the Windows ZIP.
 
 The Windows ZIP root contains `PavlovCommons.exe`, `Tools/`, `WorkshopHistory/` and `Licenses/`. Documentation stays on GitHub; license notices and corresponding tool sources are grouped under `Licenses/`. The package does not include a file-inventory JSON.
+
+Native in-game lobby work is an isolated [development pilot](native-lobby-pilot.md), not a supported player feature. Its loopback coordinator can be checked with `node scripts/native-session-pilot.mjs --check`; the public directory and published Windows app remain unchanged.
