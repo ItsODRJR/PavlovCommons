@@ -64,3 +64,25 @@ test('two configurable instances receive only their supported mode and their own
   call(b,k2,{id:s2.id,status:'Fullfilled'},'report');assert.equal(b.connectUrl(s2.id),'open 10.0.0.3:19330');assert.throws(()=>a.connectUrl(s1.id),/readiness/);
  }finally{db.close();}
 });
+
+test('opt-in broad capabilities dispatch stock and Workshop selections without weakening strict profiles',()=>{
+ const db=new DatabaseSync(':memory:');
+ const profile=nativeInstanceProfile({version:1,build:'update22',clientPort:3140,workerPort:3141,instances:[{id:'wide',address:'10.0.0.2',port:19320,maps:['*'],modes:['*'],regions:['America']}]});
+ const coordinator=createNativeSessionPilot({db,pilotToken:token,build:'update22',allowUnverifiedNativeTrial:true,providers:[{...profile.instances[0],token:providerToken}]});
+ const adapter=createNativeWorkerPilot({coordinator,workerKey:key,providerToken,providerId:'wide',address:'10.0.0.2',port:19320});
+ const legacy=createUpdate22Adapter({coordinator,workers:[{key,adapter}]});
+ const request=(path,method='GET',body={})=>({path,method,body,headers:{authorization:'Bearer '+token},remoteAddress:'127.0.0.1'});
+ try{
+  for(const [map,mode] of [['sand','TDM'],['bridge','OITC'],['UGC1773275497','CUSTOM']]){
+   const created=legacy.client(request('/v2/server/find/'+map+'/'+mode+'/America','POST',settings));
+   const assigned=legacy.worker(request('/v1/server/query/America/19320/'+key));
+   assert.equal(assigned.id,created.id);assert.equal(assigned.map,map);assert.equal(assigned.mode,mode);
+   assert.throws(()=>legacy.client(request('/v1/server/join/'+created.id+'/76561198000000000')),/ready/);
+   legacy.worker(request('/v1/server/ready/'+created.id+'/'+key));
+   assert.equal(legacy.client(request('/v1/server/join/'+created.id+'/76561198000000000')).connectUrl,'open 10.0.0.2:19320?key='+assigned.key);
+   legacy.worker(request('/v1/server/terminate/'+created.id+'/'+key));
+  }
+  for(const path of ['/v2/server/find/..%2Fsand/TDM/America','/v2/server/find/sand/DM%3Bquit/America'])assert.throws(()=>legacy.client(request(path,'POST',settings)),/Unsupported/);
+  assert.throws(()=>legacy.client(request('/v2/server/find/sand/TDM/Europe','POST',settings)),/No pilot worker supports/);
+ }finally{db.close();}
+});

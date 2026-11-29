@@ -17,7 +17,7 @@ const nativeAddress=process.argv.find(v=>v.startsWith('--native-address='))?.spl
 const profileFile=process.argv.find(v=>v.startsWith('--profile='))?.slice('--profile='.length);
 if(check&&profileFile)throw Error('The default simulator check does not run instance profiles');
 if(nativeTrial&&!nativeAddress&&!profileFile)throw Error('Explicit local trial address or instance profile required');
-const profile=nativeInstanceProfile(profileFile?JSON.parse(await readFile(profileFile,'utf8')):{version:1,build:'update28',clientPort:3130,workerPort:3131,instances:[{id:'pilot-provider',address:nativeAddress||'127.0.0.1',port:19280,maps:['datacenter'],modes:['SND','TDM','DM','GUN'],regions:['America']}]});
+const profile=nativeInstanceProfile(profileFile?JSON.parse(await readFile(profileFile,'utf8')):{version:1,build:'update28',clientPort:3130,workerPort:3131,instances:[{id:'pilot-provider',address:nativeAddress||'127.0.0.1',port:19280,maps:['*'],modes:['*'],regions:['America']}]});
 const resume=process.argv.find(v=>v.startsWith('--resume='))?.slice('--resume='.length);
 if(check&&resume)throw Error('The simulator check cannot resume a native trial');
 const folder=resolve(resume||join('.local','native-session-pilot-'+randomUUID()));

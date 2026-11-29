@@ -2,14 +2,14 @@
 
 ## Current native lobby result - 2026-11-29
 
-This section supersedes the dated baseline below. Native lobby hosting remains an isolated developer pilot, separate from the published directory release. Update 28 client manifest 2934106283677526882 and server manifest 6227886927471103421 have real local player joins through native lobby Start in Datacenter/SND and Datacenter/TDM. Update 22 client manifest 5248439082244650066 is installed and fingerprinted; its matching server manifest 7227586504867893056 accepted a native assignment and reported readiness. The new Update 22 native client test is pending manual helper opening.
+This section supersedes the dated baseline below. Native lobby hosting remains an isolated developer pilot, separate from the published directory release. Update 28 client manifest 2934106283677526882 and server manifest 6227886927471103421 have real local player joins through native lobby Start in Datacenter/SND and Datacenter/TDM. Update 22 client manifest 5248439082244650066 is installed and fingerprinted; its matching server manifest 7227586504867893056 accepted a native assignment and reported readiness. The original Update 22 client subsequently joined Datacenter at 21:27:12.252 UTC using the native match key, and the tester confirmed it works.
 
 | Native capability | Update 28 | Update 22 |
 | --- | --- | --- |
-| Client launch | live-tested | original build previously launched; new native lobby run pending |
+| Client launch | live-tested | live-tested |
 | Dedicated startup | live-tested | live-tested |
-| Lobby-to-worker assignment | live-tested | live-tested server-side; client request run pending |
-| Player connection | live-tested locally, one player, SND and TDM | blocked pending client/headset test |
+| Lobby-to-worker assignment | live-tested | live-tested |
+| Player connection | live-tested locally, one player, SND and TDM | live-tested locally, one player, Datacenter |
 | Original Workshop loading through native lobby | blocked pending test | blocked pending test |
 | Workshop map change and reconnect | blocked pending test | blocked pending test |
 | Two players / outside network | blocked pending tester and route test | blocked pending tester and route test |

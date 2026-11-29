@@ -8,17 +8,29 @@
       "id": "classic-one",
       "address": "10.0.0.2",
       "port": 19320,
-      "maps": ["datacenter"],
-      "modes": ["SND", "TDM", "DM", "GUN"],
-      "regions": ["America"]
+      "maps": [
+        "*"
+      ],
+      "modes": [
+        "*"
+      ],
+      "regions": [
+        "America"
+      ]
     },
     {
       "id": "classic-two",
       "address": "10.0.0.2",
       "port": 19330,
-      "maps": ["datacenter"],
-      "modes": ["SND", "TDM", "DM", "GUN"],
-      "regions": ["America"]
+      "maps": [
+        "*"
+      ],
+      "modes": [
+        "*"
+      ],
+      "regions": [
+        "America"
+      ]
     }
   ]
 }

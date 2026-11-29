@@ -61,7 +61,7 @@
     "clientLaunch": "live-tested: original Update 22 client reached native lobby create, status and join",
     "dedicatedStartup": "live-tested: engine initialized, ServerIdle and Datacenter loaded, StartPlay called",
     "nativeDiscoveryAssignment": "live-tested: original query URL, flat assignment accepted, original readiness/report URLs received",
-    "nativeConnection": "failed first live attempt: original PreLogin rejected missing match key; corrected response pending player retry",
+    "nativeConnection": "live-tested: original server recorded Join succeeded at 21:27:12.252 UTC; user confirmed working after native match-key correction",
     "nativeWorkshopLoading": "blocked pending a real native Workshop test; no content was deployed by this change",
     "nativeMapRotationReconnect": "blocked pending player/Workshop tests"
   },
@@ -89,6 +89,14 @@
     "loginOptionKeyPresent": false,
     "correction": "Update 22 join URL now carries the assigned match key as the native key option; original PreLogin check unchanged.",
     "correctionVerification": "Six adapter/HTTP/restart tests passed; real player retry pending.",
+    "credentialsRecorded": false
+  },
+  "clientRetry": {
+    "timeUtc": "2026-11-29T21:27:12.252Z",
+    "joinSucceeded": true,
+    "nativeKeyOptionPresent": true,
+    "testerReport": "works now",
+    "scope": "One local Update 22 client joined Datacenter; other map/mode combinations and external players remain unverified.",
     "credentialsRecorded": false
   }
 }

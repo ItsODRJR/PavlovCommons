@@ -46,7 +46,7 @@ A real lobby completed create, status polling and join with HTTP 200; the origin
 
 ## Repeated matches and mode selection
 
-The development provider is configured for Datacenter in SND, TDM, DM and GUN. SND has a local player join record; the additional modes are configured capabilities and still require individual live tests. A selection without a matching configured provider now returns HTTP 409 before queuing. Previously the SND-only provider accepted TDM requests into an unserviceable queue. Tests cover an Ended report releasing the provider for a fresh TDM assignment and resetting its readiness.
+The default development provider now opts into all valid native map and mode identifiers; profiles may retain explicit capability lists. Content availability and build compatibility still determine whether a selection loads. SND has a local player join record; the additional modes are configured capabilities and still require individual live tests. A selection without a matching configured provider now returns HTTP 409 before queuing. Previously the SND-only provider accepted TDM requests into an unserviceable queue. Tests cover an Ended report releasing the provider for a fresh TDM assignment and resetting its readiness.
 
 To restart this private coordinator without replacing its credentials or SQLite session history, pass `--resume=<existing .local/native-session-pilot-UUID directory>` from the same checkout. Outside directories and symlinks are rejected. A live resume retained client/provider/worker configuration and both existing session records. The local test supervisor separately restarts its own original worker after a native match ends; it leaves the backend running. This does not prove host migration or a two-player match.
 

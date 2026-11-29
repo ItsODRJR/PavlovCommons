@@ -1,6 +1,6 @@
 # Native lobby instances
 
-This is an isolated developer pilot. It is not enabled in the published player release or the public directory. Update 28 has local player connections through native lobby Start in SND and TDM. Update 22's unchanged original server has accepted an assignment, loaded Datacenter and reported readiness; its native client test is pending.
+This is an isolated developer pilot. It is not enabled in the published player release or the public directory. Update 28 has local player connections through native lobby Start in SND and TDM. Update 22 has also completed a local Datacenter player join through native lobby Start, with the tester confirming it works.
 
 Each instance has a stable ID, its own credential and game port, and operator-declared maps, modes and regions. One instance handles one match at a time. Finished matches release their instance for the next lobby. Unsupported selections fail before entering the queue. A capability declaration is not evidence that a Workshop revision is compatible.
 
@@ -35,3 +35,9 @@ Copy the printed private `client.json` into the launcher's local Diagnostics fol
 To resume a coordinator, supply both its profile and `--resume=<existing .local/native-session-pilot-UUID directory>` from the same checkout. Credentials and session IDs persist. A continuing worker can restore an allocation within the report freshness window; expired or cancelled allocations stay ended. Changing an instance's address or capabilities does not change its ID or credential; removing an instance from a profile removes its authorization. Pilot credential rotation and public native publishing are not claimed by this setup.
 
 Map loading, remote reachability, player movement, Steam identity/protected sessions, Workshop map changes, two simultaneous clients and lobby-owner transfer need their own evidence. A server's readiness report or HTTP 200 does not prove those tests passed.
+
+## Map and mode selection
+
+The sample profile uses `maps: ["*"]` and `modes: ["*"]` to opt an instance into any valid native map and mode identifier. This routes the lobby selection to the original game server; it does not certify every combination. Explicit lists still restrict an instance, and region/build matching stays enforced. Modes are bounded uppercase identifiers, rather than a four-mode hardcoded list. Map IDs cannot contain paths or console commands; Workshop IDs retain their original digits.
+
+For a host with a limited content library, use explicit map IDs instead of `*`. Obtain matching Workshop revisions through Steam before offering them. Wildcard routing does not install maps, convert old content, or add modes missing from a build. Client/server content must match. Report a selection as live-tested only after a player actually loads it; readiness and routing tests alone do not count.
