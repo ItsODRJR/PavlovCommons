@@ -71,7 +71,7 @@ for package in metadata['packages']:
             shutil.copy2(file, dest / file.name)
 (out / 'THIRD-PARTY.txt').write_text(''.join(notices), encoding='utf-8')
 
-files = sorted(p for p in out.rglob('*') if p.is_file())
+files = sorted(p for p in out.rglob('*') if p.is_file() and p.name != 'bundle-files.json')
 for p in files:
     if p.suffix.lower() in {'.pak', '.so', '.acf', '.vdf', '.sqlite'}:
         raise ValueError('Game or private content must not be included.')
