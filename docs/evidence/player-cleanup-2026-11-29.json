@@ -23,5 +23,16 @@
     ],
     "existingHostProfiles": "No diagnostic pilot profiles in saved host list"
   },
-  "scope": "Interface and build packaging; automatic Steam/file integrity and HTTPS checks retained. No player join or game-server shutdown attempted."
+  "scope": "Interface and build packaging; automatic Steam/file integrity and HTTPS checks retained. No player join or game-server shutdown attempted.",
+  "security": {
+    "dependency": "zip 9.9.0",
+    "addressedAdvisories": [
+      "GHSA-8hxf-qr8p-62x4",
+      "GHSA-q7v9-x93c-xqv3",
+      "GHSA-m665-v7pm-7grj"
+    ],
+    "archiveHandling": "Central/local header consistency checked; tool and license decompression bounded; executable fingerprint retained",
+    "realArchiveCheck": "Patched ZIP reader validated the existing official DepotDownloader archive and matched the pinned executable fingerprint"
+  },
+  "includedInRelease": "0.6.0"
 }

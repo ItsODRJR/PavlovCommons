@@ -281,6 +281,8 @@ pub struct Host {
     pub rotation: Vec<HostMap>,
     #[serde(default)]
     pub listing_url: Option<String>,
+    #[serde(default)]
+    pub build_folders: BTreeMap<String, PathBuf>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct HostMap {

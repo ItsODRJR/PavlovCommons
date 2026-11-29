@@ -2,6 +2,7 @@ use crate::{backend::*, model::*, workshop};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     fs,
     io::{Read, Seek, SeekFrom},
     path::Path,
@@ -37,7 +38,14 @@ pub fn create(
         "Choose a game port from 1024–65135 and up to 24 players."
     );
     ensure!(rotation.len() <= 50, "Use up to 50 maps in a rotation.");
+    let mut versions = BTreeMap::new();
     for m in &rotation {
+        if let Some(old) = versions.insert(m.id.clone(), m.content_id.clone()) {
+            ensure!(
+                old == m.content_id,
+                "A rotation cannot use two versions of the same map."
+            );
+        }
         workshop::item_id(&m.id)?;
         workshop::item_id(&m.content_id)?;
         ensure!(
@@ -61,7 +69,157 @@ pub fn create(
         },
         rotation,
         listing_url: None,
+        build_folders: BTreeMap::new(),
     })
+}
+pub fn edit(
+    s: &Settings,
+    old: &Host,
+    name: &str,
+    build: Build,
+    port: u16,
+    capacity: u8,
+    mode: &str,
+    rotation: Vec<HostMap>,
+) -> Result<Host> {
+    ensure!(!host_running(old), "Stop this server before editing it.");
+    ensure!(
+        ["CUSTOM", "DM", "TDM", "SND", "GUN"].contains(&mode),
+        "Choose a supported game mode."
+    );
+    let mut h = create(s, name, build, port, capacity, rotation)?;
+    seed_managed_maps(old)?;
+    h.id = old.id.clone();
+    h.listing_url = old.listing_url.clone();
+    h.build_folders = old.build_folders.clone();
+    h.build_folders
+        .insert(old.build.key().into(), old.folder.clone());
+    h.folder = if build == old.build {
+        old.folder.clone()
+    } else {
+        h.build_folders
+            .get(build.key())
+            .cloned()
+            .unwrap_or_else(|| old.folder.join("Versions").join(build.key()))
+    };
+    h.build_folders.insert(build.key().into(), h.folder.clone());
+    h.mode = if h.rotation.is_empty() {
+        "DM".into()
+    } else {
+        mode.into()
+    };
+    Ok(h)
+}
+pub fn without_host(list: &[Host], id: &str) -> Result<Vec<Host>> {
+    let h = list
+        .iter()
+        .find(|h| h.id == id)
+        .context("Server not found.")?;
+    ensure!(!host_running(h), "Stop this server before removing it.");
+    Ok(list.iter().filter(|h| h.id != id).cloned().collect())
+}
+fn managed_name(name: &str) -> bool {
+    name.strip_prefix("pakchunk")
+        .and_then(|s| s.strip_suffix("-LinuxServer.pak"))
+        .and_then(|s| s.parse::<u16>().ok())
+        .is_some_and(|n| (900..950).contains(&n))
+}
+fn seed_managed_maps(h: &Host) -> Result<()> {
+    let receipt = h.folder.join("managed-maps.json");
+    if receipt.exists() {
+        return Ok(());
+    }
+    let mut owned = BTreeMap::<String, String>::new();
+    for (index, m) in h.rotation.iter().enumerate() {
+        let name = format!("pakchunk{}-LinuxServer.pak", 900 + index);
+        let target = h.folder.join("Game/Pavlov/Content/Paks").join(&name);
+        let source = m.folder.join("LinuxServer.pak");
+        if target.is_file() && source.is_file() && sha256(&target)? == sha256(&source)? {
+            owned.insert(name, sha256(&target)?);
+        }
+    }
+    if !owned.is_empty() {
+        save(&receipt, &owned)?;
+    }
+    Ok(())
+}
+pub fn sync_rotation(h: &Host) -> Result<()> {
+    let directory = h.folder.join("Game/Pavlov/Content/Paks");
+    fs::create_dir_all(&directory)?;
+    let canonical = directory.canonicalize()?;
+    let receipt = h.folder.join("managed-maps.json");
+    let owned: BTreeMap<String, String> = if receipt.exists() {
+        load(&receipt)?
+    } else {
+        BTreeMap::new()
+    };
+    ensure!(
+        owned.keys().all(|s| managed_name(s)),
+        "Map installation record is invalid. No files were changed."
+    );
+    let mut unique = BTreeMap::<String, String>::new();
+    let mut desired = Vec::new();
+    for m in &h.rotation {
+        if let Some(old) = unique.get(&m.id) {
+            ensure!(
+                old == &m.content_id,
+                "A rotation cannot use two versions of the same map."
+            );
+            continue;
+        }
+        workshop::validate_map(&MapVersion {
+            content_id: m.content_id.clone(),
+            timestamp: 0,
+            folder: Some(m.folder.clone()),
+        })?;
+        let source = m.folder.join("LinuxServer.pak");
+        ensure!(
+            source.is_file(),
+            "Download the Linux package for {} first.",
+            m.title
+        );
+        unique.insert(m.id.clone(), m.content_id.clone());
+        desired.push((
+            format!("pakchunk{}-LinuxServer.pak", 900 + desired.len()),
+            source.clone(),
+            sha256(&source)?,
+        ));
+    }
+    // Validate every existing target before copying or removing anything.
+    for name in owned.keys().chain(desired.iter().map(|(n, _, _)| n)) {
+        let path = directory.join(name);
+        if path.exists() {
+            ensure!(
+                path.canonicalize()?.parent() == Some(canonical.as_path()),
+                "A map path points outside this server. No files were changed."
+            );
+            let digest = sha256(&path)?;
+            ensure!(
+                owned.get(name) == Some(&digest)
+                    || desired.iter().any(|(n, _, d)| n == name && d == &digest),
+                "A map file was changed outside the app. Keep a backup and repair this server before applying the rotation."
+            );
+        }
+    }
+    for (name, source, _) in &desired {
+        let pending = directory.join(format!("{}.pending", uuid::Uuid::new_v4()));
+        fs::copy(source, &pending)?;
+        fs::rename(pending, directory.join(name))?;
+    }
+    for name in owned
+        .keys()
+        .filter(|n| !desired.iter().any(|(v, _, _)| v == *n))
+    {
+        let path = directory.join(name);
+        if path.exists() {
+            fs::remove_file(path)?;
+        }
+    }
+    let final_files: BTreeMap<_, _> = desired
+        .into_iter()
+        .map(|(name, _, digest)| (name, digest))
+        .collect();
+    save(&receipt, &final_files)
 }
 pub fn configuration(h: &Host) -> String {
     let mut s = format!(
@@ -120,23 +278,8 @@ pub fn prepare(s: &Settings, h: &Host, notice: &Sender<String>) -> Result<()> {
     // No RCON listener, admin password, or platform-side administration.
     fs::write(config.join("RconSettings.txt"), "")?;
     fs::write(server.join("steam_appid.txt"), "555160\n")?;
-    for (index, m) in h.rotation.iter().enumerate() {
-        let pak = m.folder.join("LinuxServer.pak");
-        let v = MapVersion {
-            content_id: m.content_id.clone(),
-            timestamp: 0,
-            folder: Some(m.folder.clone()),
-        };
-        workshop::validate_map(&v)?;
-        ensure!(pak.is_file(), "{} has no Linux server package", m.title);
-        fs::copy(
-            pak,
-            server.join(format!(
-                "Pavlov/Content/Paks/pakchunk{}-LinuxServer.pak",
-                900 + index
-            )),
-        )?;
-    }
+    seed_managed_maps(h)?;
+    sync_rotation(h)?;
     // SDK redistributable comes directly from Steam; never bundled with the launcher.
     let runtime = h.folder.join("SteamRuntime");
     if !runtime.join("linux64/steamclient.so").is_file() {
@@ -212,11 +355,23 @@ pub fn start(h: &Host) -> Result<()> {
     }
     let mut command = Command::new(std::env::current_exe()?);
     command.arg("--host-service").arg(&h.id);
-    hidden(&mut command)
+    let _ = fs::remove_file(h.folder.join("stop.request"));
+    save(
+        &h.folder.join("status.json"),
+        &json!({"running":true,"starting":true,"time":chrono::Utc::now().timestamp_millis()}),
+    )?;
+    if let Err(error) = hidden(&mut command)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn()?;
+        .spawn()
+    {
+        let _ = save(
+            &h.folder.join("status.json"),
+            &json!({"running":false,"time":chrono::Utc::now().timestamp_millis()}),
+        );
+        return Err(error.into());
+    }
     Ok(())
 }
 pub fn host_running(h: &Host) -> bool {
@@ -251,7 +406,6 @@ pub fn service() -> Result<()> {
 }
 fn run_service(h: &Host) -> Result<()> {
     fs::create_dir_all(&h.folder)?;
-    let _ = fs::remove_file(h.folder.join("stop.request"));
     let dir = wsl_path(&h.folder.join("Game"))?;
     ensure!(
         sha256(&h.folder.join("Game/Pavlov/Binaries/Linux/PavlovServer"))? == h.build.server_hash(),
@@ -494,6 +648,7 @@ pub fn pilot(source: &Path, map_source: &Path, output: &Path) -> Result<()> {
             folder: map_source.into(),
         }],
         listing_url: None,
+        build_folders: BTreeMap::new(),
     };
     copy_tree(source, &folder.join("Game"))?;
     fs::write(
@@ -563,6 +718,168 @@ pub fn pilot(source: &Path, map_source: &Path, output: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    fn fixture_map(root: &Path, id: &str, content: &str) -> HostMap {
+        let folder = root.join(format!("map-{id}-{content}"));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join("LinuxServer.pak"),
+            format!("map {id} upload {content}"),
+        )
+        .unwrap();
+        save(&folder.join("commons-map.json"),&json!({"content":content,"files":{"LinuxServer.pak":sha256(&folder.join("LinuxServer.pak")).unwrap()}})).unwrap();
+        HostMap {
+            id: id.into(),
+            title: format!("Map {id}"),
+            content_id: content.into(),
+            folder,
+        }
+    }
+    #[test]
+    fn server_edits_preserve_identity_builds_and_order_and_remove_only_owned_maps() {
+        let root = std::env::temp_dir().join(format!("commons-editor-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let settings = Settings {
+            library: root.join("library"),
+            ..Default::default()
+        };
+        let a = fixture_map(&root, "123", "1");
+        let b = fixture_map(&root, "456", "2");
+        let old = create(
+            &settings,
+            "First",
+            Build::Update28,
+            17828,
+            8,
+            vec![a.clone(), b.clone()],
+        )
+        .unwrap();
+        sync_rotation(&old).unwrap();
+        let paks = old.folder.join("Game/Pavlov/Content/Paks");
+        fs::write(paks.join("pakchunk0-LinuxServer.pak"), "base game").unwrap();
+        let edited = edit(
+            &settings,
+            &old,
+            "Renamed",
+            Build::Update28,
+            17828,
+            10,
+            "SND",
+            vec![b.clone(), a.clone(), b.clone()],
+        )
+        .unwrap();
+        assert_eq!(edited.id, old.id);
+        assert_eq!(edited.folder, old.folder);
+        assert!(
+            configuration(&edited).find("UGC456").unwrap()
+                < configuration(&edited).find("UGC123").unwrap()
+        );
+        sync_rotation(&edited).unwrap();
+        assert_eq!(
+            fs::read(paks.join("pakchunk900-LinuxServer.pak")).unwrap(),
+            fs::read(b.folder.join("LinuxServer.pak")).unwrap()
+        );
+        let reduced = edit(
+            &settings,
+            &edited,
+            "Renamed",
+            Build::Update28,
+            17828,
+            10,
+            "CUSTOM",
+            vec![a.clone()],
+        )
+        .unwrap();
+        sync_rotation(&reduced).unwrap();
+        assert!(!paks.join("pakchunk901-LinuxServer.pak").exists());
+        assert_eq!(
+            fs::read_to_string(paks.join("pakchunk0-LinuxServer.pak")).unwrap(),
+            "base game"
+        );
+        let classic = edit(
+            &settings,
+            &reduced,
+            "Renamed",
+            Build::Update22,
+            17828,
+            10,
+            "CUSTOM",
+            vec![a.clone()],
+        )
+        .unwrap();
+        assert_eq!(classic.id, old.id);
+        assert_ne!(classic.folder, old.folder);
+        assert!(old.folder.exists());
+        let restored = edit(
+            &settings,
+            &classic,
+            "Renamed",
+            Build::Update28,
+            17828,
+            10,
+            "CUSTOM",
+            vec![a.clone()],
+        )
+        .unwrap();
+        assert_eq!(restored.folder, old.folder);
+        let record = root.join("profiles.json");
+        save(&record, &vec![restored.clone()]).unwrap();
+        let loaded: Vec<Host> = load(&record).unwrap();
+        assert_eq!(loaded[0].rotation[0].content_id, "1");
+        assert!(without_host(&loaded, &old.id).unwrap().is_empty());
+        assert!(old.folder.exists());
+        save(
+            &old.folder.join("status.json"),
+            &json!({"running":true,"time":chrono::Utc::now().timestamp_millis()}),
+        )
+        .unwrap();
+        assert!(without_host(&loaded, &old.id).is_err());
+        assert!(
+            edit(
+                &settings,
+                &old,
+                "Busy",
+                Build::Update22,
+                17828,
+                8,
+                "CUSTOM",
+                vec![]
+            )
+            .is_err()
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn rotation_rejects_conflicting_versions_and_preserves_unmanaged_files() {
+        let root = std::env::temp_dir().join(format!("commons-rotation-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        let settings = Settings {
+            library: root.clone(),
+            ..Default::default()
+        };
+        let first = fixture_map(&root, "123", "1");
+        let second = fixture_map(&root, "123", "2");
+        assert!(
+            create(
+                &settings,
+                "Host",
+                Build::Update22,
+                17822,
+                8,
+                vec![first.clone(), second]
+            )
+            .is_err()
+        );
+        let host = create(&settings, "Host", Build::Update22, 17822, 8, vec![first]).unwrap();
+        let paks = host.folder.join("Game/Pavlov/Content/Paks");
+        fs::create_dir_all(&paks).unwrap();
+        fs::write(paks.join("pakchunk900-LinuxServer.pak"), "operator file").unwrap();
+        assert!(sync_rotation(&host).is_err());
+        assert_eq!(
+            fs::read_to_string(paks.join("pakchunk900-LinuxServer.pak")).unwrap(),
+            "operator file"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn server_configuration_preserves_order_and_never_enables_remote_admin() {
         let s = Settings::default();
@@ -590,6 +907,7 @@ mod tests {
             mode: "CUSTOM".into(),
             rotation,
             listing_url: None,
+            build_folders: BTreeMap::new(),
         };
         let text = configuration(&h);
         assert!(text.find("UGC456").unwrap() < text.find("UGC123").unwrap());

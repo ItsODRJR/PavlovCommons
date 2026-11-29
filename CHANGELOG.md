@@ -1,9 +1,19 @@
+# 0.6.0 — server editor and Workshop rotations (2026-11-29)
+
+- Create and edit servers with an explicit build picker, map picker, rotation order and game mode.
+- Browse/download Workshop uploads from a server draft, then add or replace rotation entries directly.
+- Switch server builds without overwriting the other build's files; retain stable profile identity.
+- Remove saved servers with confirmation and keep downloaded files; block edits/removal while running.
+- Apply saved rotations on start and clean up only map packages recorded as installed by this server setup.
+- Includes the player-interface cleanup and ZIP dependency security fixes prepared for 0.5.2.
+
 # 0.5.2 — simpler player app (2026-11-29)
 
 - Remove manual helper controls and diagnostic commands from the normal app.
 - Simplify server rows to game, map, players and status; move extra server details behind an expandable section.
 - Replace developer/test phrasing with concise player-facing labels and a useful empty-server screen.
 - Hide idle status chatter while retaining progress, actionable errors, and automatic file checks.
+- Update the ZIP dependency to a patched version and bound tool archive extraction.
 
 # 0.5.1 — default community (2026-11-29)
 

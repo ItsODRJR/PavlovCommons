@@ -4,11 +4,15 @@ You run your own game server and connect it to a community directory. Ask the co
 
 ## Set up your server
 
-1. In the launcher, choose **Update 28** or **Update 22**. Players need the same game build as your server.
-2. In **Maps**, download and select the map versions you want to use. Historical uploads may need testing on your chosen build. Use the same revisions on the server and players' installations.
-3. Open **Host**, choose **Create server**, and enter a name, player limit, and game port. Selected downloaded maps become the rotation. With no selected maps, the setup uses Datacenter.
-4. Choose **Install server** and complete Steam sign-in if requested.
-5. On Windows, **Start on this PC** requires an existing Linux installation through WSL. For a separate Linux machine, choose **Export Linux setup** and follow the exported instructions.
+1. Open **Host → Create server**, or choose **Edit** on an existing stopped server.
+2. Set the name, game build, player limit and port. Update 22 and Update 28 use separate server installation folders; switching back reuses the earlier files.
+3. Choose **Add map** to pick a downloaded map version. If you need a map, choose **Find and download maps** or **Browse Workshop**. Search, select an upload date, download it, then choose **Add to server rotation** to return to your server draft.
+4. Use **Change** to replace a map or its version, **↑ / ↓** to reorder, and **Remove** to take an entry out. The first entry is the starting map. The same map may appear again in a rotation, but a rotation cannot contain different versions of the same Workshop item.
+5. Leave **Game mode** on **Map default** for maps that contain their own game mode, such as historical custom TTT. Select another mode only if the map supports it. With no maps selected, the server uses Datacenter deathmatch.
+6. Choose **Save server**, then **Install server** if needed. **Start on this PC** applies the selected rotation before starting the server. Stop the server before editing its build or maps.
+7. Windows hosting requires an existing Linux installation through WSL. For a separate Linux machine, choose **Export Linux setup** and follow the exported instructions.
+
+**Remove** on a server card removes that saved server from the launcher after confirmation. Downloaded files stay on disk, and a published directory listing must be unpublished separately. Removing a map from the rotation does not remove it from your Workshop library.
 
 The app does not install WSL or configure your router automatically. Internet players need a reachable public game address and the ports required by the selected original server. If your connection uses carrier-grade NAT, a router port-forward alone may not provide that reachability; ask your provider or use a suitable Linux host.
 

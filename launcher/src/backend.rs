@@ -296,21 +296,36 @@ pub fn tool(s: &Settings) -> Result<PathBuf> {
         );
     }
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(data))?;
+    archive
+        .validate_header_consistency()
+        .context("The download tool archive is invalid. Try downloading again.")?;
     fs::create_dir_all(cached.parent().unwrap())?;
     // This older release predates GitHub asset digests. Pin the reviewed executable too.
     let mut binary = Vec::new();
-    archive
-        .by_name("DepotDownloader.exe")?
-        .read_to_end(&mut binary)?;
+    let executable = archive.by_name("DepotDownloader.exe")?;
+    ensure!(
+        executable.size() <= 100_000_000,
+        "The download tool archive is too large."
+    );
+    executable.take(100_000_001).read_to_end(&mut binary)?;
+    ensure!(
+        binary.len() <= 100_000_000,
+        "The download tool archive is too large."
+    );
     ensure!(
         format!("{:x}", Sha256::digest(&binary))
             == "6281279efce8f1e20db9532a58e42382f81afb9e3827a8b965ffcb43fbe4531f",
         "The download tool needs repair. Extract the full app ZIP again."
     );
     fs::write(&cached, binary)?;
-    if let Ok(mut license) = archive.by_name("LICENSE") {
-        let mut file = fs::File::create(cached.parent().unwrap().join("LICENSE"))?;
-        std::io::copy(&mut license, &mut file)?;
+    if let Ok(license) = archive.by_name("LICENSE") {
+        let mut text = Vec::new();
+        license.take(1_000_001).read_to_end(&mut text)?;
+        ensure!(
+            text.len() <= 1_000_000,
+            "The download tool archive is invalid."
+        );
+        fs::write(cached.parent().unwrap().join("LICENSE"), text)?;
     }
     Ok(cached)
 }

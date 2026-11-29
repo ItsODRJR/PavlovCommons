@@ -33,6 +33,61 @@ enum Event {
     Preview(String, egui::ColorImage),
     PreviewFailure(String),
 }
+#[derive(Clone)]
+struct HostEditor {
+    original: Option<Host>,
+    name: String,
+    build: Build,
+    port: u16,
+    capacity: u8,
+    mode: String,
+    rotation: Vec<HostMap>,
+    picker: bool,
+    replace: Option<usize>,
+}
+impl HostEditor {
+    fn new(build: Build) -> Self {
+        Self {
+            original: None,
+            name: "My community server".into(),
+            build,
+            port: if build == Build::Update28 {
+                17828
+            } else {
+                17822
+            },
+            capacity: 8,
+            mode: "CUSTOM".into(),
+            rotation: vec![],
+            picker: false,
+            replace: None,
+        }
+    }
+    fn existing(host: Host) -> Self {
+        Self {
+            name: host.name.clone(),
+            build: host.build,
+            port: host.port,
+            capacity: host.capacity,
+            mode: host.mode.clone(),
+            rotation: host.rotation.clone(),
+            original: Some(host),
+            picker: false,
+            replace: None,
+        }
+    }
+    fn add(&mut self, map: HostMap) {
+        if let Some(index) = self.replace.take().filter(|i| *i < self.rotation.len()) {
+            self.rotation[index] = map;
+        } else {
+            self.rotation.push(map);
+        }
+        if self.rotation.len() == 1 {
+            self.mode = "CUSTOM".into();
+        }
+        self.picker = false;
+    }
+}
 pub struct Launcher {
     settings: Settings,
     page: Page,
@@ -56,10 +111,8 @@ pub struct Launcher {
     notice_send: Sender<String>,
     ctx: egui::Context,
     last_servers: Instant,
-    host_name: String,
-    host_port: u16,
-    host_capacity: u8,
-    new_host: bool,
+    host_editor: Option<HostEditor>,
+    delete_host: Option<String>,
     total_pages: Option<u32>,
     total_maps: Option<u64>,
     loading_maps: BTreeSet<String>,
@@ -156,10 +209,8 @@ impl Launcher {
             notice_send,
             ctx,
             last_servers: Instant::now(),
-            host_name: "My community server".into(),
-            host_port: 17828,
-            host_capacity: 8,
-            new_host: false,
+            host_editor: None,
+            delete_host: None,
             total_pages: None,
             total_maps: None,
             loading_maps: BTreeSet::new(),
@@ -357,7 +408,6 @@ impl Launcher {
     fn choose_build(&mut self, b: Build) {
         self.settings.selected = b;
         self.version = None;
-        self.host_port = if b == Build::Update28 { 17828 } else { 17822 };
         self.persist();
     }
     fn install(&mut self) {
@@ -971,6 +1021,40 @@ impl Launcher {
                 });
             }
         }
+        if self.host_editor.is_some() {
+            if let Some(version) = self
+                .version
+                .as_ref()
+                .and_then(|id| map.versions.iter().find(|v| &v.content_id == id))
+            {
+                if let Some(folder) = version
+                    .folder
+                    .as_ref()
+                    .filter(|p| p.join("LinuxServer.pak").is_file())
+                {
+                    if ui.button("Add to server rotation").clicked() {
+                        let entry = HostMap {
+                            id: map.id.clone(),
+                            title: map.title.clone(),
+                            content_id: version.content_id.clone(),
+                            folder: folder.clone(),
+                        };
+                        self.host_editor.as_mut().unwrap().add(entry);
+                        self.page = Page::Host;
+                        self.status = "Map added to your server draft.".into();
+                    }
+                } else {
+                    ui.label(
+                        RichText::new("Download this version to add it to your server.")
+                            .small()
+                            .color(MUTED),
+                    );
+                }
+            }
+            if ui.link("Back to server editor").clicked() {
+                self.page = Page::Host;
+            }
+        }
         if ui
             .add_enabled(
                 !self.busy && !self.loading_maps.contains(&map.id),
@@ -1577,21 +1661,277 @@ impl Launcher {
         }
     }
     fn host_view(&mut self, ui: &mut egui::Ui) {
-        Self::title(
-            ui,
-            "Host your own server",
-            "Choose a build. Add maps. Bring your community together.",
-        );
+        if let Some(mut draft) = self.host_editor.take() {
+            ui.label(
+                RichText::new(if draft.original.is_some() {
+                    "Edit server"
+                } else {
+                    "Create server"
+                })
+                .size(17.)
+                .strong(),
+            );
+            ui.add_space(7.);
+            ui.horizontal(|ui| {
+                ui.label("Name");
+                ui.add(egui::TextEdit::singleline(&mut draft.name).desired_width(300.));
+            });
+            ui.horizontal(|ui| {
+                ui.label("Game build");
+                egui::ComboBox::from_id_salt("host-build")
+                    .selected_text(draft.build.title())
+                    .show_ui(ui, |ui| {
+                        for build in Build::ALL {
+                            ui.selectable_value(&mut draft.build, build, build.title());
+                        }
+                    });
+                ui.label("Players");
+                ui.add(egui::DragValue::new(&mut draft.capacity).range(1..=24));
+                ui.label("Port");
+                ui.add(egui::DragValue::new(&mut draft.port).range(1024..=65135));
+            });
+            if draft
+                .original
+                .as_ref()
+                .is_some_and(|h| h.build != draft.build)
+            {
+                ui.label(
+                    RichText::new(
+                        "This build installs separately. Your previous build files are kept.",
+                    )
+                    .small()
+                    .color(MUTED),
+                );
+            }
+            ui.add_space(8.);
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.strong("Map rotation");
+                if ui.button("Add map").clicked() {
+                    draft.picker = true;
+                    draft.replace = None;
+                }
+                if ui.button("Browse Workshop").clicked() {
+                    self.choose_build(draft.build);
+                    self.open_maps();
+                }
+            });
+            if draft.rotation.is_empty() {
+                ui.label(
+                    RichText::new("No maps selected. The server will start on Datacenter.")
+                        .color(MUTED),
+                );
+            }
+            let mut action = None;
+            for (index, map) in draft.rotation.iter().enumerate() {
+                let date = self
+                    .maps
+                    .iter()
+                    .find(|m| m.id == map.id)
+                    .and_then(|m| m.versions.iter().find(|v| v.content_id == map.content_id))
+                    .map(|v| v.date())
+                    .unwrap_or_else(|| "Saved version".into());
+                Self::card().show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("{}.", index + 1)).color(MUTED));
+                        ui.add(egui::Label::new(&map.title).truncate());
+                        ui.label(RichText::new(date).small().color(MUTED));
+                        if ui.small_button("Change").clicked() {
+                            action = Some((index, 0));
+                        }
+                        if ui
+                            .add_enabled(index > 0, egui::Button::new("↑"))
+                            .on_hover_text("Move earlier")
+                            .clicked()
+                        {
+                            action = Some((index, 1));
+                        }
+                        if ui
+                            .add_enabled(index + 1 < draft.rotation.len(), egui::Button::new("↓"))
+                            .on_hover_text("Move later")
+                            .clicked()
+                        {
+                            action = Some((index, 2));
+                        }
+                        if ui.small_button("Remove").clicked() {
+                            action = Some((index, 3));
+                        }
+                    });
+                });
+            }
+            if let Some((index, kind)) = action {
+                match kind {
+                    0 => {
+                        draft.picker = true;
+                        draft.replace = Some(index);
+                    }
+                    1 => draft.rotation.swap(index, index - 1),
+                    2 => draft.rotation.swap(index, index + 1),
+                    _ => {
+                        draft.rotation.remove(index);
+                        draft.replace = None;
+                    }
+                }
+            }
+            if !draft.rotation.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.label("Game mode");
+                    egui::ComboBox::from_id_salt("host-mode")
+                        .selected_text(if draft.mode == "CUSTOM" {
+                            "Map default"
+                        } else {
+                            &draft.mode
+                        })
+                        .show_ui(ui, |ui| {
+                            for (value, label) in [
+                                ("CUSTOM", "Map default"),
+                                ("DM", "Deathmatch"),
+                                ("TDM", "Team deathmatch"),
+                                ("SND", "Search and destroy"),
+                                ("GUN", "Gun game"),
+                            ] {
+                                ui.selectable_value(&mut draft.mode, value.to_owned(), label);
+                            }
+                        });
+                });
+            }
+            if draft.picker {
+                ui.add_space(7.);
+                Self::card().show(ui, |ui| {
+                    ui.strong(if draft.replace.is_some() {
+                        "Choose a replacement map"
+                    } else {
+                        "Choose a downloaded map"
+                    });
+                    let mut pick = None;
+                    egui::ScrollArea::vertical()
+                        .id_salt("host-map-picker")
+                        .max_height(220.)
+                        .show(ui, |ui| {
+                            let mut count = 0;
+                            for map in &self.maps {
+                                for version in &map.versions {
+                                    if let Some(folder) = version
+                                        .folder
+                                        .as_ref()
+                                        .filter(|p| p.join("LinuxServer.pak").is_file())
+                                    {
+                                        count += 1;
+                                        ui.horizontal(|ui| {
+                                            ui.label(&map.title);
+                                            ui.label(
+                                                RichText::new(version.date()).small().color(MUTED),
+                                            );
+                                            if ui
+                                                .button(if draft.replace.is_some() {
+                                                    "Use map"
+                                                } else {
+                                                    "Add"
+                                                })
+                                                .clicked()
+                                            {
+                                                pick = Some(HostMap {
+                                                    id: map.id.clone(),
+                                                    title: map.title.clone(),
+                                                    content_id: version.content_id.clone(),
+                                                    folder: folder.clone(),
+                                                });
+                                            }
+                                        });
+                                    }
+                                }
+                            }
+                            if count == 0 {
+                                ui.label("No server maps downloaded yet.");
+                            }
+                        });
+                    if let Some(map) = pick {
+                        draft.add(map);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Find and download maps").clicked() {
+                            self.choose_build(draft.build);
+                            self.open_maps();
+                        }
+                        if ui.button("Close picker").clicked() {
+                            draft.picker = false;
+                            draft.replace = None;
+                        }
+                    });
+                });
+            }
+            ui.add_space(10.);
+            ui.separator();
+            let mut finished = false;
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(!self.busy, egui::Button::new("Save server").fill(ACCENT))
+                    .clicked()
+                {
+                    let candidate = if let Some(old) = &draft.original {
+                        hosting::edit(
+                            &self.settings,
+                            old,
+                            &draft.name,
+                            draft.build,
+                            draft.port,
+                            draft.capacity,
+                            &draft.mode,
+                            draft.rotation.clone(),
+                        )
+                    } else {
+                        hosting::create(
+                            &self.settings,
+                            &draft.name,
+                            draft.build,
+                            draft.port,
+                            draft.capacity,
+                            draft.rotation.clone(),
+                        )
+                        .map(|mut h| {
+                            if !h.rotation.is_empty() {
+                                h.mode = draft.mode.clone();
+                            }
+                            h
+                        })
+                    };
+                    let result = candidate.and_then(|host| {
+                        let mut updated = self.hosts.clone();
+                        if let Some(index) = updated.iter().position(|h| h.id == host.id) {
+                            updated[index] = host;
+                        } else {
+                            updated.push(host);
+                        }
+                        hosting::store(&updated)?;
+                        self.hosts = updated;
+                        Ok(())
+                    });
+                    match result {
+                        Ok(()) => {
+                            finished = true;
+                            self.error = false;
+                            self.status = "Server saved. Start it to apply the rotation.".into();
+                        }
+                        Err(error) => {
+                            self.error = true;
+                            self.status = error.to_string();
+                        }
+                    }
+                }
+                if ui.button("Cancel").clicked() {
+                    finished = true;
+                }
+            });
+            if !finished {
+                self.host_editor = Some(draft);
+            }
+            return;
+        }
+        Self::title(ui, "Host a server", "");
         if ui.button("Create server").clicked() {
-            self.new_host = true;
+            self.host_editor = Some(HostEditor::new(self.settings.selected));
         }
-        if self.new_host {
-            Self::card().show(ui,|ui|{ui.label(RichText::new(format!("New {} server",self.settings.selected.title())).strong());ui.text_edit_singleline(&mut self.host_name);ui.horizontal(|ui|{ui.label("Players");ui.add(egui::DragValue::new(&mut self.host_capacity).range(1..=24));ui.label("Game port");ui.add(egui::DragValue::new(&mut self.host_port).range(1024..=65135));});ui.label(RichText::new("Selected downloaded maps become the rotation. Without maps, the server starts on Datacenter.").small().color(MUTED));
-            if ui.add_enabled(!self.busy,egui::Button::new("Save server")).clicked(){let rotation=self.selections.get(self.settings.selected.key()).into_iter().flat_map(|s|s.iter()).filter_map(|(id,content)|{let m=self.maps.iter().find(|m|&m.id==id)?;let v=m.versions.iter().find(|v|&v.content_id==content)?;Some(HostMap{id:id.clone(),title:m.title.clone(),content_id:content.clone(),folder:v.folder.clone()?})}).collect();match hosting::create(&self.settings,&self.host_name,self.settings.selected,self.host_port,self.host_capacity,rotation){Ok(h)=>{self.hosts.push(h);let _=hosting::store(&self.hosts);self.new_host=false;self.status="Server saved. Install its files to get started.".into();},Err(e)=>{self.status=e.to_string();self.error=true;}}}
-            if ui.link("Cancel").clicked(){self.new_host=false;}
-        });
-            ui.add_space(14.);
-        }
+        ui.add_space(7.);
         for host in self.hosts.clone() {
             let running = hosting::host_running(&host);
             Self::card().show(ui, |ui| {
@@ -1605,57 +1945,72 @@ impl Launcher {
                     ))
                     .color(MUTED),
                 );
-                ui.add_space(6.);
-                let installed = host
-                    .folder
-                    .join("Game/Pavlov/Binaries/Linux/PavlovServer")
-                    .is_file();
-                ui.horizontal(|ui| {
+                if let Some(map) = host.rotation.first() {
+                    ui.label(format!("Starts on {}", map.title));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    let installed = host
+                        .folder
+                        .join("Game/Pavlov/Binaries/Linux/PavlovServer")
+                        .is_file();
                     if !installed {
                         if ui
                             .add_enabled(!self.busy, egui::Button::new("Install server"))
                             .clicked()
                         {
-                            let s = self.settings.clone();
+                            let settings = self.settings.clone();
                             let h = host.clone();
-                            self.job("Installing your server through Steam…", move |n| {
-                                hosting::prepare(&s, &h, &n)?;
-                                Ok(Event::Done(
-                                    "Server files installed. Start when you are ready.".into(),
-                                ))
+                            self.job("Installing server…", move |notice| {
+                                hosting::prepare(&settings, &h, &notice)?;
+                                Ok(Event::Done("Server installed.".into()))
                             });
                         }
                     } else if running {
                         if ui.button("Stop").clicked() {
-                            if let Err(e) = hosting::stop(&host) {
-                                self.status = e.to_string();
-                                self.error = true;
-                            } else {
-                                self.status = "Stopping your server…".into();
+                            match hosting::stop(&host) {
+                                Ok(()) => self.status = "Stopping server…".into(),
+                                Err(error) => {
+                                    self.status = error.to_string();
+                                    self.error = true;
+                                }
                             }
                         }
                     } else if ui
                         .add_enabled(!self.busy, egui::Button::new("Start on this PC"))
                         .clicked()
                     {
+                        let settings = self.settings.clone();
                         let h = host.clone();
-                        self.job("Starting your Linux server…", move |_| {
+                        self.job("Preparing server maps…", move |notice| {
+                            hosting::prepare(&settings, &h, &notice)?;
                             hosting::start(&h)?;
                             Ok(Event::Done("Server starting.".into()))
                         });
                     }
+                    if ui
+                        .add_enabled(!running && !self.busy, egui::Button::new("Edit"))
+                        .on_hover_text(
+                            "Change the build, maps and rotation. Stop the server first.",
+                        )
+                        .clicked()
+                    {
+                        self.host_editor = Some(HostEditor::existing(host.clone()));
+                    }
+                    if ui
+                        .add_enabled(!running && !self.busy, egui::Button::new("Remove"))
+                        .clicked()
+                    {
+                        self.delete_host = Some(host.id.clone());
+                    }
                     if ui.button("Export Linux setup").clicked() {
-                        if let Some(dest) = rfd::FileDialog::new()
-                            .set_title("Save Linux server setup")
+                        if let Some(folder) = rfd::FileDialog::new()
+                            .set_title("Save server setup")
                             .pick_folder()
                         {
-                            match hosting::export(&host, &dest) {
-                                Ok(()) => {
-                                    self.status =
-                                        "Linux setup exported. Open START-HERE to continue.".into()
-                                }
-                                Err(e) => {
-                                    self.status = e.to_string();
+                            match hosting::export(&host, &folder) {
+                                Ok(()) => self.status = "Setup exported.".into(),
+                                Err(error) => {
+                                    self.status = error.to_string();
                                     self.error = true;
                                 }
                             }
@@ -1668,14 +2023,24 @@ impl Launcher {
                         ));
                     }
                 });
-                ui.add_space(8.);
-                ui.label(
-                    RichText::new("Hosting on Windows requires Linux through WSL.")
-                        .small()
-                        .color(MUTED),
-                );
             });
-            ui.add_space(6.);
+            ui.add_space(7.);
+        }
+        if let Some(id) = self.delete_host.clone() {
+            let mut close = false;
+            egui::Modal::new(egui::Id::new("remove-host")).show(ui.ctx(),|ui| {
+                ui.set_width(360.);ui.strong("Remove this server from the launcher?");
+                ui.label("Downloaded files stay on disk. Any published listing must be unpublished separately.");
+                ui.horizontal(|ui| {
+                    if ui.button("Remove server").clicked() {
+                        match hosting::without_host(&self.hosts,&id).and_then(|list|{hosting::store(&list)?;Ok(list)}) {Ok(list)=>{self.hosts=list;self.status="Server removed from the launcher.".into();close=true;},Err(error)=>{self.error=true;self.status=error.to_string();}}
+                    }
+                    if ui.button("Cancel").clicked() {close=true;}
+                });
+            });
+            if close {
+                self.delete_host = None;
+            }
         }
     }
     fn settings_view(&mut self, ui: &mut egui::Ui) {
