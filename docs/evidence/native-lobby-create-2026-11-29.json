@@ -99,7 +99,7 @@
     "startRequest": "live-tested; native POST reached the adapter and received HTTP 501",
     "coordinator": "live-tested HTTP with simulated provider; queue, scoped dispatch, progress, cancellation and verification gate passed",
     "nativeGameServerAssignment": "live-tested; unchanged original U28 server accepted an isolated Datacenter/SND assignment through native SERVERKEY/MSURL flags, loaded the map, started play and reported Fullfilled",
-    "nativePlayerJoin": "pending live player trial; connectUrl identified by read-only callback inspection; original client/server handshake remains unverified",
+    "nativePlayerJoin": "failed initial live handoff: create/status/join returned 200 and original server loaded Datacenter, but no real player connection reached it. Join response supplied a bare endpoint to ConsoleCommand. Corrected to a pinned open command; player retest pending.",
     "lobbyOwnershipTransfer": "documented only by Steam; not tested with two players",
     "gameHostMigration": "blocked; no game-state migration implemented or verified"
   },
@@ -178,5 +178,180 @@
     "failure": "Worker ingress returned 415 while requiring application/json; worker exhausted retries and exited. Client helper had the same restrictive check and omitted its rejection from the recorder.",
     "fix": "Accept exact text/json and application/json media types. Preserve browser-Origin rejection and reject browser form/plain media types. Record rejected native requests and display response codes in the developer pilot console.",
     "nativePlayerRetest": "pending"
+  },
+  "capturedNativeHandoff": [
+    {
+      "bytes": 243,
+      "method": "POST",
+      "path": "/sessions/v1/create",
+      "response": 200,
+      "schema": {
+        "map": {
+          "length": 10,
+          "type": "string"
+        },
+        "mode": {
+          "length": 3,
+          "type": "string"
+        },
+        "region": {
+          "length": 7,
+          "type": "string"
+        },
+        "settings": {
+          "bCompetitive": "boolean",
+          "bHardcore": "boolean",
+          "matchLength": "number",
+          "matchType": {
+            "length": 6,
+            "type": "string"
+          },
+          "team0": {
+            "item": null,
+            "length": 0,
+            "type": "array"
+          },
+          "team1": {
+            "item": null,
+            "length": 0,
+            "type": "array"
+          },
+          "weaponFilter": {
+            "length": 4,
+            "type": "string"
+          }
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:37.712794900+00:00"
+    },
+    {
+      "bytes": 51,
+      "method": "POST",
+      "path": "/sessions/v1/status",
+      "response": 200,
+      "schema": {
+        "id": {
+          "length": 36,
+          "type": "string"
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:37.765053800+00:00"
+    },
+    {
+      "bytes": 51,
+      "method": "POST",
+      "path": "/sessions/v1/status",
+      "response": 200,
+      "schema": {
+        "id": {
+          "length": 36,
+          "type": "string"
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:39.797580800+00:00"
+    },
+    {
+      "bytes": 51,
+      "method": "POST",
+      "path": "/sessions/v1/status",
+      "response": 200,
+      "schema": {
+        "id": {
+          "length": 36,
+          "type": "string"
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:41.874439800+00:00"
+    },
+    {
+      "bytes": 51,
+      "method": "POST",
+      "path": "/sessions/v1/status",
+      "response": 200,
+      "schema": {
+        "id": {
+          "length": 36,
+          "type": "string"
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:43.939746100+00:00"
+    },
+    {
+      "bytes": 51,
+      "method": "POST",
+      "path": "/sessions/v1/status",
+      "response": 200,
+      "schema": {
+        "id": {
+          "length": 36,
+          "type": "string"
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:46.003651200+00:00"
+    },
+    {
+      "bytes": 51,
+      "method": "POST",
+      "path": "/sessions/v1/status",
+      "response": 200,
+      "schema": {
+        "id": {
+          "length": 36,
+          "type": "string"
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:48.038266300+00:00"
+    },
+    {
+      "bytes": 51,
+      "method": "POST",
+      "path": "/sessions/v1/status",
+      "response": 200,
+      "schema": {
+        "id": {
+          "length": 36,
+          "type": "string"
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:50.116960100+00:00"
+    },
+    {
+      "bytes": 51,
+      "method": "POST",
+      "path": "/sessions/v1/join",
+      "response": 200,
+      "schema": {
+        "id": {
+          "length": 36,
+          "type": "string"
+        }
+      },
+      "scope": "request shape only; native gameplay unverified",
+      "time": "2026-11-29T19:39:50.738015700+00:00"
+    }
+  ],
+  "nativeHandoffRegression": {
+    "measuredOriginalCallback": "UPavlovLobby join callback reads connectUrl and invokes APlayerController::ConsoleCommand, identified through the original ELF vtable and exported function symbol",
+    "incorrectResponseShape": {
+      "result": "Success",
+      "connectUrl": "<IPv4>:<port>"
+    },
+    "correctedResponseShape": {
+      "result": "Success",
+      "connectUrl": "open <IPv4>:<port>"
+    },
+    "commandInjectionBoundary": "IPv4 and port are validated configured worker values, never client-supplied command text",
+    "serverObservation": "Datacenter loaded, readiness Fullfilled reported; no real UDP player join logged; session ended without players",
+    "localUdpListener": "live-tested 0.0.0.0:19280 in the owned WSL server",
+    "documentation": "https://dev.epicgames.com/documentation/en-us/unreal-engine/testing-and-debugging-networked-games-in-unreal-engine",
+    "playerRetest": "pending"
   }
 }

@@ -8,6 +8,7 @@ test('original worker reports are scoped, partial, and cannot announce readiness
   const db=new DatabaseSync(':memory:'),pilotToken='a'.repeat(64),providerToken='b'.repeat(64),workerKey='c'.repeat(64);
   const coordinator=createNativeSessionPilot({db,pilotToken,allowUnverifiedNativeTrial:true,providers:[{id:'pilot-provider',token:providerToken,maps:['datacenter'],modes:['SND'],regions:['America']}]});
   const worker=createNativeWorkerPilot({coordinator,providerToken,workerKey,address:'172.19.1.2',port:19280});
+  assert.throws(()=>createNativeWorkerPilot({coordinator,providerToken,workerKey,address:'172.19.1.2;quit',port:19280}),/configuration/);
   const client=(path,body)=>coordinator.route({path:'/sessions/v1/'+path,method:'POST',body,headers:{authorization:'Bearer '+pilotToken},remoteAddress:'127.0.0.1'});
   const call=(path,body,extra={})=>worker.route({path:'/sessions/v1/server/'+path,method:'POST',body,headers:{serverkey:workerKey},remoteAddress:'127.0.0.1',...extra});
   try {
@@ -21,7 +22,7 @@ test('original worker reports are scoped, partial, and cannot announce readiness
     assert.equal(client('status',{id:session.id}).session.status,'Dispatching');
     assert.throws(()=>call('report',{id:'another',status:'Fullfilled'}),/mismatch/);
     call('report',{id:session.id,status:'Fullfilled',playerCount:0,maxPlayerCount:10});
-    assert.equal(worker.connectUrl(session.id),'172.19.1.2:19280');
+    assert.equal(worker.connectUrl(session.id),'open 172.19.1.2:19280');
     call('report',{id:session.id,playerCount:1,maxPlayerCount:10});
     assert.equal(client('status',{id:session.id}).session.status,'Fullfilled');
     client('cancel',{id:session.id});
