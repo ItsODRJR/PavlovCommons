@@ -59,3 +59,5 @@ cargo run --manifest-path launcher/Cargo.toml --features developer-tools -- --ch
 Ordinary downloads use the default features and do not include these commands. Rust unit tests are compiled separately with `cargo test`. Integrity checks for installed game files and HTTPS community discovery remain part of the regular app.
 
 For the isolated simulated-game transport demo, run `cargo test --locked --manifest-path relay-core/Cargo.toml` and `node scripts/relay-demo.mjs --check`. See [relay hosting](relay-hosting.md) and its [dated evidence](evidence/automatic-relay-2026-11-29.json).
+
+Upload only the Windows app ZIP as a release asset. GitHub already supplies source downloads for the release tag; do not upload a duplicate source ZIP or a separate checksum file. Bundled third-party sources and license notices stay inside the Windows ZIP.

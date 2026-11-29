@@ -57,7 +57,7 @@ shutil.copy2(ROOT / 'SECURITY.md', out / 'SECURITY.md')
 shutil.copy2(ROOT / 'LICENSE', out / 'LICENSE.txt')
 
 metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--manifest-path', str(ROOT / 'launcher/Cargo.toml'), '--format-version', '1'], cwd=ROOT, text=True, encoding='utf-8'))
-notices = ['Rust dependencies (see Cargo.lock in source bundle):\n']
+notices = ['Rust dependencies (see launcher/Cargo.lock in GitHub source):\n']
 for package in metadata['packages']:
     if package['name'] == 'pavlov-commons':
         continue
@@ -82,12 +82,4 @@ with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, strict_time
     for p in sorted(out.rglob('*')):
         if p.is_file():
             z.write(p, str(p.relative_to(out)))
-source_archive = ROOT / 'dist/PavlovCommons-0.8.0-rust-source.zip'
-with zipfile.ZipFile(source_archive, 'w', compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
-    for folder in ['launcher', 'relay-core', 'lib', 'deploy', '.github', 'config', 'scripts', 'agent', 'hosttools', 'docs', 'test', 'public', 'installer']:
-        for p in (ROOT / folder).rglob('*'):
-            if p.is_file() and not any(v in p.relative_to(ROOT).parts for v in ['target', 'bin', 'obj', '__pycache__']):
-                z.write(p, str(p.relative_to(ROOT)))
-    for name in ['server.mjs', 'package.json', 'README.md', 'CHANGELOG.md', '.gitignore', 'LICENSE', 'SECURITY.md']:
-        z.write(ROOT / name, name)
-print(json.dumps({'launcher': str(out / 'PavlovCommons.exe'), 'zip': str(archive), 'source': str(source_archive), 'gameContentIncluded': False, 'signed': False}, indent=2))
+print(json.dumps({'launcher': str(out / 'PavlovCommons.exe'), 'zip': str(archive), 'gameContentIncluded': False, 'signed': False}, indent=2))
