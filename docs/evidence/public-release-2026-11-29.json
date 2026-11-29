@@ -36,7 +36,7 @@
     "packagedUI": "Release executable opened; both installed builds detected; VPS community-selection control present; no game launched or connection settings changed"
   },
   "notVerified": {
-    "vpsDeployment": "No VPS session, domain/DNS or deployment access supplied in this environment; use docs/VPS-CODEX-PROMPT.md on the VPS",
+    "vpsDeployment": "No VPS session, domain/DNS or deployment access supplied in this environment; follow docs/vps-deployment.md on the VPS",
     "publicGameJoin": "Requires real outside players and deployed community URL; local joins do not establish public compatibility",
     "fullTTT": "Historical map has unresolved script warnings; one-player map traversal does not establish rounds/spawning",
     "secondIndependentRealHost": "Requires an independently controlled Linux game host; local Linux tests use fixtures",

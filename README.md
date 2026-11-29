@@ -22,7 +22,7 @@ Read [the launcher guide](docs/rust-launcher.md). Public community HTTPS URLs ar
 
 ## Host the directory on Ubuntu
 
-Follow [VPS deployment](docs/vps-deployment.md). It provides a Caddy HTTPS proxy, restricted systemd service, private persistent SQLite storage, closed production signup, offline operator creation and consistent backups. The VPS hosts the website/API and read-only discovery routes, not game binaries or Workshop content. Use [the ready-to-paste VPS Codex prompt](docs/VPS-CODEX-PROMPT.md) for guided deployment.
+Follow [VPS deployment](docs/vps-deployment.md). It provides a Caddy HTTPS proxy, restricted systemd service, private persistent SQLite storage, closed production signup, offline operator creation and consistent backups. The VPS hosts the website/API and read-only discovery routes, not game binaries or Workshop content.
 
 Game hosts enroll using [Linux operator setup](docs/operator-setup.md); the agent makes outbound HTTPS reports with one server-scoped credential. Local RCON credentials remain on the game host. Listings keep stable URLs and rotations through address changes and restarts. Public native discovery requires public IPv4 game addresses and fresh reports, and excludes simulator/private-network listings.
 

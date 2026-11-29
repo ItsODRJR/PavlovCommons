@@ -53,7 +53,6 @@ for path in ['Program.cs', 'WorkshopHistory.csproj']:
     (out / 'WorkshopHistory-source').mkdir(exist_ok=True)
     shutil.copy2(ROOT / 'scripts/workshop-history' / path, out / 'WorkshopHistory-source' / path)
 (out / 'START-HERE.md').write_text((ROOT / 'docs/rust-launcher.md').read_text(encoding='utf-8').replace('](vps-deployment.md)', '](https://github.com/ItsODRJR/PavlovCommons/blob/master/docs/vps-deployment.md)'), encoding='utf-8')
-shutil.copy2(ROOT / 'docs/VPS-CODEX-PROMPT.md', out / 'VPS-CODEX-PROMPT.md')
 shutil.copy2(ROOT / 'SECURITY.md', out / 'SECURITY.md')
 shutil.copy2(ROOT / 'LICENSE', out / 'LICENSE.txt')
 
