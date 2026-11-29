@@ -25,13 +25,40 @@
     "crossNamespaceUdpRoundTrip": "live-tested: Windows localhost -> running app relay -> temporary WSL echo socket on otherwise unused UDP 18228 -> same Windows socket; exact random payload returned. Probe exited and released the Linux socket. This is a synthetic transport test, not a game handshake."
   },
   "playerJoin": {
-    "status": "blocked",
-    "reason": "Awaiting the VR player retry; no successful join is claimed from listener presence or packet counts."
+    "status": "live-tested",
+    "scope": "One owning Update 22 VR client on the same Windows PC joined ttt_town through local discovery and the Windows-to-WSL UDP relay.",
+    "serverLogJoinUtc": "2026-11-29T09:19:29.350Z",
+    "serverLogCloseUtc": "2026-11-29T09:20:01.363Z",
+    "observedConnectedSeconds": 32,
+    "serverLogEvidence": [
+      "LogNet: NotifyAcceptedConnection in server world br_town",
+      "PavlovLog: PostLogin",
+      "LogNet: Join succeeded (public player label omitted)",
+      "Client sent Bunch.bClose at 09:20:01.363 UTC"
+    ],
+    "userConfirmation": [
+      "Loaded and can move",
+      "I left it myself"
+    ],
+    "trafficSnapshot": {
+      "clientPackets": 2191,
+      "serverPackets": 2736,
+      "droppedPackets": 2
+    },
+    "trafficScope": "Cumulative relay counters include one earlier synthetic UDP probe. These are not player counts.",
+    "exit": "Player confirmed leaving voluntarily; no server crash or connection timeout was reported for the session.",
+    "clientManifest": "5248439082244650066"
   },
   "outsideConnection": {
     "status": "blocked",
     "reason": "Requires a player on another network and verified firewall/router routing."
   },
   "administration": "No RCON forwarding or firewall/router/VPN/WSL setting changes.",
-  "legacyHelpers": "Existing older discovery helper left running; Update 22 uses a separate loopback-only helper port."
+  "legacyHelpers": "Existing older discovery helper left running; Update 22 uses a separate loopback-only helper port.",
+  "limits": [
+    "One local player; two separate machines and outside-network play remain unverified.",
+    "Full TTT rounds, cold map acquisition and map-change/reconnect remain untested.",
+    "Player counts remain unknown in the public API.",
+    "Original client/server binaries and selected map bytes were not changed by this routing fix."
+  ]
 }
