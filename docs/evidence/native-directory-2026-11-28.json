@@ -1,0 +1,65 @@
+{
+  "date": "2026-11-28",
+  "scope": "Endpoint-modified client and server; development loopback adapter only",
+  "client": {
+    "kind": "endpoint-modified local diagnostic",
+    "originalSha256": "46c115f1b065f34e11a3edbc9b966fe4a3092d60ed6bd04afc48389dd51e8b9c",
+    "probeSha256": "b1c818da207332bfb9e7b6f2d75a33687d95af485f563e198ca086d1b1fa7392",
+    "masterUrl": "http://127.0.0.1:3107",
+    "changedLiteralCount": 2,
+    "originalPreserved": true,
+    "shippingRelease": false,
+    "gameAuthentication": "unchanged; not verified",
+    "outputName": "Pavlov-Community-Probe-b1c818da.exe"
+  },
+  "server": {
+    "kind": "endpoint-modified local server diagnostic",
+    "originalSha256": "67f625779f0459625935b9c4a85d26c964c4ea34e61537f911f349b1690f0c2e",
+    "probeSha256": "9a0c543be4c64dcc99692728f20b3bbce91030af8288e8bd0f227c02e8f536a7",
+    "changedLiteralCount": 1,
+    "url": "http://127.0.0.1:3108",
+    "originalPreserved": true
+  },
+  "observedRequests": {
+    "client": [
+      "POST /avatar/v1/get",
+      "POST /avatar/v1/save",
+      "POST /servers/v1/list (JSON object)"
+    ],
+    "server": [
+      "POST /servers/v1/heartbeat (details object)"
+    ]
+  },
+  "responseEnvelope": {
+    "result": "Success",
+    "serverListField": "servers"
+  },
+  "realTelemetry": {
+    "name": "Pavlov Commons - Cooking",
+    "gameMode": "CUSTOM",
+    "mapLabel": "9.0  COOKING (mod)",
+    "mapId": "UGC2004059036",
+    "slots": 0,
+    "maxSlots": 8,
+    "port": 7777,
+    "bSecured": true
+  },
+  "directory": {
+    "listingId": "45811c03-4769-4bec-847f-2c38e7c30ad3",
+    "agentStatus": "reporting",
+    "gameStatus": "online",
+    "source": "native-heartbeat",
+    "sameEnrollmentReused": true,
+    "currentMap": "UGC2004059036",
+    "joinGate": "blocked"
+  },
+  "limits": [
+    "Native browser previously displayed an empty list; retest after result envelope fix is pending.",
+    "No client connected, map loaded on a player, or two-player match verified.",
+    "Local endpoint-modified diagnostic is separate from unmodified original-build release gate.",
+    "Sessions/join/auth routes remain unimplemented and return errors; no Steam/EAC identity is fabricated.",
+    "Original client and server binaries retained. Steam API DLL unchanged. No game or EAC SDK binary redistributed.",
+    "10-second native cache expiry; authenticated directory receipt expiry remains separate.",
+    "Earlier probe log paths /v1/get and /v1/save omitted /avatar due URL parsing; corrected observations above supersede them."
+  ]
+}

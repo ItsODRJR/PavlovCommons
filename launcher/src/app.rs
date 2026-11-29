@@ -1,0 +1,1756 @@
+use crate::{backend as api, hosting, model::*, workshop};
+use eframe::egui::{self, Color32, RichText, Vec2};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::mpsc::{self, Receiver, Sender},
+    time::{Duration, Instant},
+};
+
+const INK: Color32 = Color32::from_rgb(222, 232, 242);
+const MUTED: Color32 = Color32::from_rgb(151, 169, 187);
+const ACCENT: Color32 = Color32::from_rgb(83, 177, 197);
+const PAPER: Color32 = Color32::from_rgb(19, 27, 38);
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Library,
+    Builds,
+    Maps,
+    Servers,
+    Host,
+    Settings,
+}
+enum Event {
+    Installed(Build, PathBuf),
+    Maps(workshop::SearchPage),
+    Map(MapItem),
+    Servers(Vec<Server>),
+    Done(String),
+    Error(String),
+    MapMetadata(MapItem),
+    MapHistory(MapItem),
+    MapFailure(String, String),
+    Preview(String, egui::ColorImage),
+    PreviewFailure(String),
+}
+pub struct Launcher {
+    settings: Settings,
+    page: Page,
+    maps: Vec<MapItem>,
+    results: Vec<MapItem>,
+    selected_map: Option<String>,
+    version: Option<String>,
+    selections: BTreeMap<String, BTreeMap<String, String>>,
+    servers: Vec<Server>,
+    hosts: Vec<Host>,
+    query: String,
+    search_page: u32,
+    saved_only: bool,
+    era_only: bool,
+    status: String,
+    error: bool,
+    busy: bool,
+    events: Receiver<Event>,
+    send: Sender<Event>,
+    notices: Receiver<String>,
+    notice_send: Sender<String>,
+    ctx: egui::Context,
+    last_servers: Instant,
+    host_name: String,
+    host_port: u16,
+    host_capacity: u8,
+    new_host: bool,
+    total_pages: Option<u32>,
+    total_maps: Option<u64>,
+    loading_maps: BTreeSet<String>,
+    previews: BTreeMap<String, egui::TextureHandle>,
+    preview_requested: BTreeSet<String>,
+    preview_errors: BTreeSet<String>,
+    server_filter: String,
+    server_all_builds: bool,
+    server_reporting_only: bool,
+    server_sort: u8,
+    selected_server: Option<String>,
+    install_build: Option<Build>,
+    install_path: PathBuf,
+    install_error: Option<String>,
+}
+impl Launcher {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let ctx = cc.egui_ctx.clone();
+        #[cfg(windows)]
+        {
+            let font = std::env::var_os("WINDIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("C:/Windows"))
+                .join("Fonts/segoeui.ttf");
+            if let Ok(bytes) = std::fs::read(font) {
+                let mut fonts = egui::FontDefinitions::default();
+                fonts.font_data.insert(
+                    "windows-ui".into(),
+                    egui::FontData::from_owned(bytes).into(),
+                );
+                fonts
+                    .families
+                    .entry(egui::FontFamily::Proportional)
+                    .or_default()
+                    .insert(0, "windows-ui".into());
+                ctx.set_fonts(fonts);
+            }
+        }
+        let mut style = (*ctx.style()).clone();
+        style.visuals = egui::Visuals::dark();
+        style.visuals.override_text_color = None;
+        style.visuals.panel_fill = PAPER;
+        style.visuals.window_fill = Color32::from_rgb(25, 36, 50);
+        style.visuals.selection.bg_fill = Color32::from_rgb(37, 74, 95);
+        style.visuals.selection.stroke = egui::Stroke::new(1_f32, INK);
+        style.spacing.item_spacing = Vec2::new(6., 5.);
+        style.spacing.button_padding = Vec2::new(7., 3.);
+        style
+            .text_styles
+            .insert(egui::TextStyle::Body, egui::FontId::proportional(13.));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Button, egui::FontId::proportional(13.));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Heading, egui::FontId::proportional(16.));
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, egui::FontId::proportional(11.));
+        style.spacing.interact_size = Vec2::new(24., 23.);
+        for widget in [
+            &mut style.visuals.widgets.noninteractive,
+            &mut style.visuals.widgets.inactive,
+            &mut style.visuals.widgets.hovered,
+            &mut style.visuals.widgets.active,
+            &mut style.visuals.widgets.open,
+        ] {
+            widget.corner_radius = egui::CornerRadius::ZERO;
+        }
+        style.visuals.window_corner_radius = egui::CornerRadius::ZERO;
+        ctx.set_style(style);
+        let (send, events) = mpsc::channel();
+        let (notice_send, notices) = mpsc::channel();
+        let mut app = Self {
+            settings: api::settings(),
+            page: Page::Library,
+            maps: workshop::library(),
+            results: vec![],
+            selected_map: None,
+            version: None,
+            selections: api::load(&api::root().join("selections.json")).unwrap_or_default(),
+            servers: vec![],
+            hosts: hosting::hosts(),
+            query: String::new(),
+            search_page: 1,
+            saved_only: false,
+            era_only: true,
+            status: "Ready".into(),
+            error: false,
+            busy: false,
+            events,
+            send,
+            notices,
+            notice_send,
+            ctx,
+            last_servers: Instant::now(),
+            host_name: "My community server".into(),
+            host_port: 17828,
+            host_capacity: 8,
+            new_host: false,
+            total_pages: None,
+            total_maps: None,
+            loading_maps: BTreeSet::new(),
+            previews: BTreeMap::new(),
+            preview_requested: BTreeSet::new(),
+            preview_errors: BTreeSet::new(),
+            server_filter: String::new(),
+            server_all_builds: false,
+            server_reporting_only: false,
+            server_sort: 0,
+            selected_server: None,
+            install_build: None,
+            install_path: PathBuf::new(),
+            install_error: None,
+        };
+        app.refresh_servers();
+        app
+    }
+    fn persist(&self) {
+        let _ = api::save(&api::root().join("settings.json"), &self.settings);
+        let _ = api::save(&api::root().join("maps.json"), &self.maps);
+        let _ = api::save(&api::root().join("selections.json"), &self.selections);
+    }
+    fn job<F>(&mut self, message: &str, f: F)
+    where
+        F: FnOnce(Sender<String>) -> anyhow::Result<Event> + Send + 'static,
+    {
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        self.error = false;
+        self.status = message.into();
+        let tx = self.send.clone();
+        let notices = self.notice_send.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(notices)));
+            let e = match result {
+                Ok(Ok(e)) => e,
+                Ok(Err(e)) => Event::Error(e.to_string()),
+                Err(_) => Event::Error(
+                    "This task could not finish. Your saved library is safe. Try again.".into(),
+                ),
+            };
+            let _ = tx.send(e);
+            ctx.request_repaint();
+        });
+    }
+    fn refresh_servers(&mut self) {
+        let s = self.settings.clone();
+        self.last_servers = Instant::now();
+        let tx = self.send.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            if let Ok(servers) = api::servers(&s) {
+                let _ = tx.send(Event::Servers(servers));
+                ctx.request_repaint();
+            }
+        });
+    }
+    fn receive(&mut self) {
+        while let Ok(n) = self.notices.try_recv() {
+            self.status = n;
+        }
+        while let Ok(e) = self.events.try_recv() {
+            if !matches!(
+                &e,
+                Event::Servers(_)
+                    | Event::MapMetadata(_)
+                    | Event::MapHistory(_)
+                    | Event::MapFailure(_, _)
+                    | Event::Preview(_, _)
+                    | Event::PreviewFailure(_)
+            ) {
+                self.busy = false;
+            }
+            match e {
+                Event::Installed(b, p) => {
+                    self.settings.folders.insert(b.key().into(), p);
+                    self.status = format!("{} is ready. Choose Play when you are.", b.title());
+                }
+                Event::Maps(result) => {
+                    self.search_page = result.page;
+                    self.total_pages = result.total_pages;
+                    self.total_maps = result.total_count;
+                    self.results = result.items;
+                    self.saved_only = false;
+                    self.status = "Workshop catalog updated.".into();
+                    if self
+                        .selected_map
+                        .as_ref()
+                        .is_none_or(|id| !self.results.iter().any(|m| &m.id == id))
+                    {
+                        if let Some(first) = self.results.first() {
+                            self.select_map(first.id.clone());
+                        }
+                    }
+                }
+                Event::Map(map) => {
+                    if let Some(m) = self.maps.iter_mut().find(|m| m.id == map.id) {
+                        *m = map.clone()
+                    } else {
+                        self.maps.push(map.clone())
+                    }
+                    if let Some(i) = map.suggested(self.settings.selected) {
+                        if self
+                            .version
+                            .as_ref()
+                            .is_none_or(|v| !map.versions.iter().any(|x| &x.content_id == v))
+                        {
+                            self.version = Some(map.versions[i].content_id.clone())
+                        }
+                    }
+                    self.status = "Map versions are ready.".into();
+                }
+                Event::MapMetadata(mut map) => {
+                    if let Some(old) = self.maps.iter().find(|m| m.id == map.id) {
+                        for version in &old.versions {
+                            if !map
+                                .versions
+                                .iter()
+                                .any(|v| v.content_id == version.content_id)
+                            {
+                                map.versions.push(version.clone());
+                            } else if let Some(found) = map
+                                .versions
+                                .iter_mut()
+                                .find(|v| v.content_id == version.content_id)
+                            {
+                                found.folder = version.folder.clone();
+                            }
+                        }
+                    }
+                    self.cache_map(map);
+                    continue;
+                }
+                Event::MapHistory(map) => {
+                    self.loading_maps.remove(&map.id);
+                    if self.selected_map.as_ref() == Some(&map.id) {
+                        if self
+                            .version
+                            .as_ref()
+                            .is_none_or(|id| !map.versions.iter().any(|v| &v.content_id == id))
+                        {
+                            self.version = map
+                                .suggested(self.settings.selected)
+                                .map(|i| map.versions[i].content_id.clone());
+                        }
+                        self.status = "Map details ready.".into();
+                    }
+                    self.cache_map(map);
+                    self.persist();
+                    continue;
+                }
+                Event::MapFailure(id, error) => {
+                    self.loading_maps.remove(&id);
+                    if self.selected_map.as_ref() == Some(&id) {
+                        self.status = error;
+                        self.error = true;
+                    }
+                    continue;
+                }
+                Event::Preview(url, image) => {
+                    self.previews.insert(
+                        url.clone(),
+                        self.ctx
+                            .load_texture(url.clone(), image, egui::TextureOptions::LINEAR),
+                    );
+                    if self.previews.len() > 12 {
+                        if let Some(old) = self.previews.keys().find(|u| **u != url).cloned() {
+                            self.previews.remove(&old);
+                            self.preview_requested.remove(&old);
+                        }
+                    }
+                    continue;
+                }
+                Event::PreviewFailure(url) => {
+                    self.preview_errors.insert(url);
+                    continue;
+                }
+                Event::Servers(s) => {
+                    self.servers = s;
+                    continue;
+                }
+                Event::Done(s) => self.status = s,
+                Event::Error(s) => {
+                    self.error = true;
+                    self.status = s;
+                }
+            }
+            self.persist();
+        }
+    }
+    fn choose_build(&mut self, b: Build) {
+        self.settings.selected = b;
+        self.version = None;
+        self.host_port = if b == Build::Update28 { 17828 } else { 17822 };
+        self.persist();
+    }
+    fn install(&mut self) {
+        if self.busy {
+            return;
+        }
+        let b = self.settings.selected;
+        self.install_build = Some(b);
+        self.install_path = self.settings.folder(b);
+        self.install_error = None;
+    }
+    fn install_dialog(&mut self, ctx: &egui::Context) {
+        let Some(build) = self.install_build else {
+            return;
+        };
+        let mut start = false;
+        let mut cancel = false;
+        egui::Modal::new(egui::Id::new("install-build-location")).show(ctx, |ui| {
+            ui.set_width(460.);
+            ui.label(RichText::new(format!("Install {}", build.title())).size(17.).strong());
+            ui.add_space(8.);
+            ui.label("Install location");
+            ui.add(egui::Label::new(self.install_path.display().to_string()).wrap());
+            if ui.button("Choose folder…").clicked() {
+                if let Some(folder) = rfd::FileDialog::new()
+                    .set_title(format!("Choose a library for {}", build.title()))
+                    .set_directory(&self.settings.library)
+                    .pick_folder() {
+                    self.install_path = folder.join("Builds").join(build.key()).join(build.manifest());
+                    self.install_error = None;
+                }
+            }
+            ui.add_space(8.);
+            ui.label(RichText::new("Each build gets its own folder. You can keep Update 22 and Update 28 installed together, on the same drive or different drives.").color(MUTED));
+            ui.label(RichText::new("Steam ownership is required. Steam sign-in opens when the download starts.").small().color(MUTED));
+            if let Some(error) = &self.install_error {
+                ui.add_space(6.);
+                ui.label(RichText::new(error).color(Color32::from_rgb(240,130,125)));
+            }
+            ui.add_space(10.);
+            ui.horizontal(|ui| {
+                if Self::primary(ui, "Install").clicked() { start = true; }
+                if ui.button("Cancel").clicked() { cancel = true; }
+            });
+        });
+        if cancel {
+            self.install_build = None;
+        }
+        if start {
+            if let Err(error) =
+                api::check_install_location(&self.settings, build, &self.install_path)
+            {
+                self.install_error = Some(error.to_string());
+                return;
+            }
+            // Persist the choice before downloading so a restart can resume here.
+            // Existing installations of the other build retain their own paths.
+            self.settings
+                .folders
+                .insert(build.key().into(), self.install_path.clone());
+            if let Err(error) = api::save(&api::root().join("settings.json"), &self.settings) {
+                self.install_error = Some(format!("Could not save this location: {error}"));
+                return;
+            }
+            self.install_build = None;
+            let settings = self.settings.clone();
+            self.job("Preparing your installation…", move |notice| {
+                Ok(Event::Installed(
+                    build,
+                    api::install_build(&settings, build, &notice)?,
+                ))
+            });
+        }
+    }
+    fn play(&mut self) {
+        let s = self.settings.clone();
+        let b = s.selected;
+        let maps = self.maps.clone();
+        let selection = self.selections.get(b.key()).cloned().unwrap_or_default();
+        self.job("Getting your game ready…", move |_| {
+            api::launch(&s, b, &maps, &selection)?;
+            Ok(Event::Done(
+                "Game launched. Open Play Online and enable Community Servers.".into(),
+            ))
+        });
+    }
+    fn cache_map(&mut self, map: MapItem) {
+        self.ensure_preview(&map);
+        if let Some(old) = self.maps.iter_mut().find(|m| m.id == map.id) {
+            *old = map;
+        } else {
+            self.maps.push(map);
+        }
+    }
+    fn ensure_preview(&mut self, map: &MapItem) {
+        let Some(url) = map.preview_url.clone() else {
+            return;
+        };
+        if !self.preview_requested.insert(url.clone()) {
+            return;
+        }
+        let tx = self.send.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let event = match workshop::preview(&url) {
+                Ok(image) => Event::Preview(url, image),
+                Err(_) => Event::PreviewFailure(url),
+            };
+            let _ = tx.send(event);
+            ctx.request_repaint();
+        });
+    }
+    fn select_map(&mut self, id: String) {
+        self.selected_map = Some(id.clone());
+        self.version = None;
+        self.error = false;
+        let map = self
+            .maps
+            .iter()
+            .find(|m| m.id == id)
+            .or_else(|| self.results.iter().find(|m| m.id == id))
+            .cloned();
+        if let Some(map) = map {
+            self.ensure_preview(&map);
+            self.version = map
+                .suggested(self.settings.selected)
+                .map(|i| map.versions[i].content_id.clone());
+            if map.versions.len() > 1 && !map.description.is_empty() {
+                return;
+            }
+            if !self.loading_maps.insert(id.clone()) {
+                return;
+            }
+            let s = self.settings.clone();
+            let tx = self.send.clone();
+            let ctx = self.ctx.clone();
+            self.status = "Loading map details…".into();
+            std::thread::spawn(move || {
+                let result = (|| -> anyhow::Result<MapItem> {
+                    let metadata = if map.preview_url.is_some() {
+                        map.clone()
+                    } else {
+                        workshop::metadata(&id)?
+                    };
+                    let _ = tx.send(Event::MapMetadata(metadata.clone()));
+                    ctx.request_repaint();
+                    workshop::versions_prepared(&s, &map, false, metadata)
+                })();
+                let _ = tx.send(match result {
+                    Ok(map) => Event::MapHistory(map),
+                    Err(e) => Event::MapFailure(id, e.to_string()),
+                });
+                ctx.request_repaint();
+            });
+        }
+    }
+    fn search(&mut self) {
+        let q = self.query.clone();
+        let page = self.search_page;
+        self.job("Searching Steam Workshop…", move |_| {
+            if q.trim().starts_with("https://") || q.trim().parse::<u64>().is_ok() {
+                return Ok(Event::Maps(workshop::SearchPage {
+                    items: vec![workshop::metadata(&q)?],
+                    page: 1,
+                    total_pages: Some(1),
+                    total_count: Some(1),
+                }));
+            }
+            Ok(Event::Maps(workshop::search(&q, page)?))
+        });
+    }
+    fn title(ui: &mut egui::Ui, title: &str, sub: &str) {
+        ui.label(RichText::new(title).size(15.).strong());
+        if !sub.is_empty() {
+            ui.label(RichText::new(sub).size(11.).color(MUTED));
+        }
+        ui.add_space(5.);
+    }
+    fn primary(ui: &mut egui::Ui, text: &str) -> egui::Response {
+        ui.add_sized(
+            [152., 25.],
+            egui::Button::new(RichText::new(text).color(PAPER))
+                .fill(ACCENT)
+                .corner_radius(0),
+        )
+    }
+    fn card() -> egui::Frame {
+        egui::Frame::new()
+            .fill(Color32::from_rgb(25, 36, 50))
+            .stroke(egui::Stroke::new(1_f32, Color32::from_rgb(47, 65, 84)))
+            .corner_radius(0)
+            .inner_margin(8.)
+    }
+    fn open_maps(&mut self) {
+        self.page = Page::Maps;
+        if self.results.is_empty() && !self.busy {
+            self.search();
+        }
+    }
+    fn toolbar(&mut self, ctx: &egui::Context) {
+        egui::TopBottomPanel::top("toolbar")
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(27, 38, 52))
+                    .inner_margin(5.),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("COMMONS").strong().color(ACCENT));
+                    ui.separator();
+                    for (page, title) in [
+                        (Page::Library, "Play"),
+                        (Page::Maps, "Maps"),
+                        (Page::Servers, "Servers"),
+                        (Page::Host, "Host"),
+                        (Page::Settings, "Settings"),
+                    ] {
+                        if ui
+                            .selectable_label(self.page == page, RichText::new(title).color(INK))
+                            .clicked()
+                        {
+                            if page == Page::Maps {
+                                self.open_maps();
+                            } else {
+                                self.page = page;
+                            }
+                        }
+                    }
+                    ui.separator();
+                    if ui.button("Manage builds").clicked() {
+                        self.page = Page::Builds;
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        egui::ComboBox::from_id_salt("active-build")
+                            .width(110.)
+                            .selected_text(self.settings.selected.title())
+                            .show_ui(ui, |ui| {
+                                for b in Build::ALL {
+                                    if ui
+                                        .selectable_label(self.settings.selected == b, b.title())
+                                        .clicked()
+                                    {
+                                        self.choose_build(b);
+                                    }
+                                }
+                            });
+                    });
+                });
+            });
+    }
+    fn builds_view(&mut self, ui: &mut egui::Ui) {
+        Self::title(
+            ui,
+            "Available builds",
+            "Install separately through Steam, or import a downloaded build.",
+        );
+        egui::Grid::new("build-list")
+            .striped(true)
+            .spacing([16., 6.])
+            .show(ui, |ui| {
+                for title in ["Game", "Release", "Installation", "Location", "Action"] {
+                    ui.strong(title);
+                }
+                ui.end_row();
+                for b in Build::ALL {
+                    ui.label(b.title());
+                    ui.label(b.subtitle());
+                    let installed = api::installed(&self.settings, b);
+                    ui.label(if installed {
+                        "Installed"
+                    } else {
+                        "Not installed"
+                    });
+                    let folder = self.settings.folder(b).display().to_string();
+                    ui.add_sized([200., 20.], egui::Label::new(&folder).truncate())
+                        .on_hover_text(&folder);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(
+                                !self.busy,
+                                egui::Button::new(if installed { "Select" } else { "Install" }),
+                            )
+                            .clicked()
+                        {
+                            self.choose_build(b);
+                            if installed {
+                                self.page = Page::Library;
+                            } else {
+                                self.install();
+                            }
+                        }
+                        if ui
+                            .add_enabled(!self.busy, egui::Button::new("Import…"))
+                            .clicked()
+                        {
+                            if let Some(p) = rfd::FileDialog::new()
+                                .set_title(format!("Choose {}", b.title()))
+                                .pick_folder()
+                            {
+                                self.job("Checking installation…", move |_| {
+                                    Ok(Event::Installed(b, api::import_build(p, b)?))
+                                });
+                            }
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
+    }
+    fn library_actions(&mut self, ctx: &egui::Context) {
+        let b = self.settings.selected;
+        egui::TopBottomPanel::bottom("selected-build-actions")
+            .frame(Self::card())
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(b.title()).strong());
+                    ui.label(
+                        RichText::new(if api::installed(&self.settings, b) {
+                            "Installed"
+                        } else {
+                            "Ready to install"
+                        })
+                        .color(MUTED),
+                    );
+                    ui.separator();
+                    ui.add_enabled_ui(!self.busy, |ui| {
+                        if api::installed(&self.settings, b) {
+                            if Self::primary(ui, "Launch game").clicked() {
+                                self.play();
+                            }
+                        } else if Self::primary(ui, "Install from Steam").clicked() {
+                            self.install();
+                        }
+                    });
+                    if ui.button("Manage maps").clicked() {
+                        self.open_maps();
+                    }
+                    if ui.button("Open folder").clicked() {
+                        let p = self.settings.folder(b);
+                        if p.is_dir() {
+                            let _ = open::that(p);
+                        } else {
+                            self.status = "Install this build first.".into();
+                        }
+                    }
+                });
+            });
+    }
+    fn library_view(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.strong("Game library");
+            ui.label(
+                RichText::new("Separate installations for every build")
+                    .small()
+                    .color(MUTED),
+            );
+        });
+        ui.add_space(8.);
+        for b in Build::ALL {
+            let selected = self.settings.selected == b;
+            let (rect, response) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 58.), egui::Sense::click());
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, b.title())
+            });
+            if selected {
+                ui.painter()
+                    .rect_filled(rect, 0, Color32::from_rgb(34, 61, 79));
+            } else if response.hovered() {
+                ui.painter()
+                    .rect_filled(rect, 0, Color32::from_rgb(29, 43, 58));
+            }
+            ui.painter().line_segment(
+                [rect.left_bottom(), rect.right_bottom()],
+                egui::Stroke::new(1_f32, Color32::from_rgb(45, 59, 76)),
+            );
+            let icon =
+                egui::Rect::from_min_size(rect.left_top() + Vec2::new(10., 11.), Vec2::splat(36.));
+            ui.painter().rect_filled(
+                icon,
+                1,
+                if b == Build::Update28 {
+                    Color32::from_rgb(46, 113, 132)
+                } else {
+                    Color32::from_rgb(88, 91, 142)
+                },
+            );
+            ui.painter().text(
+                icon.center(),
+                egui::Align2::CENTER_CENTER,
+                if b == Build::Update28 { "28" } else { "22" },
+                egui::FontId::proportional(20.),
+                INK,
+            );
+            ui.painter().text(
+                rect.left_top() + Vec2::new(58., 18.),
+                egui::Align2::LEFT_CENTER,
+                b.title(),
+                egui::FontId::proportional(14.),
+                INK,
+            );
+            ui.painter().text(
+                rect.left_top() + Vec2::new(58., 39.),
+                egui::Align2::LEFT_CENTER,
+                b.subtitle(),
+                egui::FontId::proportional(11.),
+                MUTED,
+            );
+            ui.painter().text(
+                rect.right_center() - Vec2::new(12., 0.),
+                egui::Align2::RIGHT_CENTER,
+                if api::installed(&self.settings, b) {
+                    "Installed"
+                } else {
+                    "Available from Steam"
+                },
+                egui::FontId::proportional(12.),
+                MUTED,
+            );
+            if response.clicked() {
+                self.choose_build(b);
+            }
+            if response.double_clicked() && !self.busy {
+                self.choose_build(b);
+                if api::installed(&self.settings, b) {
+                    self.play();
+                } else {
+                    self.install();
+                }
+            }
+        }
+    }
+    fn stamp(time: Option<i64>) -> String {
+        time.and_then(|v| chrono::DateTime::from_timestamp(v, 0))
+            .map(|v| {
+                v.with_timezone(&chrono::Local)
+                    .format("%b %d, %Y")
+                    .to_string()
+            })
+            .unwrap_or_else(|| "Not reported".into())
+    }
+    fn pair(ui: &mut egui::Ui, label: &str, value: impl Into<String>) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(label).color(MUTED));
+            ui.label(value.into());
+        });
+    }
+    fn map_details(&mut self, ui: &mut egui::Ui, map: &MapItem) {
+        self.ensure_preview(map);
+        ui.label(RichText::new(&map.title).size(17.).strong());
+        ui.add_space(5.);
+        if let Some(texture) = map
+            .preview_url
+            .as_ref()
+            .and_then(|url| self.previews.get(url))
+        {
+            let width = ui.available_width().min(460.);
+            let max_height = if ui.ctx().content_rect().height() < 750. {
+                175.
+            } else {
+                220.
+            };
+            let height = (width * texture.size_vec2().y / texture.size_vec2().x).min(max_height);
+            ui.add(
+                egui::Image::new((texture.id(), texture.size_vec2()))
+                    .fit_to_exact_size(Vec2::new(width, height))
+                    .maintain_aspect_ratio(true),
+            );
+        } else {
+            let (rect, _) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 150.), egui::Sense::hover());
+            ui.painter()
+                .rect_filled(rect, 1, Color32::from_rgb(28, 43, 59));
+            let label = if map
+                .preview_url
+                .as_ref()
+                .is_some_and(|u| self.preview_errors.contains(u))
+            {
+                "Preview unavailable"
+            } else if map.preview_url.is_some() {
+                "Loading preview…"
+            } else {
+                "No preview supplied"
+            };
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(12.),
+                MUTED,
+            );
+        }
+        ui.label(
+            RichText::new("Current Steam Workshop preview")
+                .size(10.)
+                .color(MUTED),
+        )
+        .on_hover_text("Steam does not supply historical preview images for each older upload.");
+        ui.horizontal(|ui| {
+            if ui.link("Steam page").clicked() {
+                if let Ok(url) = workshop::page(&map.id) {
+                    let _ = open::that(url);
+                }
+            }
+            if let Some(author) = &map.author_id {
+                if ui.link("Author").clicked() {
+                    if workshop::item_id(author).is_ok() {
+                        let _ = open::that(format!("https://steamcommunity.com/profiles/{author}"));
+                    }
+                }
+            }
+        });
+        ui.separator();
+        let b = self.settings.selected;
+        ui.horizontal(|ui| {
+            ui.strong("Map version");
+            ui.label(RichText::new(b.title()).color(ACCENT));
+        });
+        let visible: Vec<_> = map
+            .versions
+            .iter()
+            .filter(|v| !self.era_only || v.timestamp <= b.date())
+            .collect();
+        egui::ComboBox::from_id_salt("map-version-picker")
+            .width((ui.available_width() - 12.).max(160.))
+            .selected_text(
+                self.version
+                    .as_ref()
+                    .and_then(|id| map.versions.iter().find(|v| &v.content_id == id))
+                    .map(|v| v.date())
+                    .unwrap_or_else(|| "Choose an upload".into()),
+            )
+            .show_ui(ui, |ui| {
+                for v in &visible {
+                    let suffix = if map.tested(b, v) {
+                        " · locally tested"
+                    } else {
+                        ""
+                    };
+                    if ui
+                        .selectable_label(
+                            self.version.as_ref() == Some(&v.content_id),
+                            format!("{}{suffix}", v.date()),
+                        )
+                        .clicked()
+                    {
+                        self.version = Some(v.content_id.clone());
+                    }
+                }
+            });
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.era_only, "Before this build's release");
+            if self.loading_maps.contains(&map.id) {
+                ui.add(egui::Spinner::new().size(12.));
+            }
+        });
+        if visible.is_empty() {
+            ui.label(
+                RichText::new(
+                    "No known upload in this date range. Show all dates to choose another.",
+                )
+                .small()
+                .color(MUTED),
+            );
+        }
+        if let Some(v) = self
+            .version
+            .as_ref()
+            .and_then(|id| map.versions.iter().find(|v| &v.content_id == id))
+            .cloned()
+        {
+            let tested = map.tested(b, &v);
+            ui.label(
+                RichText::new(if tested {
+                    "Locally tested on this build"
+                } else {
+                    "Compatibility not tested"
+                })
+                .small()
+                .color(if tested { ACCENT } else { MUTED }),
+            );
+            let downloaded = v
+                .folder
+                .as_ref()
+                .is_some_and(|p| p.join("commons-map.json").is_file());
+            if downloaded {
+                let used = self.selections.get(b.key()).and_then(|s| s.get(&map.id))
+                    == Some(&v.content_id);
+                if Self::primary(
+                    ui,
+                    if used {
+                        "Selected for this build"
+                    } else {
+                        "Use this version"
+                    },
+                )
+                .clicked()
+                {
+                    self.selections
+                        .entry(b.key().into())
+                        .or_default()
+                        .insert(map.id.clone(), v.content_id.clone());
+                    self.persist();
+                    self.status =
+                        "Map version selected. Subscribe once in Steam before launching.".into();
+                }
+            } else if ui
+                .add_enabled(
+                    !self.busy,
+                    egui::Button::new(RichText::new("Download version").color(PAPER)).fill(ACCENT),
+                )
+                .clicked()
+            {
+                let s = self.settings.clone();
+                let m = map.clone();
+                self.job("Downloading map…", move |n| {
+                    Ok(Event::Map(workshop::download_map(&s, &m, &v, &n)?))
+                });
+            }
+        }
+        if ui
+            .add_enabled(
+                !self.busy && !self.loading_maps.contains(&map.id),
+                egui::Button::new("Refresh versions"),
+            )
+            .clicked()
+        {
+            let s = self.settings.clone();
+            let m = map.clone();
+            self.job("Refreshing versions…", move |_| {
+                Ok(Event::Map(workshop::versions(&s, &m, true)?))
+            });
+        }
+        ui.separator();
+        Self::pair(ui, "Published", Self::stamp(map.created_at));
+        Self::pair(ui, "Updated", Self::stamp(map.updated_at));
+        if let Some(bytes) = map.file_size {
+            Self::pair(
+                ui,
+                "Current upload",
+                format!("{:.1} MB", bytes as f64 / 1_000_000.),
+            );
+        }
+        Self::pair(ui, "Availability", map.availability.clone());
+        if !map.tags.is_empty() {
+            ui.label(RichText::new(map.tags.join(" · ")).small().color(ACCENT));
+        }
+        if !map.description.is_empty() {
+            ui.add_space(6.);
+            ui.strong("About this map");
+            ui.label(&map.description);
+        }
+    }
+    fn maps_view(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Workshop").size(16.).strong());
+            ui.label(RichText::new(self.settings.selected.title()).color(MUTED));
+        });
+        ui.horizontal(|ui| {
+            let response = ui.add_sized(
+                [ui.available_width() - 90., 25.],
+                egui::TextEdit::singleline(&mut self.query)
+                    .hint_text("Search maps or paste a Workshop link"),
+            );
+            let enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if ui
+                .add_enabled(!self.busy, egui::Button::new("Search"))
+                .clicked()
+                || enter
+            {
+                self.search_page = 1;
+                self.search();
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui
+                .selectable_value(&mut self.saved_only, false, "Browse Steam")
+                .clicked()
+                && self.results.is_empty()
+                && !self.busy
+            {
+                self.search();
+            }
+            ui.selectable_value(&mut self.saved_only, true, "My library");
+            ui.separator();
+            ui.label(
+                RichText::new(
+                    self.total_maps
+                        .map(|v| format!("{v} maps"))
+                        .unwrap_or_else(|| "Steam Workshop".into()),
+                )
+                .small()
+                .color(MUTED),
+            );
+            if !self.saved_only {
+                if ui
+                    .add_enabled(
+                        !self.busy && self.search_page > 1,
+                        egui::Button::new("Previous"),
+                    )
+                    .clicked()
+                {
+                    self.search_page -= 1;
+                    self.search();
+                }
+                ui.label(
+                    self.total_pages
+                        .map(|n| format!("{} / {n}", self.search_page))
+                        .unwrap_or_else(|| self.search_page.to_string()),
+                );
+                if ui
+                    .add_enabled(
+                        !self.busy
+                            && self
+                                .total_pages
+                                .map(|n| self.search_page < n)
+                                .unwrap_or(self.results.len() == 30),
+                        egui::Button::new("Next"),
+                    )
+                    .clicked()
+                {
+                    self.search_page += 1;
+                    self.search();
+                }
+            }
+        });
+        ui.add_space(5.);
+        let items = if self.saved_only {
+            self.maps.clone()
+        } else {
+            self.results.clone()
+        };
+        let height =
+            (ui.ctx().content_rect().bottom() - ui.cursor().min.y - 35.).clamp(180., 1000.);
+        let detail_width = (ui.available_width() * 0.4).clamp(290., 460.);
+        let list_width = (ui.available_width() - detail_width - 15.).max(200.);
+        let mut clicked = None;
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                Vec2::new(list_width, height),
+                egui::Layout::top_down(egui::Align::LEFT),
+                |ui| {
+                    if items.is_empty() {
+                        ui.label(
+                            RichText::new(if self.busy {
+                                "Loading maps…"
+                            } else {
+                                "No maps found. Try another search."
+                            })
+                            .color(MUTED),
+                        );
+                    }
+                    egui_extras::TableBuilder::new(ui)
+                        .id_salt("workshop-catalog")
+                        .striped(true)
+                        .resizable(true)
+                        .sense(egui::Sense::click())
+                        .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+                        .column(
+                            egui_extras::Column::remainder()
+                                .resizable(false)
+                                .at_least(140.)
+                                .clip(true),
+                        )
+                        .column(egui_extras::Column::initial(100.).range(75. ..=130.))
+                        .column(egui_extras::Column::exact(65.))
+                        .max_scroll_height(height - 28.)
+                        .min_scrolled_height(height - 28.)
+                        .header(26., |mut header| {
+                            for title in ["Map", "Updated", "Local"] {
+                                header.col(|ui| {
+                                    ui.strong(title);
+                                });
+                            }
+                        })
+                        .body(|body| {
+                            body.rows(30., items.len(), |mut row| {
+                                let map = &items[row.index()];
+                                row.set_selected(self.selected_map.as_ref() == Some(&map.id));
+                                row.col(|ui| {
+                                    ui.add(egui::Label::new(&map.title).truncate())
+                                        .on_hover_text(&map.title);
+                                });
+                                row.col(|ui| {
+                                    ui.label(
+                                        RichText::new(if map.updated_at.is_some() {
+                                            Self::stamp(map.updated_at)
+                                        } else {
+                                            "—".into()
+                                        })
+                                        .small()
+                                        .color(MUTED),
+                                    );
+                                });
+                                row.col(|ui| {
+                                    if map.versions.iter().any(|v| v.folder.is_some()) {
+                                        ui.label(RichText::new("Saved").small().color(ACCENT));
+                                    }
+                                });
+                                let response = row.response();
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        true,
+                                        &map.title,
+                                    )
+                                });
+                                if response.clicked() {
+                                    clicked = Some(map.id.clone());
+                                }
+                            });
+                        });
+                },
+            );
+            ui.separator();
+            ui.allocate_ui_with_layout(
+                Vec2::new(detail_width, height),
+                egui::Layout::top_down(egui::Align::LEFT),
+                |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("workshop-inspector")
+                        .max_height(height)
+                        .show(ui, |ui| {
+                            if let Some(map) = self
+                                .selected_map
+                                .as_ref()
+                                .and_then(|id| {
+                                    self.maps
+                                        .iter()
+                                        .find(|m| &m.id == id)
+                                        .or_else(|| self.results.iter().find(|m| &m.id == id))
+                                })
+                                .cloned()
+                            {
+                                self.map_details(ui, &map);
+                            } else {
+                                ui.label(
+                                    RichText::new("Select a map to see its preview and versions.")
+                                        .color(MUTED),
+                                );
+                            }
+                        });
+                },
+            );
+        });
+        if let Some(id) = clicked {
+            self.select_map(id);
+        }
+    }
+    fn server_game(s: &Server) -> String {
+        Build::ALL
+            .into_iter()
+            .find(|b| s.matches(*b))
+            .map(|b| b.title().to_owned())
+            .unwrap_or_else(|| s.build.clone())
+    }
+    fn server_version(s: &Server) -> String {
+        s.server_version
+            .clone()
+            .or_else(|| {
+                s.configured_server_version
+                    .as_ref()
+                    .map(|v| format!("{v} · configured"))
+            })
+            .unwrap_or_else(|| "Not reported".into())
+    }
+    fn server_details(&mut self, ui: &mut egui::Ui, s: &Server) {
+        ui.label(RichText::new(&s.name).size(17.).strong());
+        ui.add_space(8.);
+        ui.label(RichText::new("CONNECTION").small().color(ACCENT));
+        if let Some(instructions) = &s.join_instructions {
+            ui.label(instructions);
+        } else {
+            ui.label("Join instructions have not been verified for this listing.");
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Server page").clicked() {
+                let _ = open::that(format!(
+                    "{}/servers/{}",
+                    self.settings.directory.trim_end_matches('/'),
+                    s.id
+                ));
+            }
+            if let Some(build) = Build::ALL.into_iter().find(|b| s.matches(*b)) {
+                if ui.button("Open game build").clicked() {
+                    self.choose_build(build);
+                    self.page = Page::Library;
+                }
+            }
+        });
+        ui.add_space(10.);
+        ui.separator();
+        Self::pair(ui, "Game build", &Self::server_game(s));
+        Self::pair(ui, "Server version", &Self::server_version(s));
+        Self::pair(
+            ui,
+            "Agent",
+            if s.fresh() {
+                "Reporting"
+            } else {
+                "Report expired"
+            },
+        );
+        Self::pair(
+            ui,
+            "Game status",
+            if s.fresh() && s.online {
+                "Reported online"
+            } else {
+                "Unknown"
+            },
+        );
+        Self::pair(
+            ui,
+            "Players",
+            &s.players
+                .filter(|_| s.fresh())
+                .map(|n| {
+                    s.capacity
+                        .map(|c| format!("{n} / {c}"))
+                        .unwrap_or_else(|| n.to_string())
+                })
+                .unwrap_or_else(|| "Unknown".into()),
+        );
+        let report = s
+            .last_report
+            .and_then(chrono::DateTime::from_timestamp_millis)
+            .map(|t| {
+                t.with_timezone(&chrono::Local)
+                    .format("%b %d, %H:%M:%S")
+                    .to_string()
+            })
+            .unwrap_or_else(|| "Not reported".into());
+        Self::pair(ui, "Last report", &report);
+        Self::pair(
+            ui,
+            "Region",
+            if s.region.is_empty() {
+                "Not reported"
+            } else {
+                &s.region
+            },
+        );
+        Self::pair(
+            ui,
+            "Address",
+            if s.address.is_empty() {
+                "Not reported"
+            } else {
+                &s.address
+            },
+        );
+        Self::pair(
+            ui,
+            "Current map",
+            s.current_map.as_deref().unwrap_or("Not reported"),
+        );
+        ui.add_space(10.);
+        ui.separator();
+        ui.label(RichText::new("PUBLISHED ROTATION").small().color(ACCENT));
+        if s.rotation.is_empty() {
+            ui.label(RichText::new("No rotation published.").color(MUTED));
+        }
+        for (i, map) in s.rotation.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{:02}", i + 1)).color(MUTED));
+                if ui
+                    .link(if map.title.is_empty() {
+                        &map.id
+                    } else {
+                        &map.title
+                    })
+                    .clicked()
+                {
+                    let _ = open::that(format!(
+                        "https://steamcommunity.com/sharedfiles/filedetails/?id={}",
+                        map.id
+                    ));
+                }
+            });
+            if !map.mode.is_empty() {
+                ui.label(RichText::new(&map.mode).small().color(MUTED));
+            }
+        }
+    }
+    fn servers_view(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Community servers").size(17.).strong());
+            ui.label(
+                RichText::new(population(&self.servers, self.settings.selected))
+                    .small()
+                    .color(MUTED),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Refresh").clicked() {
+                    self.refresh_servers();
+                }
+                if ui.link("Directory").clicked() {
+                    let _ = open::that(&self.settings.directory);
+                }
+            });
+        });
+        ui.add_space(6.);
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.server_filter)
+                    .hint_text("Find a server or map")
+                    .desired_width((ui.available_width() - 330.).max(120.)),
+            );
+            ui.checkbox(&mut self.server_all_builds, "All builds");
+            ui.checkbox(&mut self.server_reporting_only, "Reporting only");
+            egui::ComboBox::from_id_salt("server-order")
+                .width(85.)
+                .selected_text(["Name", "Players", "Status"][self.server_sort as usize])
+                .show_ui(ui, |ui| {
+                    for (i, name) in ["Name", "Players", "Status"].into_iter().enumerate() {
+                        ui.selectable_value(&mut self.server_sort, i as u8, name);
+                    }
+                });
+        });
+        let query = self.server_filter.trim().to_lowercase();
+        let mut servers: Vec<_> = self
+            .servers
+            .iter()
+            .filter(|s| {
+                (self.server_all_builds || s.matches(self.settings.selected))
+                    && (!self.server_reporting_only || s.fresh())
+                    && (query.is_empty()
+                        || s.name.to_lowercase().contains(&query)
+                        || s.current_map
+                            .as_deref()
+                            .unwrap_or("")
+                            .to_lowercase()
+                            .contains(&query)
+                        || s.rotation
+                            .iter()
+                            .any(|m| m.title.to_lowercase().contains(&query)))
+            })
+            .cloned()
+            .collect();
+        servers.sort_by(|a, b| {
+            let primary = match self.server_sort {
+                1 => b
+                    .players
+                    .filter(|_| b.fresh())
+                    .cmp(&a.players.filter(|_| a.fresh())),
+                2 => (b.fresh(), b.online).cmp(&(a.fresh(), a.online)),
+                _ => std::cmp::Ordering::Equal,
+            };
+            primary
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        if !servers
+            .iter()
+            .any(|s| Some(&s.id) == self.selected_server.as_ref())
+        {
+            self.selected_server = servers.first().map(|s| s.id.clone());
+        }
+        ui.add_space(5.);
+        ui.label(
+            RichText::new(format!(
+                "{} {} · {}",
+                servers.len(),
+                if servers.len() == 1 {
+                    "listing"
+                } else {
+                    "listings"
+                },
+                if self.server_all_builds {
+                    "All game builds"
+                } else {
+                    self.settings.selected.title()
+                }
+            ))
+            .small()
+            .color(MUTED),
+        );
+        ui.separator();
+        let wide = ui.available_width() > 1180.;
+        let height =
+            (ui.ctx().viewport_rect().bottom() - ui.cursor().top() - 38.).clamp(230., 1200.);
+        let width = ui.available_width();
+        let detail_width = if wide { 330. } else { 0. };
+        let table_width = if wide {
+            width - detail_width - 15.
+        } else {
+            width
+        };
+        let table_height = if wide {
+            height
+        } else {
+            (height * 0.56).max(135.)
+        };
+        let mut clicked = None;
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                Vec2::new(table_width, table_height),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    use egui_extras::{Column, TableBuilder};
+                    TableBuilder::new(ui)
+                        .id_salt("community-server-table")
+                        .striped(true)
+                        .resizable(true)
+                        .sense(egui::Sense::click())
+                        .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+                        .column(
+                            Column::remainder()
+                                .resizable(false)
+                                .at_least(150.)
+                                .clip(true),
+                        )
+                        .column(Column::initial(130.).at_least(70.).clip(true))
+                        .column(Column::exact(66.))
+                        .column(Column::exact(76.))
+                        .column(Column::initial(156.).at_least(90.).clip(true))
+                        .column(Column::exact(98.))
+                        .max_scroll_height(table_height - 30.)
+                        .min_scrolled_height(table_height - 30.)
+                        .auto_shrink([false, false])
+                        .header(27., |mut row| {
+                            for title in [
+                                "Server",
+                                "Current map",
+                                "Players",
+                                "Game",
+                                "Server version",
+                                "Agent",
+                            ] {
+                                row.col(|ui| {
+                                    ui.strong(title);
+                                });
+                            }
+                        })
+                        .body(|body| {
+                            body.rows(34., servers.len(), |mut row| {
+                                let s = &servers[row.index()];
+                                row.set_selected(Some(&s.id) == self.selected_server.as_ref());
+                                row.col(|ui| {
+                                    ui.add(
+                                        egui::Label::new(RichText::new(&s.name).strong())
+                                            .truncate(),
+                                    );
+                                });
+                                row.col(|ui| {
+                                    ui.add(
+                                        egui::Label::new(
+                                            s.current_map.as_deref().unwrap_or("Not reported"),
+                                        )
+                                        .truncate(),
+                                    );
+                                });
+                                row.col(|ui| {
+                                    ui.label(
+                                        s.players
+                                            .filter(|_| s.fresh())
+                                            .map(|n| {
+                                                s.capacity
+                                                    .map(|c| format!("{n}/{c}"))
+                                                    .unwrap_or_else(|| n.to_string())
+                                            })
+                                            .unwrap_or_else(|| "Unknown".into()),
+                                    );
+                                });
+                                row.col(|ui| {
+                                    ui.add(egui::Label::new(Self::server_game(s)).truncate());
+                                });
+                                row.col(|ui| {
+                                    ui.add(egui::Label::new(Self::server_version(s)).truncate());
+                                });
+                                row.col(|ui| {
+                                    ui.label(
+                                        RichText::new(if s.fresh() {
+                                            "● Reporting"
+                                        } else {
+                                            "○ Expired"
+                                        })
+                                        .color(if s.fresh() { ACCENT } else { MUTED }),
+                                    );
+                                });
+                                let response = row.response();
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::labeled(
+                                        egui::WidgetType::Button,
+                                        true,
+                                        &s.name,
+                                    )
+                                });
+                                if response.clicked() {
+                                    clicked = Some(s.id.clone());
+                                }
+                            })
+                        });
+                    if servers.is_empty() {
+                        ui.label(RichText::new("No servers match these filters.").color(MUTED));
+                    }
+                },
+            );
+            if wide {
+                ui.separator();
+                ui.allocate_ui_with_layout(
+                    Vec2::new(detail_width, height),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("server-inspector-wide")
+                            .max_height(height)
+                            .show(ui, |ui| {
+                                if let Some(s) = servers
+                                    .iter()
+                                    .find(|s| Some(&s.id) == self.selected_server.as_ref())
+                                {
+                                    self.server_details(ui, s);
+                                }
+                            });
+                    },
+                );
+            }
+        });
+        if let Some(id) = clicked {
+            self.selected_server = Some(id);
+        }
+        if !wide {
+            ui.separator();
+            egui::ScrollArea::vertical()
+                .id_salt("server-inspector-bottom")
+                .max_height((height - table_height - 15.).max(100.))
+                .show(ui, |ui| {
+                    if let Some(s) = servers
+                        .iter()
+                        .find(|s| Some(&s.id) == self.selected_server.as_ref())
+                    {
+                        self.server_details(ui, s);
+                    }
+                });
+        }
+    }
+    fn host_view(&mut self, ui: &mut egui::Ui) {
+        Self::title(
+            ui,
+            "Host your own server",
+            "Choose a build. Add maps. Bring your community together.",
+        );
+        if ui.button("Create server").clicked() {
+            self.new_host = true;
+        }
+        if self.new_host {
+            Self::card().show(ui,|ui|{ui.label(RichText::new(format!("New {} server",self.settings.selected.title())).strong());ui.text_edit_singleline(&mut self.host_name);ui.horizontal(|ui|{ui.label("Players");ui.add(egui::DragValue::new(&mut self.host_capacity).range(1..=24));ui.label("Game port");ui.add(egui::DragValue::new(&mut self.host_port).range(1024..=65135));});ui.label(RichText::new("Selected downloaded maps become the rotation. Without maps, the server starts on Datacenter.").small().color(MUTED));
+            if ui.add_enabled(!self.busy,egui::Button::new("Save server")).clicked(){let rotation=self.selections.get(self.settings.selected.key()).into_iter().flat_map(|s|s.iter()).filter_map(|(id,content)|{let m=self.maps.iter().find(|m|&m.id==id)?;let v=m.versions.iter().find(|v|&v.content_id==content)?;Some(HostMap{id:id.clone(),title:m.title.clone(),content_id:content.clone(),folder:v.folder.clone()?})}).collect();match hosting::create(&self.settings,&self.host_name,self.settings.selected,self.host_port,self.host_capacity,rotation){Ok(h)=>{self.hosts.push(h);let _=hosting::store(&self.hosts);self.new_host=false;self.status="Server saved. Install its files to get started.".into();},Err(e)=>{self.status=e.to_string();self.error=true;}}}
+            if ui.link("Cancel").clicked(){self.new_host=false;}
+        });
+            ui.add_space(14.);
+        }
+        for host in self.hosts.clone() {
+            let running = hosting::host_running(&host);
+            Self::card().show(ui,|ui|{ui.label(RichText::new(&host.name).size(16.).strong());ui.label(RichText::new(format!("{} · {} · {} maps",host.build.title(),if running{"Process running"}else{"Stopped"},host.rotation.len())).color(MUTED));ui.add_space(6.);let installed=host.folder.join("Game/Pavlov/Binaries/Linux/PavlovServer").is_file();ui.horizontal(|ui|{
+            if !installed{if ui.add_enabled(!self.busy,egui::Button::new("Install server")).clicked(){let s=self.settings.clone();let h=host.clone();self.job("Installing your server through Steam…",move|n|{hosting::prepare(&s,&h,&n)?;Ok(Event::Done("Server files installed. Start when you are ready.".into()))});}}
+            else if running{if ui.button("Stop").clicked(){if let Err(e)=hosting::stop(&host){self.status=e.to_string();self.error=true;}else{self.status="Stopping your server…".into();}}}
+            else if ui.add_enabled(!self.busy,egui::Button::new("Start on this PC")).clicked(){let h=host.clone();self.job("Starting your Linux server…",move|_|{hosting::start(&h)?;Ok(Event::Done("Server starting. A running process does not verify outside connections.".into()))});}
+            if ui.button("Export Linux setup").clicked(){if let Some(dest)=rfd::FileDialog::new().set_title("Save Linux server setup").pick_folder(){match hosting::export(&host,&dest){Ok(())=>self.status="Linux setup exported. Open START-HERE to continue.".into(),Err(e)=>{self.status=e.to_string();self.error=true;}}}}
+            if ui.button("Publish listing").clicked(){let _=open::that(format!("{}/operator",self.settings.directory.trim_end_matches('/')));}
+        });ui.add_space(8.);ui.label(RichText::new("Windows hosting uses Linux through WSL. Public access needs a reachable connection and game-port forwarding.").small().color(MUTED));});
+            ui.add_space(6.);
+        }
+    }
+    fn settings_view(&mut self, ui: &mut egui::Ui) {
+        Self::title(ui, "Settings", "Your library and your community.");
+        Self::card().show(ui, |ui| {
+            ui.label(RichText::new("Community directory").strong());
+            ui.text_edit_singleline(&mut self.settings.directory);
+            ui.label(
+                RichText::new("The server website supplied by your community.")
+                    .small()
+                    .color(MUTED),
+            );
+            if ui.button("Use this community for both builds").clicked() {
+                match api::url(&self.settings.directory) {
+                    Ok(url) if url.scheme() == "https" => {
+                        self.settings.master28 =
+                            self.settings.directory.trim_end_matches('/').to_owned();
+                        self.settings.master22 = self.settings.master28.clone();
+                        self.persist();
+                        self.refresh_servers();
+                        self.status =
+                            "Community selected. Public discovery connects when you launch.".into();
+                        self.error = false;
+                    }
+                    _ => {
+                        self.status = "Enter your community's HTTPS address first.".into();
+                        self.error = true;
+                    }
+                }
+            }
+            ui.add_space(6.);
+            ui.label(RichText::new("Game connection").strong());
+            ui.label("Update 28");
+            ui.text_edit_singleline(&mut self.settings.master28);
+            ui.label("Update 22");
+            ui.text_edit_singleline(&mut self.settings.master22);
+            ui.add_space(16.);
+            if ui.button("Choose library folder").clicked() {
+                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    self.settings.library = p;
+                }
+            }
+            ui.label(
+                RichText::new(self.settings.library.display().to_string())
+                    .small()
+                    .color(MUTED),
+            );
+            ui.add_space(6.);
+            ui.horizontal(|ui| {
+                if ui.button("Choose download helper").clicked() {
+                    self.settings.downloader = rfd::FileDialog::new()
+                        .add_filter("DepotDownloader", &["exe"])
+                        .pick_file();
+                }
+                if ui.button("Choose version helper").clicked() {
+                    self.settings.history_helper = rfd::FileDialog::new()
+                        .add_filter("WorkshopHistory", &["exe"])
+                        .pick_file();
+                }
+            });
+            ui.add_space(6.);
+            if Self::primary(ui, "Save settings").clicked() {
+                let valid = api::url(&self.settings.directory)
+                    .and_then(|_| api::url(&self.settings.master28))
+                    .and_then(|_| api::url(&self.settings.master22));
+                match valid {
+                    Ok(_) => {
+                        self.persist();
+                        self.refresh_servers();
+                        self.status = "Settings saved.".into();
+                        self.error = false;
+                    }
+                    Err(e) => {
+                        self.status = e.to_string();
+                        self.error = true;
+                    }
+                }
+            }
+        });
+    }
+}
+impl eframe::App for Launcher {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.receive();
+        if self.last_servers.elapsed() > Duration::from_secs(30) {
+            self.refresh_servers();
+        }
+        ctx.request_repaint_after(Duration::from_millis(250));
+        self.toolbar(ctx);
+        self.install_dialog(ctx);
+        egui::TopBottomPanel::bottom("status")
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(27, 38, 52))
+                    .inner_margin(4.),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if self.busy {
+                        ui.add(egui::Spinner::new().size(12.));
+                    }
+                    ui.add(
+                        egui::Label::new(RichText::new(&self.status).size(11.).color(
+                            if self.error {
+                                Color32::from_rgb(240, 130, 125)
+                            } else {
+                                MUTED
+                            },
+                        ))
+                        .wrap(),
+                    );
+                });
+            });
+        if self.page == Page::Library {
+            self.library_actions(ctx);
+        }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(PAPER).inner_margin(8.))
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("main")
+                    .show(ui, |ui| match self.page {
+                        Page::Library => self.library_view(ui),
+                        Page::Builds => self.builds_view(ui),
+                        Page::Maps => self.maps_view(ui),
+                        Page::Servers => self.servers_view(ui),
+                        Page::Host => self.host_view(ui),
+                        Page::Settings => self.settings_view(ui),
+                    });
+            });
+    }
+}

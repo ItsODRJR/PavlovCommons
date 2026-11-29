@@ -1,0 +1,131 @@
+{
+  "date": "2026-11-28",
+  "timezone": "America/Chicago",
+  "release": "0.4.0",
+  "desktop": "Native Rust / egui Windows launcher",
+  "supportedBuilds": [
+    "update28",
+    "update22"
+  ],
+  "defaultBuild": "update28",
+  "rustTests": {
+    "passed": 9,
+    "failed": 0
+  },
+  "directoryTests": {
+    "passed": 12,
+    "failed": 0,
+    "skipped": 1
+  },
+  "liveChecks": {
+    "buildCatalog": "passed",
+    "gameDownloadsAttempted": false,
+    "gameLaunchAttempted": false,
+    "mapHistory": {
+      "item": "1773275497",
+      "suggested22": "Sep 04, 2019",
+      "versions": 31
+    },
+    "pakStartupLevel": {
+      "asset": "/Game/CustomMaps/UGC1773275497/town/br_town"
+    },
+    "serverDirectory": {
+      "listings": 2,
+      "reportedPopulation22": "No live player reports",
+      "reportedPopulation28": "0 players reported"
+    },
+    "update22": {
+      "installation": "verified"
+    },
+    "update28": {
+      "installation": "unavailable",
+      "reason": "The system cannot find the path specified. (os error 3)"
+    },
+    "workshopPage1": {
+      "first": "1664873782",
+      "items": 30,
+      "preview": {
+        "height": 540,
+        "status": "loaded",
+        "width": 540
+      },
+      "totalMaps": 3245,
+      "totalPages": 109,
+      "withMetadata": 30
+    },
+    "workshopPage2": {
+      "first": "2715876556",
+      "items": 30,
+      "preview": {
+        "height": 540,
+        "status": "loaded",
+        "width": 540
+      },
+      "totalMaps": 3245,
+      "totalPages": 109,
+      "withMetadata": 30
+    }
+  },
+  "hostLifecycle": {
+    "directoryEnrollmentAttempted": false,
+    "gameBuild": "Update 22",
+    "gamePort": 17922,
+    "kind": "real Rust supervisor and original game process lifecycle",
+    "playerJoinAttempted": false,
+    "processStatus": true,
+    "startup": "live-tested; original game reached StartPlay with this supervisor's PID",
+    "stop": "live-tested; owned game process and supervisor stopped"
+  },
+  "earlierPilotFailures": [
+    {
+      "stage": "Windows-to-Linux path conversion",
+      "result": "failed before game startup",
+      "fix": "Canonical Windows paths converted to forward slashes; explicit WSL exec avoids an extra shell parse"
+    },
+    {
+      "stage": "Supervisor shutdown",
+      "result": "native game remained alive after the first stop check",
+      "fix": "Bounded direct Linux PID/executable/start-time checks before signaling; atomic state writes retry transient Windows sharing failures; final isolated start/stop pilot passed"
+    }
+  ],
+  "directory": {
+    "cookingIdentityPreserved": true,
+    "update22ListingId": "9357e178-4072-4fee-8240-830d05da1f5b",
+    "update22AgentReporting": true,
+    "update22GameStatus": "unknown",
+    "update22PlayerCount": null,
+    "independentSecondHostVerified": false
+  },
+  "remainingGates": [
+    "Clean Update 28 client download and Rust launch on this machine: original separate client is currently unavailable",
+    "Fresh owner-authenticated game download in the Rust UI: requires Steam sign-in and a large game download; downloader invocation is implemented",
+    "Two independent players and machines",
+    "Full TTT rounds",
+    "Historical Workshop rotation and reconnect",
+    "Public host routing and outside joins"
+  ],
+  "distribution": {
+    "gameBinariesIncluded": false,
+    "workshopFilesIncluded": false,
+    "credentialsIncluded": false,
+    "signed": false,
+    "externalTools": [
+      "Unmodified SteamRE DepotDownloader 3.4.0",
+      "Source-included SteamKit2 Workshop history helper"
+    ]
+  },
+  "desktopRedesign": {
+    "identity": "Slate/navy and teal; square controls; compact own layout",
+    "workshop": "Paginated left-aligned resizable table; selected map current Steam preview, dates, upload size, description, tags, author link and historical version picker; asynchronous image and history loading",
+    "servers": "Search, all-build and reporting filters, sort order, stable row selection; wide-window side inspector and smaller-window bottom inspector; configured and reported version distinguished",
+    "visualChecks": [
+      "Library at 920px window",
+      "Workshop real Dust II preview and July 2019 version at 920px window",
+      "Server table and selected listing details at normal and maximized window",
+      "All-build filter revealed both Update 22 and Update 28 listings while preserving the selected listing",
+      "Final maximized server table fills its pane; game column shows short build names",
+      "Selected Cooking row updates the inspector to Update 28, online, 0/8 and its published rotation; resolved capture targeting by choosing the full-size surface rather than the 16px icon surface."
+    ],
+    "scope": "UI and Steam metadata/image fetches; no new game launches or player join claims"
+  }
+}

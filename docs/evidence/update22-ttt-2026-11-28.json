@@ -1,0 +1,100 @@
+{
+  "date": "2026-11-28",
+  "client": {
+    "appId": "555160",
+    "depotId": "555161",
+    "manifestId": "5248439082244650066"
+  },
+  "server": {
+    "appId": "622970",
+    "depotId": "622971",
+    "manifestId": "7227586504867893056",
+    "sha256": "6f4a36d6d9571d61905710d0ec577c84268e6f3031fdb5e5cbc423c90fdc995d",
+    "engine": "4.21.2-4541578+++UE4+Release-4.21",
+    "files": 34,
+    "bytes": 964299639,
+    "acquisition": "live-tested signed-in official Steam console; all manifest sizes and SHA1 verified",
+    "anonymousAcquisitionError": "401 / No manifest request code was returned for depot 622971 from app 622970, manifest 7227586504867893056"
+  },
+  "map": {
+    "itemId": "1773275497",
+    "manifestId": "5120556982375226963",
+    "date": "2019-09-04 Central",
+    "sha256": "06384e77d7757096fc3147bca0713e5fd61112a9c9ae69762906dba65891435b",
+    "mount": "Manual local copy as Content/Paks/pakchunk999-LinuxServer.pak; original Steam-obtained bytes unchanged",
+    "asset": "/Game/CustomMaps/UGC1773275497/town/br_town",
+    "mode": "CustomGameMode_C"
+  },
+  "tests": {
+    "startup": {
+      "status": "live-tested",
+      "scope": "original server process and UDP 7788 binding; Steam server initialization failed"
+    },
+    "workshopAssetLoad": {
+      "status": "live-tested",
+      "scope": "manual pinned pak, reached StartPlay; not native Steam download or a playable match"
+    },
+    "tttGameplay": {
+      "status": "failed",
+      "error": "Attempted to access index 0 from array 'SelectedSpecialRoundWeapon' of length 0 in /Game/CustomMaps/UGC1773275497/TTTGamemode/TTTGameLogic.TTTGameLogic_C",
+      "observation": "Repeated warnings at frame 88, CPU continued while log/frame stopped progressing; SIGTERM did not terminate within 5 seconds; force-stopped only the identified test process."
+    },
+    "discovery": {
+      "status": "blocked",
+      "errors": [
+        "SteamGameServer_Init() failed",
+        "Workshop: SteamUGC is null!",
+        "HTTP Error 404. The requested resource is not found."
+      ],
+      "communityAdapter": "No Update 22 integration implemented"
+    },
+    "connection": {
+      "status": "blocked",
+      "reason": "TTT runtime stalled and Steam initialization failed; no player join attempted"
+    },
+    "rotationAndReconnect": {
+      "status": "blocked",
+      "reason": "No successful player connection or responsive TTT match"
+    }
+  },
+  "attempts": [
+    {
+      "name": "arbitrary pak filename",
+      "result": "not mounted; missing map then SIGSEGV at 0x00000000000001e0; this was a mounting failure"
+    },
+    {
+      "name": "native pakchunk filename",
+      "result": "mounted, loaded, StartPlay, then TTT script stall"
+    },
+    {
+      "name": "Steam app context supplied",
+      "result": "SteamGameServer_Init still failed; same map script stall"
+    },
+    {
+      "name": "separate URL default port configured",
+      "result": "SteamGameServer_Init still failed; same map script stall"
+    }
+  ],
+  "mapLoadEvidence": [
+    "[2026.11.29-04.07.29:114][  0]LogLoad: Game class is 'CustomGameMode_C'",
+    "[2026.11.29-04.07.29:117][  0]LogNet: GameNetDriver IpNetDriver_0 IpNetDriver listening on port 7788",
+    "[2026.11.29-04.07.29:219][  0]LogGameMode: Display: Match State Changed from WaitingToStart to InProgress",
+    "[2026.11.29-04.07.29:220][  0]LogGameState: Match State Changed from WaitingToStart to InProgress",
+    "[2026.11.29-04.07.29:258][  0]PavlovLog: StartPlay was called"
+  ],
+  "binaryPatches": false,
+  "steamClientRuntime": "Existing official SDK1006 steamclient.so from local legacy server; historical SDK runtime not separately pinned",
+  "cookingServer": "Separate original instance and listing retained; no rotation/enrollment changed",
+  "publicTTTListingPublished": false,
+  "baseline": {
+    "launch": "original server default ServerIdle without custom map travel URL",
+    "result": "StartPlay, no TTT script warnings; SteamGameServer_Init still failed and backend HTTP 404 persisted",
+    "purpose": "isolates Steam initialization failure from historical map logic"
+  },
+  "cleanup": "All Update 22 test processes stopped; Cooking remains running",
+  "cookingRecovery": {
+    "listingId": "45811c03-4769-4bec-847f-2c38e7c30ad3",
+    "gameStatus": "online",
+    "agentStatus": "reporting"
+  }
+}

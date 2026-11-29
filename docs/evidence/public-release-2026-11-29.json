@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-29",
+  "timezone": "America/Chicago",
+  "release": "0.5.0",
+  "scope": "Public source and Windows preview; VPS deployment kit, not a deployed VPS or multiplayer release pass",
+  "checks": {
+    "rust": {
+      "passed": 11,
+      "failed": 0
+    },
+    "windowsDirectory": {
+      "passed": 14,
+      "skipped": 1,
+      "failed": 0
+    },
+    "ubuntuDirectory": {
+      "passed": 15,
+      "skipped": 0,
+      "failed": 0
+    },
+    "windowsPython": {
+      "passed": 14,
+      "skipped": 5,
+      "failed": 0
+    },
+    "ubuntuPython": {
+      "passed": 19,
+      "skipped": 0,
+      "failed": 0
+    },
+    "freshGitCheckout": "passed directory/Python suites and finite enrollment/three-map rotation/timeout demo",
+    "caddyTemplate": "Caddy 2.11.9 validate passed; validation binary checked against official SHA512 sums and GitHub SHA256 asset digest",
+    "sourceAudit": "No private credential matches, unexpected binaries, game packages, databases or common token patterns found in publication candidates",
+    "rustLoopbackBridge": "Public discovery forwarding verified; authorization header not forwarded; unsupported authentication route returns 501",
+    "production": "Closed signup, origin rejection, body limits, per-client rate isolation and separate build/private-address discovery filtering tested"
+  },
+  "notVerified": {
+    "vpsDeployment": "No VPS session, domain/DNS or deployment access supplied in this environment; use docs/VPS-CODEX-PROMPT.md on the VPS",
+    "publicGameJoin": "Requires real outside players and deployed community URL; local joins do not establish public compatibility",
+    "fullTTT": "Historical map has unresolved script warnings; one-player map traversal does not establish rounds/spawning",
+    "secondIndependentRealHost": "Requires an independently controlled Linux game host; local Linux tests use fixtures",
+    "authenticode": "No signing certificate supplied; Windows release is unsigned"
+  },
+  "excluded": [
+    "Local credentials",
+    "SQLite databases/WAL",
+    "Game binaries",
+    "Workshop packages",
+    "Local logs/dumps",
+    "Steam game libraries"
+  ],
+  "license": "MIT for original source; bundled independent tools retain their own licenses and corresponding source"
+}

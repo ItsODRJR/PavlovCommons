@@ -1,0 +1,19 @@
+{
+  "date": "2026-11-28",
+  "release": "0.2.1-playtest",
+  "scope": "Player tools and directory launch evidence; no multiplayer pass",
+  "checks": {
+    "nativeWindowsBuild": "passed .NET Framework csc",
+    "installerSelfTests": "passed preservation, staged readiness, context IDs and altered-file rejection",
+    "windowsNode": "5 passed; 1 Linux-only skip",
+    "cleanLinuxCheckout": "/tmp/pavlov-clean-Bp6Nxs/checkout; 6 Node + 16 Python passed; finite simulator publication/report/expiry passed",
+    "nativeUI": "Reviewed live wizard: enabled Launch test, directory entry, original three setup actions, visible blocked multiplayer/coexistence labels; no extra game instance launched",
+    "realClient": "Original v0.95.30 main menu remains live-tested; original Steam API DLL retained",
+    "realServer": "Cooking server remains running in local WSL",
+    "nativeJoin": "blocked - awaiting player selection of Play Online and observed browser/auth result",
+    "secondPlayer": "blocked - no second independently tested client/VR player",
+    "externalRoute": "unverified"
+  },
+  "packaging": "Tools/config/docs only; excludes game files, Workshop assets, EAC SDK and Steam API emulator binaries",
+  "productionReady": false
+}

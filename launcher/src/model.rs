@@ -1,0 +1,301 @@
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, path::PathBuf};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Build {
+    Update28,
+    Update22,
+}
+impl Build {
+    pub const ALL: [Self; 2] = [Self::Update28, Self::Update22];
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Update28 => "update28",
+            Self::Update22 => "update22",
+        }
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Update28 => "Update 28",
+            Self::Update22 => "Update 22",
+        }
+    }
+    pub fn subtitle(self) -> &'static str {
+        match self {
+            Self::Update28 => "January 2022 · Recommended",
+            Self::Update22 => "November 2019 · Classic",
+        }
+    }
+    pub fn date(self) -> i64 {
+        match self {
+            Self::Update28 => 1642982400,
+            Self::Update22 => 1572915600,
+        }
+    }
+    pub fn manifest(self) -> &'static str {
+        match self {
+            Self::Update28 => "2934106283677526882",
+            Self::Update22 => "5248439082244650066",
+        }
+    }
+    pub fn server_manifest(self) -> &'static str {
+        match self {
+            Self::Update28 => "6227886927471103421",
+            Self::Update22 => "7227586504867893056",
+        }
+    }
+    pub fn exe_hash(self) -> &'static str {
+        match self {
+            Self::Update28 => "46c115f1b065f34e11a3edbc9b966fe4a3092d60ed6bd04afc48389dd51e8b9c",
+            Self::Update22 => "2613a4317c149ed5cfa141a5a61ba33282a3513ce397a7cebe5abeff3d2265ad",
+        }
+    }
+    pub fn steam_hash(self) -> &'static str {
+        match self {
+            Self::Update28 => "a178f19a516023efc3cc30b1e90fbeda838d08d4f1fa006b895608d67fa60eac",
+            Self::Update22 => "f1eb582e607a1e43cdb1654bfb7cb29ad46f6728b3fb89a14f7727e0e8daab69",
+        }
+    }
+    pub fn server_hash(self) -> &'static str {
+        match self {
+            Self::Update28 => "67f625779f0459625935b9c4a85d26c964c4ea34e61537f911f349b1690f0c2e",
+            Self::Update22 => "6f4a36d6d9571d61905710d0ec577c84268e6f3031fdb5e5cbc423c90fdc995d",
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub selected: Build,
+    pub folders: BTreeMap<String, PathBuf>,
+    pub library: PathBuf,
+    pub directory: String,
+    pub master28: String,
+    pub master22: String,
+    pub downloader: Option<PathBuf>,
+    pub history_helper: Option<PathBuf>,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            selected: Build::Update28,
+            folders: BTreeMap::new(),
+            library: data_root().join("Library"),
+            directory: "http://127.0.0.1:3000".into(),
+            master28: "http://127.0.0.1:3107".into(),
+            master22: "http://127.0.0.1:3111".into(),
+            downloader: None,
+            history_helper: None,
+        }
+    }
+}
+impl Settings {
+    pub fn master(&self, b: Build) -> &str {
+        if b == Build::Update28 {
+            &self.master28
+        } else {
+            &self.master22
+        }
+    }
+    pub fn folder(&self, b: Build) -> PathBuf {
+        self.folders
+            .get(b.key())
+            .cloned()
+            .unwrap_or_else(|| self.library.join("Builds").join(b.key()).join(b.manifest()))
+    }
+}
+pub fn data_root() -> PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("PavlovCommons")
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MapVersion {
+    pub content_id: String,
+    pub timestamp: i64,
+    #[serde(default)]
+    pub folder: Option<PathBuf>,
+}
+impl MapVersion {
+    pub fn date(&self) -> String {
+        chrono::DateTime::from_timestamp(self.timestamp, 0)
+            .map(|t| {
+                t.with_timezone(&chrono::Local)
+                    .format("%b %d, %Y")
+                    .to_string()
+            })
+            .unwrap_or_else(|| "Date unknown".into())
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct MapItem {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub availability: String,
+    #[serde(default)]
+    pub versions: Vec<MapVersion>,
+    #[serde(default)]
+    pub preview_url: Option<String>,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub author_id: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<i64>,
+    #[serde(default)]
+    pub updated_at: Option<i64>,
+    #[serde(default)]
+    pub file_size: Option<u64>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+impl MapItem {
+    pub fn suggested(&self, build: Build) -> Option<usize> {
+        self.versions
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.timestamp <= build.date())
+            .max_by_key(|(_, v)| v.timestamp)
+            .map(|(i, _)| i)
+    }
+    pub fn tested(&self, build: Build, v: &MapVersion) -> bool {
+        // Maintainer evidence only. Dates and host reports cannot promote this.
+        self.id == "1773275497" && v.content_id == "5120556982375226963" && build == Build::Update22
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
+pub struct Server {
+    pub id: String,
+    pub name: String,
+    pub build: String,
+    pub address: String,
+    pub players: Option<u64>,
+    pub capacity: Option<u64>,
+    pub online: bool,
+    pub reporting: bool,
+    pub last_report: Option<i64>,
+    pub current_map: Option<String>,
+    pub join_instructions: Option<String>,
+    #[serde(default)]
+    pub server_version: Option<String>,
+    #[serde(default)]
+    pub configured_server_version: Option<String>,
+    #[serde(default)]
+    pub heartbeat_ttl_ms: u64,
+    #[serde(default)]
+    pub region: String,
+    #[serde(default)]
+    pub rotation: Vec<ServerMap>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ServerMap {
+    pub id: String,
+    pub title: String,
+    pub mode: String,
+}
+impl Server {
+    pub fn matches(&self, b: Build) -> bool {
+        self.build
+            .to_lowercase()
+            .contains(&b.title().to_lowercase())
+            || self.build == b.key()
+    }
+    pub fn fresh(&self) -> bool {
+        self.reporting
+            && self.last_report.is_some_and(|t| {
+                let age = chrono::Utc::now().timestamp_millis() - t;
+                (0..if self.heartbeat_ttl_ms == 0 {
+                    90000
+                } else {
+                    self.heartbeat_ttl_ms as i64
+                })
+                    .contains(&age)
+            })
+    }
+}
+pub fn population(servers: &[Server], b: Build) -> String {
+    let online: Vec<_> = servers
+        .iter()
+        .filter(|s| s.matches(b) && s.online && s.fresh())
+        .collect();
+    if online.is_empty() {
+        return "No live player reports".into();
+    }
+    let known: Vec<_> = online.iter().filter_map(|s| s.players).collect();
+    if known.is_empty() {
+        return "Player count unavailable".into();
+    }
+    let n: u64 = known.iter().sum();
+    if known.len() < online.len() {
+        format!("{n}+ players reported")
+    } else {
+        format!("{n} players reported")
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Host {
+    pub id: String,
+    pub name: String,
+    pub build: Build,
+    pub folder: PathBuf,
+    pub port: u16,
+    pub capacity: u8,
+    pub mode: String,
+    pub rotation: Vec<HostMap>,
+    #[serde(default)]
+    pub listing_url: Option<String>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct HostMap {
+    pub id: String,
+    pub title: String,
+    pub content_id: String,
+    pub folder: PathBuf,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn dates_are_suggestions_not_compatibility() {
+        let m = MapItem {
+            id: "999".into(),
+            title: "Other map".into(),
+            availability: String::new(),
+            versions: vec![
+                MapVersion {
+                    content_id: "11".into(),
+                    timestamp: 1,
+                    folder: None,
+                },
+                MapVersion {
+                    content_id: "12".into(),
+                    timestamp: i64::MAX,
+                    folder: None,
+                },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(m.suggested(Build::Update22), Some(0));
+        assert!(!m.tested(Build::Update22, &m.versions[0]));
+    }
+    #[test]
+    fn counts_do_not_invent_zero_or_mix_builds() {
+        let s = Server {
+            build: "Update 22".into(),
+            online: true,
+            reporting: true,
+            last_report: Some(chrono::Utc::now().timestamp_millis()),
+            ..Default::default()
+        };
+        assert_eq!(
+            population(&[s.clone()], Build::Update22),
+            "Player count unavailable"
+        );
+        assert_eq!(population(&[s], Build::Update28), "No live player reports");
+    }
+}

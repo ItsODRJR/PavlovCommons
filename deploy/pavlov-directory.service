@@ -1,0 +1,33 @@
+[Unit]
+Description=Pavlov Commons directory and read-only discovery
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=pavlov-directory
+Group=pavlov-directory
+WorkingDirectory=/opt/pavlov-commons
+EnvironmentFile=/etc/pavlov-commons/directory.env
+ExecStart=/usr/bin/node /opt/pavlov-commons/server.mjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+StateDirectory=pavlov-directory
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=512M
+TasksMax=64
+LimitNOFILE=4096
+[Install]
+WantedBy=multi-user.target

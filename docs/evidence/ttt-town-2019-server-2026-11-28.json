@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-28",
+  "request": "Run a server with the September 4, 2019 ttt_town upload",
+  "result": "failed",
+  "workshopItemId": "1773275497",
+  "workshopManifestId": "5120556982375226963",
+  "linuxPakSha256": "06384e77d7757096fc3147bca0713e5fd61112a9c9ae69762906dba65891435b",
+  "server": {
+    "appId": "622970",
+    "buildId": "8076883",
+    "manifestId": "6227886927471103421",
+    "version": "0.95.30 / Update 28 Hotfix 2",
+    "originalBinarySha256": "67f625779f0459625935b9c4a85d26c964c4ea34e61537f911f349b1690f0c2e"
+  },
+  "capabilities": {
+    "serverStartup": "live-tested",
+    "pinnedMapTransfer": "live-tested",
+    "pakMount": "live-tested",
+    "mapLoad": "failed",
+    "playerConnection": "blocked",
+    "rotationAndReconnect": "blocked"
+  },
+  "attempts": [
+    {"binary":"Separate endpoint-modified community server","preloadedLocalDepot":true,"nativeWorkshopCache":true,"mapLoad":"failed","error":"SIGSEGV: invalid attempt to read memory at address 0x0000000000000000"},
+    {"binary":"Unmodified original server","preloadedLocalDepot":false,"nativeWorkshopCache":true,"mapLoad":"failed","error":"SIGSEGV: invalid attempt to read memory at address 0x0000000000ffffff"}
+  ],
+  "interface": {
+    "startupArgument": "-WORKSHOP_CACHE=1",
+    "endpoint": "http://127.0.0.1:6700/get/ugc/UGC1773275497",
+    "scope": "Existing native diagnostic cache interface discovered in the exact server binary and verified live; helper serves only this owned local historical package on Linux loopback.",
+    "response": "HTTP 200, original LinuxServer.pak bytes",
+    "receivedPakHashMatches": true,
+    "newGameBinaryPatches": false
+  },
+  "observations": [
+    "Plain Workshop startup attempted to fetch the current upload; that process was stopped before any successful map load. It was not counted as testing the 2019 upload.",
+    "Pinned cache transfer succeeded, and the engine mounted the exact received pak.",
+    "Both pinned attempts reached LoadMap /Game/CustomMaps/UGC1773275497/town/br_town with game=CUSTOM, then crashed before StartPlay or a map-specific LoadComplete.",
+    "The clean original-server retry reproduced the crash without duplicate local-depot preloading.",
+    "Stack frames include FArchive/FString, FPropertyTag::SerializeTaggedProperty, UStruct::SerializeTaggedProperties and UUserDefinedStruct::Serialize.",
+    "Likely map/build asset serialization incompatibility is an inference from the repeated crash, not proof that every older game build will work."
+  ],
+  "recovery": {
+    "savedTttConfiguration": ".local/ttt-town-2019.Game.ini",
+    "previousCookingConfigurationRestored": true,
+    "cookingRestartVerified": "StartPlay and LoadComplete for /Game/CustomMaps/UGC2004059036/kitchentest at 2026-11-29 03:22:40 UTC",
+    "directoryRecovery": "Existing stable listing reporting online; native list returned Pavlov Commons - Cooking and UGC2004059036",
+    "pinnedCacheServiceStopped": true,
+    "originalGameAndMapPackagesPreserved": true,
+    "listingEnrollmentOrRotationChanged": false,
+    "playableTttServerClaimed": false
+  },
+  "blocker": "The verified September 2019 map crashes the exact Update 28 server while deserializing its assets. A compatible recook from source or a separately verified matching older client/server build is required before player testing."
+}

@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "release": "0.3.3-community-test",
+  "client": {
+    "appId": "555160",
+    "depotId": "555161",
+    "buildId": "8076838",
+    "manifestId": "2934106283677526882",
+    "platform": "Windows x64",
+    "label": "Update 28 Hotfix 2 (2022-01-24)",
+    "metadataEvidence": [
+      "https://steamdb.info/patchnotes/8076838/",
+      "docs/evidence/client-static-2026-11-28.json",
+      "User SteamDB screenshot: manifest changed to 2934106283677526882",
+      "docs/evidence/client-acquisition-2026-11-28.json"
+    ],
+    "authenticatedAcquisition": "live-tested",
+    "acquisitionReason": "Official owner-authenticated Steam depot download completed on 2026-11-28 for manifest 2934106283677526882 after moving staging to C:. See docs/evidence/client-acquisition-2026-11-28.json. Supported Steam launch remains unverified.",
+    "supportedSteamLaunch": "blocked",
+    "sideBySideLaunch": "blocked",
+    "launchReason": "The old public client branch is absent. A supported separate-location Steam launch has not been verified; current Pavlov must remain untouched.",
+    "minimumStagingFreeBytes": 65000000000,
+    "prerequisites": [
+      {
+        "id": "steam",
+        "evidence": "Licensed Steam download and Steam authentication are required; sign-in stays in Steam."
+      },
+      {
+        "id": "vr-runtime",
+        "evidence": "SteamVR is the baseline test runtime; no VR launch has passed."
+      },
+      {
+        "id": "ue4-prereq",
+        "evidence": "Original installscript invokes Engine/Extras/Redist/en-us/UE4PrereqSetup_x64.exe. Installation status for this exact bundle is unknown."
+      },
+      {
+        "id": "eac",
+        "evidence": "Original installscript invokes EasyAntiCheat_EOS_Setup.exe for product 552218d3c5fa45e28c7572144e7aaffe. Keep intact; installation verification is blocked until authenticated content is complete."
+      }
+    ]
+  },
+  "server": {
+    "appId": "622970",
+    "depotId": "622971",
+    "buildId": "8076883",
+    "manifestId": "6227886927471103421",
+    "platform": "Linux x86_64",
+    "branch": "legacy",
+    "startup": "live-tested",
+    "nativeRotation": "live-tested",
+    "rcon": "live-tested",
+    "evidence": [
+      "docs/evidence/server-startup-2026-11-28.json",
+      "docs/evidence/real-directory-pilot-2026-11-28.json",
+      "docs/evidence/workshop-server-2026-11-28.json"
+    ],
+    "gameUdpPort": 7777,
+    "statusUdpOffset": 400,
+    "rconBind": "All-interface binding must be blocked by host firewall; MULTIHOME was not honored. Host tools refuse agent/RCON setup without a verified local-only firewall rule."
+  },
+  "capabilities": {
+    "clientLaunch": {
+      "status": "live-tested",
+      "scope": "Original main menu via direct Steam-context diagnostic; protected launch and multiplayer unverified",
+      "reason": "Original v0.95.30 main menu displayed using real Steam and original steam_api64.dll, without EAC bootstrapper. No emulator deployed.",
+      "evidence": "docs/evidence/steam-context-launch-2026-11-28.json"
+    },
+    "localJoin": {
+      "status": "blocked",
+      "reason": "Original files are complete, but no launched original client or player connection is verified."
+    },
+    "internetJoin": {
+      "status": "blocked",
+      "reason": "No verified native join path or outside test; WSL NAT and VPN routing remain unresolved."
+    },
+    "workshopAcquisition": {
+      "status": "live-tested",
+      "scope": "server only",
+      "reason": "Original server downloaded items 2252266456 and 1664873782 through Steam. Client acquisition remains blocked."
+    },
+    "workshopMapLoad": {
+      "status": "blocked",
+      "reason": "No original Workshop map loaded in a match."
+    },
+    "workshopMapChange": {
+      "status": "blocked",
+      "reason": "No two-player Workshop match or reconnect test."
+    },
+    "friendsSession": {
+      "status": "blocked",
+      "reason": "No documented native listen/lobby flow verified. Same-PC dedicated startup alone does not prove client join or cross-network play."
+    },
+    "workshopServerLoad": {
+      "status": "live-tested",
+      "reason": "Both original Workshop items reached engine StartPlay/LoadComplete with zero players."
+    },
+    "workshopServerChange": {
+      "status": "live-tested",
+      "reason": "Local authenticated RCON changed 2252266456 to 1664873782; player continuity/reconnect untested."
+    }
+  }
+}

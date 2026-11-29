@@ -1,0 +1,14 @@
+{
+  "DepotDownloader-3.4.0-source.zip": {
+    "source": "https://codeload.github.com/SteamRE/DepotDownloader/zip/refs/tags/DepotDownloader_3.4.0",
+    "sha256": "3bd1259ce6a26bcf0e61450e48ffd8bd5e455eae904cc4e2340a6d7773e7a5d0"
+  },
+  "SteamKit-3.2.0-source.zip": {
+    "source": "https://codeload.github.com/SteamRE/SteamKit/zip/refs/tags/3.2.0",
+    "sha256": "c81cdebd782c65105cc40e01d052470d572e55addf6589b9a19343c35f392014"
+  },
+  "SteamKit-3.5.0-source.zip": {
+    "source": "https://codeload.github.com/SteamRE/SteamKit/zip/refs/tags/3.5.0",
+    "sha256": "fafdf763a5c4a4acd1ad73dcd2e02c11ebe6d56e33a25079d005d1f7ed27b908"
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "date": "2026-11-28",
+  "scope": "Real unmodified dedicated server only; no client or players",
+  "status": "live-tested",
+  "server": {
+    "appId": "622970",
+    "depotId": "622971",
+    "buildId": "8076883",
+    "manifestId": "6227886927471103421",
+    "binarySha256": "67f625779f0459625935b9c4a85d26c964c4ea34e61537f911f349b1690f0c2e",
+    "engine": "0.95.30",
+    "secured": true
+  },
+  "items": [
+    {
+      "id": "2252266456",
+      "title": "Laser Tag Small (DM,TDM,SND)",
+      "serverAcquisition": "live-tested",
+      "serverLoad": "live-tested",
+      "loadedInMatch": "not-tested",
+      "playerInstallation": "unknown"
+    },
+    {
+      "id": "1664873782",
+      "title": "Dust II",
+      "serverAcquisition": "live-tested",
+      "serverLoad": "live-tested",
+      "loadedInMatch": "not-tested",
+      "playerInstallation": "unknown"
+    }
+  ],
+  "mapChange": {
+    "from": "2252266456",
+    "to": "1664873782",
+    "interface": "Authenticated local RCON SwitchMap UGC<ID> DM",
+    "serverChange": "live-tested",
+    "playerContinuity": "blocked",
+    "playerReconnect": "blocked"
+  },
+  "lastTelemetry": {
+    "currentMap": "UGC1664873782",
+    "players": 0
+  },
+  "steps": [
+    "Start exact validated legacy Linux server with Steam SDK/runtime dependencies and bSecured=true. Use the finite local probe only in its intended diagnostic network environment.",
+    "Wait until native Datacenter finishes startup; an early request during startup was rejected and did not switch maps.",
+    "Run python3 scripts/probe-rcon.py --switch-workshop 2252266456. Wait for actual engine LoadComplete, not just ServerInfo label.",
+    "Run python3 scripts/probe-rcon.py --switch-workshop 1664873782. Observe game-owned Steam download, pak mount, StartPlay and LoadComplete.",
+    "Run python3 scripts/probe-rcon.py --expect-map UGC1664873782. Finite probe shuts down itself."
+  ],
+  "errorsAndLimits": [
+    "Early SwitchMap during initial startup returned an unsuccessful response; retry after native map ready succeeded.",
+    "Legacy master registration requests logged libcurl error 35 (SSL connect error). No server browser discovery or external join verified.",
+    "Steam metadata API had public metadata; Steam page availability labels alone were not used as asset/load proof.",
+    "Dependencies absent from API response remain unknown. No separate gameplay mod/custom-mode compatibility test completed.",
+    "No subscriptions or manual asset transfers were needed by this server diagnostic. Cold-player subscription/download requirements remain unknown.",
+    "No client files, Workshop files, keys or full private logs are distributed."
+  ],
+  "logExcerpts": {
+    "firstColdAcquisition": [
+      "[2026.11.28-22.59.16:479][191]LogTemp: Rcon: SwitchMap UGC2252266456 DM",
+      "[2026.11.28-22.59.20:000][203]PavlovLog: StartPlay was called",
+      "[2026.11.28-23.01.16:001][547]LogTemp: Rcon: SwitchMap UGC2252266456 DM",
+      "[2026.11.28-23.01.19:015][815]PavlovLog: Downloading workshop item 2252266456",
+      "[2026.11.28-23.01.22:240][ 79]PavlovLog: OnDownloadItemResult = 2252266456,  1,  555160",
+      "[2026.11.28-23.01.23:244][168]PavlovLog: pak /tmp/workshop/7777/content/555160/2252266456/LinuxServer.pak is now mounted",
+      "[2026.11.28-23.01.26:436][256]PavlovLog: StartPlay was called",
+      "[2026.11.28-23.01.26:436][256]PavlovLog: LoadComplete: 2.181859, /Game/CustomMaps/UGC2252266456/LaserTag_2"
+    ],
+    "firstToSecondMap": [
+      "[2026.11.28-23.04.07:848][171]PavlovLog: StartPlay was called",
+      "[2026.11.28-23.04.07:944][179]LogTemp: Rcon: SwitchMap UGC2252266456 DM",
+      "[2026.11.28-23.04.10:966][449]PavlovLog: Downloading workshop item 2252266456",
+      "[2026.11.28-23.04.12:893][591]PavlovLog: OnDownloadItemResult = 2252266456,  1,  555160",
+      "[2026.11.28-23.04.13:901][680]PavlovLog: pak /tmp/workshop/7777/content/555160/2252266456/LinuxServer.pak is now mounted",
+      "[2026.11.28-23.04.17:923][767]LogTemp: Rcon: SwitchMap UGC2252266456 DM",
+      "[2026.11.28-23.04.17:936][767]PavlovLog: StartPlay was called",
+      "[2026.11.28-23.04.17:936][767]PavlovLog: LoadComplete: 3.024704, /Game/CustomMaps/UGC2252266456/LaserTag_2",
+      "[2026.11.28-23.04.20:567][  2]PavlovLog: Downloading workshop item 2252266456",
+      "[2026.11.28-23.04.20:726][ 16]PavlovLog: OnDownloadItemResult = 2252266456,  1,  555160",
+      "[2026.11.28-23.04.21:732][104]PavlovLog: pak /tmp/workshop/7777/content/555160/2252266456/LinuxServer.pak is now mounted",
+      "[2026.11.28-23.04.25:672][193]LogTemp: Rcon: SwitchMap UGC1664873782 DM",
+      "[2026.11.28-23.04.25:685][193]PavlovLog: StartPlay was called",
+      "[2026.11.28-23.04.25:686][193]PavlovLog: LoadComplete: 2.939842, /Game/CustomMaps/UGC2252266456/LaserTag_2",
+      "[2026.11.28-23.04.28:318][427]PavlovLog: Downloading workshop item 1664873782",
+      "[2026.11.28-23.04.41:382][556]PavlovLog: OnDownloadItemResult = 1664873782,  1,  555160",
+      "[2026.11.28-23.04.42:403][646]PavlovLog: pak /tmp/workshop/7777/content/555160/1664873782/LinuxServer.pak is now mounted",
+      "[2026.11.28-23.04.52:329][701]PavlovLog: StartPlay was called",
+      "[2026.11.28-23.04.52:329][701]PavlovLog: LoadComplete: 5.627314, /Game/CustomMaps/UGC1664873782/dust_II"
+    ]
+  }
+}

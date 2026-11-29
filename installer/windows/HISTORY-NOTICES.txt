@@ -1,0 +1,18 @@
+Pavlov Commons Workshop history helper
+
+Our source and build instructions: scripts/workshop-history in the source release.
+This helper includes an unmodified SteamKit2 3.5.0 DLL under LGPL-2.1-only.
+Its license and third-party notices are supplied alongside it. The DLL remains
+separate and replaceable. Corresponding upstream source is available at:
+https://github.com/SteamRE/SteamKit/tree/3.5.0
+NuGet metadata identifies upstream commit:
+49387aec55c24104946af7a7b160148358e538b4
+
+The self-contained helper includes the .NET 8 runtime (MIT), protobuf-net and
+protobuf-net.Core 3.4.30 (Apache-2.0), ZstdSharp.Port 0.8.8 (MIT), and
+System.IO.Hashing 10.0.12 (MIT). Full license and runtime notices accompany
+this file. No game, Steam client, Workshop map, or EAC SDK binary is bundled.
+
+.NET runtime source: https://github.com/dotnet/runtime
+protobuf-net source: https://github.com/protobuf-net/protobuf-net
+ZstdSharp source: https://github.com/oleg-st/ZstdSharp

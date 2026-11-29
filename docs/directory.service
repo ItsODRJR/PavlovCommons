@@ -1,0 +1,21 @@
+[Unit]
+Description=Pavlov Commons directory
+After=network-online.target
+[Service]
+User=pavlov-directory
+Group=pavlov-directory
+WorkingDirectory=/opt/pavlov-directory
+Environment=NODE_ENV=production
+Environment=DB_PATH=/var/lib/pavlov-directory/directory.sqlite
+Environment=PUBLIC_ORIGIN=https://directory.example.org
+Environment=COOKIE_SECURE=1
+ExecStart=/usr/bin/node /opt/pavlov-directory/server.mjs
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/pavlov-directory
+[Install]
+WantedBy=multi-user.target

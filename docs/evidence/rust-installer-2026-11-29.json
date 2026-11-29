@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-29",
+  "timezone": "America/Chicago",
+  "release": "0.4.1",
+  "change": "Choose an installation library before each game download; independent per-build folders are retained across restarts.",
+  "tests": {
+    "passed": 10,
+    "failed": 0,
+    "locationCases": [
+      "Different libraries for Update 22 and Update 28",
+      "Persistence through saved settings reload",
+      "Same, parent and child destination overlap rejected",
+      "Conflicting existing install receipt rejected",
+      "Saved download location alone does not mark game installed"
+    ]
+  },
+  "gameDownloadsAttemptedByThisCheck": false,
+  "existingDownload": "An Update 28 download was already active in the older launcher; that process was left running.",
+  "remaining": "A fresh authenticated Steam download into a newly selected folder is not claimed by these checks.",
+  "uiChecks": [
+    "Opened release 0.4.1 separately without closing active 0.4.0 download",
+    "Install from Steam displays destination modal before download",
+    "Native folder picker accepts another library and displays its separate update28/manifest target",
+    "Cancelled before starting a duplicate Steam download"
+  ]
+}

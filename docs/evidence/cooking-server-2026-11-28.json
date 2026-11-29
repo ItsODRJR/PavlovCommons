@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-28",
+  "itemId": "2004059036",
+  "title": "9.0 COOKING (mod)",
+  "steamUrl": "https://steamcommunity.com/sharedfiles/filedetails/?id=2004059036",
+  "serverBuildId": "8076883",
+  "serverManifestId": "6227886927471103421",
+  "serverName": "Pavlov Commons - Cooking",
+  "capacity": 8,
+  "rotation": [
+    "2004059036"
+  ],
+  "configuredMode": "DM",
+  "engineSelectedMode": "CUSTOM",
+  "gameClass": "CustomGameMode_C",
+  "serverAcquisition": "live-tested",
+  "serverLoad": "live-tested",
+  "customGameplayInteraction": "blocked - no original client/player",
+  "loadedInMatch": "not-tested",
+  "clientAcquisition": "blocked - original download incomplete",
+  "externalJoin": "blocked - client and external route unverified",
+  "administration": "RCON disabled; no router/firewall changes",
+  "process": "Left running unprivileged in Ubuntu-22.04 WSL; not installed as an auto-start service",
+  "observedSockets": {
+    "udp": [
+      7777,
+      7977,
+      8177
+    ],
+    "tcp7777": "game-owned depot HTTP server; no external forwarding configured"
+  },
+  "logExcerpts": [
+    "[2026.11.28-23.11.34:856][  0]LogLoad: Game class is 'GameMode'",
+    "[2026.11.28-23.11.44:883][856]PavlovLog: Workshop item has been installed 2004059036",
+    "[2026.11.28-23.11.44:883][856]PavlovLog: OnDownloadItemResult = 2004059036,  1,  555160",
+    "[2026.11.28-23.11.45:893][946]PavlovLog: pak /tmp/workshop/7777/content/555160/2004059036/LinuxServer.pak is now mounted",
+    "[2026.11.28-23.11.47:617][  2]LogNet: Browse: /Game/CustomMaps/UGC2004059036/kitchentest??listen?game=CUSTOM",
+    "[2026.11.28-23.11.50:304][  2]LogLoad: Game class is 'CustomGameMode_C'",
+    "[2026.11.28-23.11.50:351][  2]PavlovLog: StartPlay was called",
+    "[2026.11.28-23.11.50:351][  2]PavlovLog: LoadComplete: 2.749563, /Game/CustomMaps/UGC2004059036/kitchentest"
+  ]
+}

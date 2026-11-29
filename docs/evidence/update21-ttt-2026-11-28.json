@@ -1,0 +1,90 @@
+{
+  "date": "2026-11-28",
+  "client": {
+    "appId": "555160",
+    "depotId": "555161",
+    "manifestId": "2742163726686533655",
+    "fileCount": 118,
+    "bytes": 12165073380,
+    "sha1Verification": "passed all files; also launcher full registration passed",
+    "launch": "live-tested process launch from original Steam context through launcher; menu and multiplayer not yet confirmed"
+  },
+  "server": {
+    "appId": "622970",
+    "depotId": "622971",
+    "manifestId": "457406272852580371",
+    "fileCount": 35,
+    "bytes": 443013904,
+    "sha256": "81954bac62c77dfd2c88ed784e8409598a3f93c75db9c7267763351d6402f2b9",
+    "sha1Verification": "passed all files",
+    "sdkRuntime": "Existing official SDK1006 steamclient.so, historical 2019 runtime not pinned"
+  },
+  "map": {
+    "itemId": "1773275497",
+    "contentId": "5120556982375226963",
+    "revision": "September 4 2019 Central",
+    "serverPakSha256": "06384e77d7757096fc3147bca0713e5fd61112a9c9ae69762906dba65891435b",
+    "windowsPakSha256": "0866727073544e1b0a0b8b94bf683ed88ab76d3dd41dc6babc45621d7c7278fe"
+  },
+  "tests": {
+    "dedicatedStartup": {
+      "status": "live-tested",
+      "scope": "unprivileged original server, game socket UDP 7799"
+    },
+    "assetLoad": {
+      "status": "live-tested",
+      "scope": "manually mounted owned pak; CustomGameMode_C reached StartPlay"
+    },
+    "tttScript": {
+      "status": "failed",
+      "error": "Attempted to access index 0 from array 'SelectedSpecialRoundWeapon' of length 0",
+      "observations": "Repeated at frame 89 on both package variants. No real match tested. These warnings alone do not prove permanent whole-process deadlock."
+    },
+    "discovery": {
+      "status": "blocked",
+      "errors": [
+        "SteamGameServer_Init() failed",
+        "Workshop: SteamUGC is null!",
+        "HTTP Error 404. The requested resource is not found."
+      ],
+      "communityAdapter": "not implemented for Update 21"
+    },
+    "connection": {
+      "status": "blocked",
+      "reason": "Steam initialization and discovery unresolved; no player joined"
+    },
+    "rotationAndReconnect": {
+      "status": "blocked",
+      "reason": "No successful player join or match"
+    }
+  },
+  "controls": {
+    "linuxPackageStartPlay": true,
+    "windowsPackageStartPlay": true,
+    "bothPackageVariantsSameScriptWarning": true,
+    "isolatedWithCookingStopped": {
+      "cookingStopped": true,
+      "steamInitFailed": true,
+      "mapReachedStartPlay": true,
+      "tttWeaponError": true
+    },
+    "conclusion": "Stopping Cooking did not remove Steam initialization or TTT script errors; concurrent Cooking is not sufficient to explain either failure."
+  },
+  "evidenceSource": [
+    "https://steamdb.info/depot/555161/manifests/",
+    "https://steamdb.info/depot/622971/manifests/"
+  ],
+  "binaryPatches": false,
+  "mapBytesModified": false,
+  "testProcessesStopped": true,
+  "launcherSelfTests": "passed 0.3.3",
+  "launcherUi": "observed Update 21 ready and Launch test action; selection persisted by build key",
+  "cookingRecovery": [
+    {
+      "listingId": "45811c03-4769-4bec-847f-2c38e7c30ad3",
+      "gameStatus": "unknown",
+      "agentStatus": "timed out",
+      "currentMap": "UGC2004059036"
+    }
+  ]
+}

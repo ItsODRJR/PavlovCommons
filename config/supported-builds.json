@@ -1,0 +1,7 @@
+{
+  "default": "update28",
+  "builds": {
+    "update28": {"label":"Update 28","clientBuildId":"8076838","clientManifest":"2934106283677526882","serverBuildId":"8076883","serverManifest":"6227886927471103421"},
+    "update22": {"label":"Update 22","clientBuildId":null,"clientManifest":"5248439082244650066","serverBuildId":null,"serverManifest":"7227586504867893056"}
+  }
+}

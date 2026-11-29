@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-28",
+  "clientBuildTarget": "8076838",
+  "clientManifestTarget": "2934106283677526882",
+  "steam": "running",
+  "steamVR": "started 2.18.4",
+  "steamVRResult": "failed",
+  "exactSteamVRError": "VR_Init error, exiting: Hmd Not Found (108)",
+  "clientLaunch": "failed",
+  "clientBlockers": [
+    "Original EAC launcher displays unsupported 32-bit start_protected_game.exe error before game starts.",
+    "SteamVR 2.18.4 still reports Hmd Not Found (108) after user connected headset."
+  ],
+  "directoryIntegration": "External tools/web directory only; no verified native client directory integration or join method.",
+  "server": "Cooking server still running; server-only Workshop load verified; player connection not tested.",
+  "launchMethod": "Unmodified signed original Pavlov.exe launcher from completed Steam depot, with Steam running and no command-line overrides",
+  "exactLauncherError": "32-bit start_protected_game.exe is not supported anymore. Please update it to the latest version from the EOS SDK 1.16 or newer.",
+  "acquisition": "live-tested; official download completed",
+  "prerequisites": "UE4 and original EAC installer both returned 0",
+  "supportedSteamLaunch": "not verified; direct original protected-launcher test failed",
+  "officialGuidance": {
+    "url": "https://dev.epicgames.com/docs/epic-online-services/trust-and-safety/anti-cheat-interfaces/anti-cheat-interfaces",
+    "finding": "Current Epic documentation requires EOS SDK 1.15+ and start_protected_game.exe from EOS SDK 1.16+. The original signed launcher does not meet the displayed launcher requirement.",
+    "limit": "No supported publisher update for the exact original build has been verified. No bootstrapper replacement, client patch, authentication bypass or anti-cheat disabling performed."
+  }
+}

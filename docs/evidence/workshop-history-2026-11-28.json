@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-28",
+  "itemId": "1773275497",
+  "title": "ttt_town",
+  "scope": "Historical Workshop metadata and content acquisition; server/player load not tested",
+  "history": {
+    "tool": "scripts/workshop-history, SteamKit2 3.5.0, .NET 8",
+    "interface": "PublishedFile.GetChangeHistory over the Steam client connection",
+    "authentication": "anonymous",
+    "loginResult": "OK",
+    "historyResult": "OK",
+    "total": 34,
+    "returned": 34,
+    "repeatQuery": "passed with the same target manifest",
+    "targetTimestamp": 1567650343,
+    "targetDescription": "boundary",
+    "manifestId": "5120556982375226963",
+    "savedSnapshot": false,
+    "revertTimestamp": 1590063900,
+    "revertUsesSameManifest": true,
+    "correction": "Historical manifest IDs are returned for this map even with savedSnapshot false and an empty author_snapshots list. The public change-note HTML has no manifest fields; a guessed HTTP GetChangeHistory endpoint returned 404."
+  },
+  "download": {
+    "status": "live-tested",
+    "tool": "Unmodified SteamRE DepotDownloader 3.4.0",
+    "authentication": "anonymous dedicated-server subscription; no user credentials required for this item",
+    "arguments": "-app 555160 -ugc 5120556982375226963 -dir ISOLATED_DIRECTORY",
+    "exitCode": 0,
+    "manifestDateUtc": "2019-09-05T02:25:42Z",
+    "uncompressedBytes": 771581972,
+    "steamManifestSha1Verification": "all three files passed",
+    "files": [
+      {"name":"LinuxServer.pak","bytes":31922546,"sha1":"a0d4d7f75b47250a5b31957abe1990a3adcf2633","sha256":"06384e77d7757096fc3147bca0713e5fd61112a9c9ae69762906dba65891435b"},
+      {"name":"WindowsNoEditor.pak","bytes":739659415,"sha1":"2b996ef3e7d434eedcf24ba2206c065a8e35ad29","sha256":"0866727073544e1b0a0b8b94bf683ed88ab76d3dd41dc6babc45621d7c7278fe"},
+      {"name":"metadata.json","bytes":11,"sha1":"b285ffa405f46fa05aa6e75b0c1b2be5c01ad686","sha256":"908d06ac1c9435ef4e38aa3a559be6c6f573bd2355b23181b1d366606d0bb735"}
+    ]
+  },
+  "app": {
+    "build":"dist/player-history/PavlovCommonsSetup.exe",
+    "selfTests":"passed",
+    "historyCacheInstalled":true,
+    "requestedVersionResolution":"Replaces the September 2019 placeholder with the recovered ID, preserves selection and deduplicates the later revert."
+  },
+  "limits": [
+    "Download permission is verified for this item and version only.",
+    "Original Steam/game files were not overwritten.",
+    "No downloaded map file or credentials are included in source/tool packages.",
+    "Server installation, Update 28 loading and a matching client connection remain untested for this historical map."
+  ]
+}

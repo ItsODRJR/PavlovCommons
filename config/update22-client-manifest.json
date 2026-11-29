@@ -1,0 +1,593 @@
+{
+  "appId": "555160",
+  "depotId": "555161",
+  "manifestId": "5248439082244650066",
+  "source": "Owner-authenticated Steam depotcache manifest; client console completion screenshot supplied by user",
+  "files": [
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/chrome_elf.dll",
+      "bytes": 547840,
+      "sha1": "31891613416d61551d04b603a77fd8776d316b7b"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/d3dcompiler_43.dll",
+      "bytes": 2106216,
+      "sha1": "98be17e1d324790a5b206e1ea1cc4e64fbe21240"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/d3dcompiler_47.dll",
+      "bytes": 4488904,
+      "sha1": "876eb1d947d9fdf00da3f07ce1fa5499cb24f49d"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/icudtl.dat",
+      "bytes": 10130560,
+      "sha1": "fe532df1de6dd6f9971227b48f8856e07ae0883d"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/libcef.dll",
+      "bytes": 98275328,
+      "sha1": "9b7827325d6fdc5b7faf38fb60ee8bf6bd25d120"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/libEGL.dll",
+      "bytes": 92672,
+      "sha1": "58d82865ab86a193f8f6ff1cbf7677525f6e217d"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/libGLESv2.dll",
+      "bytes": 3922432,
+      "sha1": "ce2785277d60aa366e6faf3c3318d5767a3d949e"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/natives_blob.bin",
+      "bytes": 246209,
+      "sha1": "1d5346516d5f1f7546d4400ca3eea55022ddd9bd"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef.pak",
+      "bytes": 6003861,
+      "sha1": "09860da38fc611688c652ed45321ec4fc921a916"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef_100_percent.pak",
+      "bytes": 279905,
+      "sha1": "e8388ab1706527241ec9ffd60a6438456bb2f7d6"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef_200_percent.pak",
+      "bytes": 386884,
+      "sha1": "22719c8a2ce54c0ab25d3e738f10193c065601f9"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/cef_extensions.pak",
+      "bytes": 3565138,
+      "sha1": "e696bdf5c77bcef7faeffc5f6abdb7b6412722b8"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/devtools_resources.pak",
+      "bytes": 5183550,
+      "sha1": "79d4dd194620af3cc05c25e35658898c4d3aede6"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/am.pak",
+      "bytes": 317735,
+      "sha1": "4069667e38d4ad0ad321a73270d46bd5716acf27"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ar.pak",
+      "bytes": 314031,
+      "sha1": "cc8e08e39756afc2bcd8adc302bc294c209698a9"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/bg.pak",
+      "bytes": 366595,
+      "sha1": "93869eb340ec76808fbd699758c8bfb8584aef71"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/bn.pak",
+      "bytes": 478939,
+      "sha1": "5418bec4b7ed85d5c329270dde2b3c3209f8c51f"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ca.pak",
+      "bytes": 228122,
+      "sha1": "839139eef50da8d0ea4c9256c4af1a8c4d272023"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/cs.pak",
+      "bytes": 231572,
+      "sha1": "1e737803a1198f9a7d0b33190344b68c2535c648"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/da.pak",
+      "bytes": 207739,
+      "sha1": "ec14f1bbdcab73b9554ea170fa79b1df93d25374"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/de.pak",
+      "bytes": 226211,
+      "sha1": "ea02b8388c8cae94a6708cd0e1775fe8346d39e5"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/el.pak",
+      "bytes": 402687,
+      "sha1": "bb72ef57660979cd5463c0f93df2193fa2b7b91d"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/en-GB.pak",
+      "bytes": 186958,
+      "sha1": "c86a842b26b0e2782bdbe52ca1caf9c28411a242"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/en-US.pak",
+      "bytes": 186991,
+      "sha1": "38f551b8cef2a71611715cf2e6c84084d04d2207"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/es-419.pak",
+      "bytes": 224532,
+      "sha1": "04e8c3d0f5f74e3bda22635e1c3fa60d524ce8e8"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/es.pak",
+      "bytes": 228808,
+      "sha1": "0004e5d291d01eb7a62fbccb096faf5da252826e"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/et.pak",
+      "bytes": 202214,
+      "sha1": "626d7f870a0fca39f76108e8c5e890d658584cff"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/fa.pak",
+      "bytes": 321134,
+      "sha1": "c319af2f999b9d1055778e5eb130ed78ba8e9ef5"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/fi.pak",
+      "bytes": 211980,
+      "sha1": "c51ce55cfe799eb00a98f45e6b5c2c6228838b14"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/fil.pak",
+      "bytes": 232070,
+      "sha1": "eed57448d5377a73d8db885198655f9b83885c9a"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/fr.pak",
+      "bytes": 243625,
+      "sha1": "a8cfc3b5209709265ff143a258d13d375f9cd571"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/gu.pak",
+      "bytes": 451818,
+      "sha1": "d593dcdbd68c098aabe6f5450d06d22ccea535f9"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/he.pak",
+      "bytes": 265463,
+      "sha1": "e09d401a63bc336898b7630bac005173f4880df6"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/hi.pak",
+      "bytes": 460810,
+      "sha1": "2583dd248ee4a8cd049d2c92ce380266776f5a7b"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/hr.pak",
+      "bytes": 217428,
+      "sha1": "8aed07f7d91b555c6470a22d61f97ef5ab88b02d"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/hu.pak",
+      "bytes": 239083,
+      "sha1": "f4d55ebf3427763ea64a0219c3f45dbb9a060477"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/id.pak",
+      "bytes": 201977,
+      "sha1": "497ac15ea718f731651faf4e1bcf3bfbc8865728"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/it.pak",
+      "bytes": 220397,
+      "sha1": "5a05b94e3aef757e2a7e66a7a5af349eabb496be"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ja.pak",
+      "bytes": 270807,
+      "sha1": "fb02e23300a8118499391a1216bd207ba56a8066"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/kn.pak",
+      "bytes": 519415,
+      "sha1": "ff6ce9f9c053c34e4ec229cdf7ec98b706799df4"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ko.pak",
+      "bytes": 230850,
+      "sha1": "aa198ac1fa3f4afd7c1b669e3816f52b43ed7b97"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/lt.pak",
+      "bytes": 234416,
+      "sha1": "d934d481fa605a24cc4f75bf11725f7fecc885b7"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/lv.pak",
+      "bytes": 234204,
+      "sha1": "7474505a170fe166f2a361d903df403779ebf340"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ml.pak",
+      "bytes": 567612,
+      "sha1": "f0dab2e081e4cb137e5943d4cb98cbd50b02b58d"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/mr.pak",
+      "bytes": 456368,
+      "sha1": "438a7afeda7513fe7380b09b21c23c03d829abb6"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ms.pak",
+      "bytes": 208619,
+      "sha1": "85e632b94271cb0335b1562ac3dc94f549feacc7"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/nb.pak",
+      "bytes": 205047,
+      "sha1": "061ebe095829a7d2fc0850ca0cdb8eefc49853cf"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/nl.pak",
+      "bytes": 215699,
+      "sha1": "fb01977693511bb455c292eccb3bed0d467e7594"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/pl.pak",
+      "bytes": 225555,
+      "sha1": "aa99ba5945a5892d8c37c58405880c5f25b3bb9f"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/pt-BR.pak",
+      "bytes": 221133,
+      "sha1": "f62f0d98f8b1d7530413574a0fbc0f58e5f0a1f5"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/pt-PT.pak",
+      "bytes": 223472,
+      "sha1": "fea703826966e59009fde62b38d613bff23b75af"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ro.pak",
+      "bytes": 229091,
+      "sha1": "47e2fa3dbe1725252b78fccff6c58da63300ff09"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ru.pak",
+      "bytes": 351003,
+      "sha1": "67f7a2fc2cb44ccb9405d836021297079c33f3c6"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sk.pak",
+      "bytes": 237218,
+      "sha1": "4aebd597e3bee8d4ee193b4e1bc5c976500def6a"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sl.pak",
+      "bytes": 217919,
+      "sha1": "90a7ac3a1505297173a3c3d1d4f4d6e0b433b4cb"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sr.pak",
+      "bytes": 341731,
+      "sha1": "a91d696972216126a4ea1818d4801edc4ea62cb9"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sv.pak",
+      "bytes": 206145,
+      "sha1": "5fbe187acf08532a74d628086e05a7b10e24677d"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/sw.pak",
+      "bytes": 209319,
+      "sha1": "27284a302e4109d154bf64a1f927193235dc42f1"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/ta.pak",
+      "bytes": 527387,
+      "sha1": "db15c2209178576dd50ed5f4a8a71fed0333f668"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/te.pak",
+      "bytes": 503299,
+      "sha1": "ab43518329713f2d25d202f16850e016257af59b"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/th.pak",
+      "bytes": 438108,
+      "sha1": "752ab6240ac4fe458cb5b4d026fa5d28af4a55d4"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/tr.pak",
+      "bytes": 221774,
+      "sha1": "bd63d0148fa0d23ed99f56b0606f89963580aba6"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/uk.pak",
+      "bytes": 358245,
+      "sha1": "50369beae21528851a6135236376aac267ee3755"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/vi.pak",
+      "bytes": 254300,
+      "sha1": "7fef540f25f6d0dc951f58378d7a6cc8299c2a60"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/zh-CN.pak",
+      "bytes": 190714,
+      "sha1": "c1a453f9544302360d20cbce040a6a13e8816927"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/Resources/locales/zh-TW.pak",
+      "bytes": 192079,
+      "sha1": "948565177ceda048e6d6a8a229b37e640de37015"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/CEF3/Win64/snapshot_blob.bin",
+      "bytes": 1562112,
+      "sha1": "2af54c9bd47e1b31fb930c90379a74a082f357d4"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/NVIDIA/NVaftermath/Win64/GFSDK_Aftermath_Lib.x64.dll",
+      "bytes": 117760,
+      "sha1": "26fc0fa7d47ac99c99465a7a5176b3de49bb14d9"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/Oculus/OVRPlugin/OVRPlugin/Win64/OVRPlugin.dll",
+      "bytes": 2406840,
+      "sha1": "92cf4772db7c2fbad63c0c233e5f1d77dd82e1bc"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/Ogg/Win64/VS2015/libogg_64.dll",
+      "bytes": 49152,
+      "sha1": "654144e0ddedc26b0b3be8e6562784abad1b471f"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/OpenVR/OpenVRv1_0_16/Win64/openvr_api.dll",
+      "bytes": 592160,
+      "sha1": "54466effda7225dd08c6e72b4b04a46662a1cb26"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/Phonon/Win64/GPUUtilities.dll",
+      "bytes": 33280,
+      "sha1": "99b22889724d287c42af3a52574ad1752ae1636c"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/Phonon/Win64/phonon.dll",
+      "bytes": 10178336,
+      "sha1": "2c47dc243f006199432745a16b9c90359472ee34"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/Phonon/Win64/tanrt64.dll",
+      "bytes": 1159168,
+      "sha1": "3f96951bd70c317eb9402b7e857ccb618463030e"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/ApexFramework_x64.dll",
+      "bytes": 1043456,
+      "sha1": "34bd2c3373245a5d1c7313a146932374f054580d"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Clothing_x64.dll",
+      "bytes": 1219072,
+      "sha1": "2796e382fefd441362835a31ccf7121b349eee7a"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Destructible_x64.dll",
+      "bytes": 2009088,
+      "sha1": "c5f99a3dc16cbb0f557cdde2401766977b50dd4c"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Legacy_x64.dll",
+      "bytes": 3329536,
+      "sha1": "2145a1bd3839e0e6e0e728a3414ec7ad1524512a"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/NvCloth_x64.dll",
+      "bytes": 265216,
+      "sha1": "35aecf402e00b43d5cd659e0aa782ba552a069cd"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/PhysX3Common_x64.dll",
+      "bytes": 1596928,
+      "sha1": "c2e9ef3b12fc8060200960c7aaa40b0d92d738e5"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/PhysX3Cooking_x64.dll",
+      "bytes": 244736,
+      "sha1": "959d5bcb1c35438aa4859a2b1508affdb4101970"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/PhysX3_x64.dll",
+      "bytes": 2105856,
+      "sha1": "decd9ae4d1a9f4654026972383350153c94d18d0"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/PxFoundation_x64.dll",
+      "bytes": 54784,
+      "sha1": "bc20550e025dd81c6f61c19fa4ec9573ca664b12"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/PxPvdSDK_x64.dll",
+      "bytes": 188928,
+      "sha1": "e3eaf166eeb3206731d907800df2ae15edfa1a5e"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/Vorbis/Win64/VS2015/libvorbisfile_64.dll",
+      "bytes": 37888,
+      "sha1": "abcb7d34014ea23a64b8fe077ff629de6f10e9f1"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/Vorbis/Win64/VS2015/libvorbis_64.dll",
+      "bytes": 1714176,
+      "sha1": "aab805e149c4d8e79005ed190e60fcf11cd2639a"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/Windows/DirectX/x64/WinPixEventRuntime.dll",
+      "bytes": 44752,
+      "sha1": "669768620446f0aac1a18eda98cf6a8decf1b8fc"
+    },
+    {
+      "path": "Engine/Binaries/Win64/CrashReportClient.exe",
+      "bytes": 18204160,
+      "sha1": "e28f6d20ce6006037a3a3f84a759ba7fca016b36"
+    },
+    {
+      "path": "Engine/Binaries/Win64/UnrealCEFSubProcess.exe",
+      "bytes": 3693568,
+      "sha1": "c2051e1573ccaa942fb4ff043386c989df2dbf7e"
+    },
+    {
+      "path": "Engine/Extras/Redist/en-us/UE4PrereqSetup_x64.exe",
+      "bytes": 41562088,
+      "sha1": "417e12c4582ee2fcfcdf255a1174703b78c41a2c"
+    },
+    {
+      "path": "Engine/Programs/CrashReportClient/Content/Paks/CrashReportClient.pak",
+      "bytes": 14370929,
+      "sha1": "3abd38a5b3ffad18a714e6cde19614742082c449"
+    },
+    {
+      "path": "installscript.vdf",
+      "bytes": 470,
+      "sha1": "e289fa821c768f7b0b98d709988f04481f1dc940"
+    },
+    {
+      "path": "Manifest_NonUFSFiles_Win64.txt",
+      "bytes": 9303,
+      "sha1": "ede7d5fca3f27f25e25ea0eb6f03b5e2d670e0ab"
+    },
+    {
+      "path": "Pavlov.exe",
+      "bytes": 518656,
+      "sha1": "3919e3288165a3f0315d6a8055eb987ec6a294c0"
+    },
+    {
+      "path": "Pavlov/Binaries/Win64/Pavlov-Win64-Shipping.exe",
+      "bytes": 62393344,
+      "sha1": "1360337e55016b2b56db9bbc65419c976286f095"
+    },
+    {
+      "path": "Pavlov/Binaries/Win64/steam_api64.dll",
+      "bytes": 289568,
+      "sha1": "c4b5b00b605e59c6fdcb6731f2e53069506e287a"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/gamepad.json",
+      "bytes": 176,
+      "sha1": "a1a7b478d6c0cbf5e25c486ef2daf614d2f306fa"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/holographic_controller.json",
+      "bytes": 4983,
+      "sha1": "751481b9c1c838ab3c438eacff1261e171605149"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/holographic_controller_left.json",
+      "bytes": 4992,
+      "sha1": "8b2a648a699105745f9273bbdc14c0d5ffcd07e8"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/index_hmd.json",
+      "bytes": 189,
+      "sha1": "f58fa11c232cc46122824b6b4a91417a58000da1"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/knuckles.json",
+      "bytes": 6976,
+      "sha1": "b05295d241053c249d5d0b5b4b8c3ee76b1515f9"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/knuckles_left.json",
+      "bytes": 6986,
+      "sha1": "b356e18b9efe7ea4b06720e0d68269372a715bee"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/oculus_touch.json",
+      "bytes": 5059,
+      "sha1": "ae95589a5e69c82c09e1f215406ab134ed56cf9d"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/oculus_touch_left.json",
+      "bytes": 5066,
+      "sha1": "b82dc1ccd45b6e393e1a1efc994ee51b065b711c"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/steamvr_manifest.json",
+      "bytes": 9010,
+      "sha1": "5b2f5ae1bc09489cd4b2463549848068bb3c920e"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/vive.json",
+      "bytes": 169,
+      "sha1": "0981b264f07e82dbde81cf4b7762f11695888f79"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/vive_controller.json",
+      "bytes": 5100,
+      "sha1": "7fcbc8a06277a03a90cdebeaa58953a220d775d0"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/vive_controller_left.json",
+      "bytes": 5108,
+      "sha1": "72881bfce21d6f3956656f5419bbd2b4119bd05f"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/vive_tracker.json",
+      "bytes": 1325,
+      "sha1": "0dff1e28ed160c0d809f149492b38752c2d390cc"
+    },
+    {
+      "path": "Pavlov/Content/BalancingTable.csv",
+      "bytes": 1104,
+      "sha1": "ab6cf351f84a3e85d0e111942ba3cfa23ec693ac"
+    },
+    {
+      "path": "Pavlov/Content/cache0.dat",
+      "bytes": 1359872,
+      "sha1": "c34c0980746963603b204fe121a166fe28155387"
+    },
+    {
+      "path": "Pavlov/Content/Movies/Vid_BombDefuse.mp4",
+      "bytes": 29646320,
+      "sha1": "b7c6438e38dd2d7dafb8eafeaa447ffd79baded4"
+    },
+    {
+      "path": "Pavlov/Content/Movies/Vid_BombPlant.mp4",
+      "bytes": 24481703,
+      "sha1": "278077d2d526adb84c590d8d958fd2cdfdf22de0"
+    },
+    {
+      "path": "Pavlov/Content/Paks/pakchunk0-WindowsNoEditor.pak",
+      "bytes": 19749136280,
+      "sha1": "d9c95c1937c8b0e62bb2b56b94e60f3d8d9820bf"
+    },
+    {
+      "path": "Pavlov/Content/Paks/pakchunk1-WindowsNoEditor.pak",
+      "bytes": 519917042,
+      "sha1": "2901a2b01fdaf5093f54493658db0da246068bfc"
+    },
+    {
+      "path": "Pavlov/Content/Paks/pakchunk2-WindowsNoEditor.pak",
+      "bytes": 6213,
+      "sha1": "454de8691fad4fb4f12414e1cbeafd25d39fcaee"
+    },
+    {
+      "path": "Pavlov/Plugins/SteamVRInput/Source/ThirdParty/OpenVRSDK/bin/win64/openvr_api.dll",
+      "bytes": 597792,
+      "sha1": "ba2d1297a1ad40dab8c2c6f2fa00e0a9e44549d7"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "exitedWithin20Seconds": false,
+  "method": "SteamLauncher basic environment method; real Steam and original steam_api64.dll",
+  "pid": 18040,
+  "originalSteamDllSHA256": "A178F19A516023EFC3CC30B1E90FBEDA838D08D4F1FA006B895608D67FA60EAC",
+  "timestamp": "2026-11-29T00:57:18.1031993Z",
+  "date": "2026-11-28",
+  "sourceReviewed": "https://github.com/Nitro70/SteamLauncher",
+  "sourceCommit": "ec1d262b903094bc8010347962692be690aa230f",
+  "sourceMethod": "Program.LaunchGame; reproduced only application context environment, working directory and direct Process.Start. Third-party binary not run.",
+  "environment": {
+    "SteamAppId": "555160",
+    "SteamGameId": "555160",
+    "SteamOverlayGameId": "555160"
+  },
+  "workingDirectory": "Original client Pavlov/Binaries/Win64",
+  "result": "live-tested main-menu startup",
+  "visibleVersion": "v0.95.30 Build",
+  "visualEvidence": "Live desktop VR mirror showed original Pavlov main menu, Play Online / Play Offline / Training / Friends / Customize.",
+  "steamEvidence": "Steam console: Game process added : AppID 555160, ProcID 18040. No new steam://run installation prompt during context launch.",
+  "antiCheat": "Protected EAC bootstrapper not used. EAC session protection is not verified.",
+  "identityAuthentication": "Real Steam client and original Steam API DLL retained. Server-side authentication not tested.",
+  "serverDiscovery": "awaiting player selection of Play Online",
+  "connection": "not tested",
+  "workshopPlayerAcquisition": "not tested",
+  "workshopPlayerLoad": "not tested",
+  "emulatorDeployed": false,
+  "gameFilesPatched": false,
+  "repeatCommand": "scripts/start-legacy-client.ps1",
+  "steamDllPreserved": true
+}

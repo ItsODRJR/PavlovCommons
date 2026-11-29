@@ -1,0 +1,31 @@
+{
+  "date": "2026-11-28",
+  "release": "0.3.1-community-test",
+  "compilation": "passed",
+  "selfTests": "passed",
+  "unpackedReleaseSelfTests": "passed",
+  "ui": {
+    "update28Ready": "observed",
+    "update22LaunchDisabled": "observed",
+    "buildManagerDownload": "not end-to-end tested; user activity interrupted UI inspection"
+  },
+  "update22": {
+    "clientManifest": null,
+    "serverManifest": null,
+    "download": "blocked",
+    "launch": "blocked",
+    "serverStartup": "blocked",
+    "discovery": "blocked",
+    "connection": "blocked",
+    "workshopLoad": "blocked",
+    "mapRotation": "blocked",
+    "reason": "Exact Update 22 depot manifests unidentified. Public SteamDB page requires sign-in to view older entries. No Update 22 binaries downloaded or tested.",
+    "evidence": [
+      "https://steamdb.info/depot/555161/manifests/",
+      "https://steamcommunity.com/games/555160/announcements/detail/1615031015088150157"
+    ]
+  },
+  "packageSha256": "13ccba5f40a775a855ac26db8b5580f6cfe221e668fd6bbc2e1bd4fd812b8322",
+  "existingServerConfigurationModified": false,
+  "gameFilesRedistributed": false
+}

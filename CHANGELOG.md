@@ -1,0 +1,53 @@
+# 0.5.0 — public community preview (2026-11-29)
+
+- Rust Windows launcher with independent Update 22/28 install locations, paginated Workshop search/history and compact server browser.
+- HTTPS VPS community selection with a loopback-only, read-only discovery helper. No player authentication or remote game administration is implemented by that helper.
+- Production signup closed by default; offline operator provisioning, bounded request/auth work, origin/body checks, service sandbox, consistent backups and public-address discovery filtering.
+- Ubuntu deployment templates, VPS Codex handoff, source/license audit and Linux/Windows CI.
+- Public joining, full TTT rounds, two-player matches and rotation/reconnect remain unverified release gates. Windows app is unsigned.
+
+---
+
+# Platform patches
+
+## 0.2.1-playtest — 2026-11-28
+
+- Original client acquisition completed through official Steam. UE4 and EAC prerequisite installers returned 0. Original protected launch failed on its obsolete 32-bit EAC bootstrapper; official x64 SDK bootstrapper testing stopped at a missing deployment ID.
+- Reproduced SteamLauncher's basic child-process Steam app context with the real Steam client and original Steam API DLL. The exact original v0.95.30 main menu loaded. No Steam emulator was deployed and no game binary was patched.
+- Added a fingerprint-checked **Launch test** action and standalone PowerShell diagnostic. Production readiness stays false; no automatic join, protected-session pass or multiplayer claim is made.
+- Directory API/UI now separates main-menu launch evidence from blocked joining. Added a tools-only player playtest package and repeatable steps for a second Steam owner. Public home-host joining still requires live verification.
+
+## 0.2.0-preview — 2026-11-28
+
+- Added a single native Windows setup wizard with Install/Repair/Remove, Steam/library/disk inspection, redacted diagnostics, directory browsing and current-install preservation fixtures. Acquisition and Launch stay disabled until authenticated content and a supported separate-location Steam launch are verified.
+- Added guided Linux host configuration, exact official SteamCMD validation receipts, unprivileged lifecycle commands, config backups/rollback/restore, service templates and existing-account/agent enrollment. Administration is disabled by default; optional RCON requires verified local-only firewall protection.
+- Added original Workshop URL/ID validation and official metadata checks, preserving rotation order and separate availability/installation/match states. Added published region/capacity snapshots without leaking draft edits.
+- Live-tested original server Steam Workshop download, pak mounting and engine LoadComplete/StartPlay for Laser Tag Small 2252266456, then Dust II 1664873782. Zero players; client acquisition and multiplayer remain blocked.
+- Verified 22 automated cases in a fresh Linux Git clone plus finite simulator enrollment/reporting/expiry. Windows checks pass 16 platform-applicable cases with 6 Linux-only skips, plus installer safety fixtures and native UI inspection. Root firewall changes, systemd reboot, second real host and real player tests remain unverified.
+- Added tools-only packaging, signing instructions, player/operator guides and one runnable release checklist. No game/Workshop redistribution or anti-cheat/authentication changes.
+
+## 0.1.2 — 2026-11-28
+
+- Connected the existing agent adapter to a real legacy build 8076883 server. Verified native map reporting and a Datacenter → Sand operator rotation through RCON and the anonymous public directory API.
+- Added a finite Linux real-server pilot with owned-process cleanup, persistent listing/enrollment reuse and report expiry checks. It rejects missing real telemetry instead of substituting a simulator.
+- Added repeatable native pilot configuration, a persistent game wrapper, local Node runtime preparation and read-only home-network/backend probes.
+- Fixed empty startup map labels and unparseable player counts to remain null. Added regression coverage for startup unknowns; no database migration required.
+- Documented the observed home-host constraints: WSL NAT, ProtonVPN outbound routing, unverified router/public UDP path, incomplete client and no connected headset. No VPN, router, firewall or WSL networking settings changed.
+- Server-side native-map rotation is live-tested. Player connection, cold Workshop acquisition, public hosting and the two-independent-host release gate remain unverified.
+
+## 0.1.1 — 2026-11-28
+
+Scope: directory and agent code. Original Pavlov binaries, anti-cheat, and Workshop files are untouched. The real-client playtest is deferred at the user's request.
+
+- Strict API route matching prevents extra path segments from reaching enrollment, revocation, heartbeat and listing handlers.
+- Malformed rotations return HTTP 400 instead of an internal error, without partially saving edits.
+- Request limits count bytes and JSON decoding preserves Unicode split across TCP chunks.
+- Accounts reject blank/invalid email addresses; expired sessions are removed on sign-in.
+- Newly registered servers return the correct private-preview state.
+- Invalid heartbeat timeout settings fail startup clearly; `/api/health` provides a minimal database readiness check.
+- Agent enrollment codes and bearer tokens are never forwarded through HTTP redirects. Directory URLs reject embedded credentials, query strings and fragments.
+- Directory responses are size-limited, heartbeat acknowledgment is checked, and failed one-shot reports exit nonzero.
+- Agent intervals reject non-finite values. Existing IDs, credentials, database schema and rotations remain compatible; no database migration is needed.
+- Added regression coverage for request validation, route isolation, Unicode, agent redirects, acknowledgment failures, response limits and URL validation.
+
+Reproduce all checks and the simulator from a disposable Git clone with `npm run verify:clean` (`npm.cmd` on Windows). No dependency installation is required. Operator setup remains in `docs/operator-setup.md`.

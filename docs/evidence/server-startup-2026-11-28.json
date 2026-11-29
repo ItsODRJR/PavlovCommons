@@ -1,0 +1,38 @@
+{
+  "kind": "live native-server startup; no player connection tested",
+  "app_id": "622970",
+  "build_id": "8076883",
+  "depot_id": "622971",
+  "depot_manifest": "6227886927471103421",
+  "server_binary_sha256": "67f625779f0459625935b9c4a85d26c964c4ea34e61537f911f349b1690f0c2e",
+  "environment": "Ubuntu 22.04 WSL; local runtime libraries; unmodified executable",
+  "map": "native datacenter / DM",
+  "player_count_tested": 0,
+  "observed_udp_bindings": [
+    "0.0.0.0:7777",
+    "0.0.0.0:8177"
+  ],
+  "loopback_override_honored": false,
+  "probe_exit": 124,
+  "selected_log_lines": [
+    "[2026.11.28-22.12.25:932][  0]LogNetVersion: Set ProjectVersion to 0.95.30. Version Checksum will be recalculated on next use.",
+    "[2026.11.28-22.12.27:322][  0]LogTemp: Warning: SteamGameServer needs a server key to run",
+    "[2026.11.28-22.12.27:325][  0]LogTemp: SteamGameServer LogOnAnonymous",
+    "[2026.11.28-22.12.27:499][  0]PavlovOnlineLog: [EOS] Platform created!",
+    "[2026.11.28-22.12.28:468][  0]PavlovLog: Requstion build version to http://cdn.pavlov-vr.com/version/0.95.30",
+    "[2026.11.28-22.12.28:808][  0]LogNet: GameNetDriver IpNetDriver_0 IpNetDriver listening on port 7777",
+    "[2026.11.28-22.12.28:810][  0]PavlovLog: LoadComplete: 0.028707, /Game/Maps/ServerIdle",
+    "[2026.11.28-22.12.28:837][  1]PavlovLog: Build version asnwered with Succeeded and code: 404 data: <?xml version='1.0' encoding='UTF-8'?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>",
+    "[2026.11.28-22.12.29:379][ 44]PavlovLog: Steam Servers Connected",
+    "[2026.11.28-22.12.29:396][ 45]PavlovOnlineLog: [EOS SDK] LogEOSConnect: ConnectClientAuthTask Success",
+    "[2026.11.28-22.12.34:657][134]LogNet: GameNetDriver IpNetDriver_1 IpNetDriver listening on port 7777",
+    "[2026.11.28-22.12.34:712][134]PavlovLog: StartPlay was called",
+    "[2026.11.28-22.12.34:712][134]PavlovLog: LoadComplete: 4.218483, /Game/Maps/datacenter/datacenter"
+  ],
+  "limits": [
+    "No external discovery or player join tested",
+    "No Workshop content tested",
+    "No replacement backend implemented",
+    "No anti-cheat rejection observed; no anti-cheat bypass performed"
+  ]
+}

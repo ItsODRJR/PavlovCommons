@@ -1,0 +1,182 @@
+{
+  "appId": "622970",
+  "depotId": "622971",
+  "manifestId": "457406272852580371",
+  "files": [
+    {
+      "path": "Engine/Binaries/ThirdParty/OpenVR/OpenVRv1_0_16/linux64/libopenvr_api.so",
+      "bytes": 236848,
+      "sha1": "37f8706b127e650cf29503df3ff4fc2467d84999"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Linux/x86_64-unknown-linux-gnu/libApexCommon.so",
+      "bytes": 3352320,
+      "sha1": "6b8a0b77ad5b4b2e38777a8d61bb26adb1e157a1"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Linux/x86_64-unknown-linux-gnu/libApexFramework.so",
+      "bytes": 6636448,
+      "sha1": "058b4509970be506956c17bd3d2d794c44e35107"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Linux/x86_64-unknown-linux-gnu/libApexShared.so",
+      "bytes": 5588864,
+      "sha1": "81e40c0810c15732027fa86710d2165c322bfc58"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Linux/x86_64-unknown-linux-gnu/libAPEX_Clothing.so",
+      "bytes": 7384440,
+      "sha1": "eb03e35698c212014f211c368172821f452047f3"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Linux/x86_64-unknown-linux-gnu/libAPEX_Destructible.so",
+      "bytes": 8918832,
+      "sha1": "065e8a94700bf58644a385bcc1a27d96956beacb"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Linux/x86_64-unknown-linux-gnu/libAPEX_Legacy.so",
+      "bytes": 29045464,
+      "sha1": "134afe96071f3febe4262d17fc5c63c562c53456"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Linux/x86_64-unknown-linux-gnu/libNvParameterized.so",
+      "bytes": 2449704,
+      "sha1": "e478f9d1670797f256a98834542a4d213f7f127f"
+    },
+    {
+      "path": "Engine/Binaries/ThirdParty/PhysX3/Linux/x86_64-unknown-linux-gnu/libRenderDebug.so",
+      "bytes": 1452696,
+      "sha1": "8e1d68b7d98d5d1fb24b3464f97d78a13df2231e"
+    },
+    {
+      "path": "Engine/Source/ThirdParty/ResonanceAudioApi/lib/linux/libvraudio.so",
+      "bytes": 970617,
+      "sha1": "2107331fae08db968be12a90b447ae61874d0f6c"
+    },
+    {
+      "path": "installscript.vdf",
+      "bytes": 485,
+      "sha1": "c8afda207fab8f71d8d02a0cbd8e5225df9e594c"
+    },
+    {
+      "path": "Manifest_DebugFiles_Linux.txt",
+      "bytes": 162,
+      "sha1": "1af4bd1d22a4f640f0c573c8a35fbf5b47a5c8d0"
+    },
+    {
+      "path": "Manifest_NonUFSFiles_Linux.txt",
+      "bytes": 2404,
+      "sha1": "af2360ec2370680ead09b081c16e781fa943398c"
+    },
+    {
+      "path": "PavlovServer.sh",
+      "bytes": 348,
+      "sha1": "8ae223f81fb25f916f4ea15d0442c7cf9acfbf65"
+    },
+    {
+      "path": "Pavlov/Binaries/Linux/PavlovServer",
+      "bytes": 169973224,
+      "sha1": "a7517622a4d7cdaa2e3c1e311031aa7e57ea5e6d"
+    },
+    {
+      "path": "Pavlov/Binaries/Linux/steam_appid.txt",
+      "bytes": 6,
+      "sha1": "d6da0831d0aabed0c1c638bbb8004abeaacdf5ca"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/gamepad.json",
+      "bytes": 176,
+      "sha1": "a1a7b478d6c0cbf5e25c486ef2daf614d2f306fa"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/holographic_controller.json",
+      "bytes": 4983,
+      "sha1": "751481b9c1c838ab3c438eacff1261e171605149"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/holographic_controller_left.json",
+      "bytes": 4992,
+      "sha1": "8b2a648a699105745f9273bbdc14c0d5ffcd07e8"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/index_hmd.json",
+      "bytes": 189,
+      "sha1": "f58fa11c232cc46122824b6b4a91417a58000da1"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/knuckles.json",
+      "bytes": 6976,
+      "sha1": "b05295d241053c249d5d0b5b4b8c3ee76b1515f9"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/knuckles_left.json",
+      "bytes": 6986,
+      "sha1": "b356e18b9efe7ea4b06720e0d68269372a715bee"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/oculus_touch.json",
+      "bytes": 5059,
+      "sha1": "ae95589a5e69c82c09e1f215406ab134ed56cf9d"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/oculus_touch_left.json",
+      "bytes": 5066,
+      "sha1": "b82dc1ccd45b6e393e1a1efc994ee51b065b711c"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/steamvr_manifest.json",
+      "bytes": 9010,
+      "sha1": "5b2f5ae1bc09489cd4b2463549848068bb3c920e"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/vive.json",
+      "bytes": 169,
+      "sha1": "0981b264f07e82dbde81cf4b7762f11695888f79"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/vive_controller.json",
+      "bytes": 5100,
+      "sha1": "7fcbc8a06277a03a90cdebeaa58953a220d775d0"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/vive_controller_left.json",
+      "bytes": 5108,
+      "sha1": "72881bfce21d6f3956656f5419bbd2b4119bd05f"
+    },
+    {
+      "path": "Pavlov/Config/SteamVRBindings/vive_tracker.json",
+      "bytes": 1325,
+      "sha1": "0dff1e28ed160c0d809f149492b38752c2d390cc"
+    },
+    {
+      "path": "Pavlov/Content/BalancingTable.csv",
+      "bytes": 1104,
+      "sha1": "ab6cf351f84a3e85d0e111942ba3cfa23ec693ac"
+    },
+    {
+      "path": "Pavlov/Content/Paks/pakchunk0-LinuxServer.pak",
+      "bytes": 186074708,
+      "sha1": "5d854789f9dd8bb1a623f6e99569b35021000f2b"
+    },
+    {
+      "path": "Pavlov/Content/Paks/pakchunk1-LinuxServer.pak",
+      "bytes": 20235397,
+      "sha1": "30d58805c44e245086e21a19f9202b5a9fc66ccc"
+    },
+    {
+      "path": "Pavlov/Content/Paks/pakchunk2-LinuxServer.pak",
+      "bytes": 51597,
+      "sha1": "879249243511a33cffabdca5d5378031e99aed52"
+    },
+    {
+      "path": "Pavlov/Plugins/SteamVRInput/Source/ThirdParty/OpenVRSDK/bin/linux64/libopenvr_api.so",
+      "bytes": 303268,
+      "sha1": "f926021961c1eaa995ac55335b20adec805c1afe"
+    },
+    {
+      "path": "Pavlov/Plugins/Steamworks/ThirdParty/sdk/redistributable_bin/linux64/libsteam_api.so",
+      "bytes": 279829,
+      "sha1": "9a762eed0eea49fd9068d3515da29001ee4a11e2"
+    }
+  ]
+}

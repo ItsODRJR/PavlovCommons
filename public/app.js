@@ -1,0 +1,348 @@
+const app = document.querySelector("#app");
+const el = (tag, text, cls) => {
+  const n = document.createElement(tag);
+  if (text !== undefined) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+};
+const link = (text, url) => {
+  const a = el("a", text);
+  a.href = url;
+  return a;
+};
+async function api(path, method = "GET", body) {
+  const r = await fetch("/api" + path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const v = await r.json();
+  if (!r.ok) throw Error(v.error);
+  return v;
+}
+const when = (t) => (t ? new Date(t).toLocaleString() : "Never");
+function message(e) {
+  document.querySelector("#message").textContent = e.message || e;
+}
+function button(text, fn, cls) {
+  const b = el("button", text, cls);
+  b.type = "button";
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await fn();
+    } catch (e) {
+      message(e);
+    } finally {
+      b.disabled = false;
+    }
+  };
+  return b;
+}
+function heading(title, sub) {
+  app.replaceChildren(
+    el("div", "COMMUNITY NETWORK / CLASSIC PCVR", "eyebrow"),
+    el("h1", title),
+    el("p", sub),
+    el("div", "", "muted"),
+  );
+  const m = el("p");
+  m.id = "message";
+  m.role = "status";
+  app.append(m);
+}
+function details(s) {
+  const box = el("section", undefined, "card");
+  box.append(
+    el(
+      "div",
+      s.telemetry.source === "simulator"
+        ? "SIMULATED TELEMETRY · NO GAME TEST"
+        : "HOST TELEMETRY",
+      "eyebrow",
+    ),
+    el("h2", s.name),
+  );
+  for (const t of [
+    "Agent: " + s.agentStatus,
+    "Game: " + s.gameStatus,
+    "Join: unverified",
+  ])
+    box.append(el("span", t, "tag"));
+  const dl = el("dl");
+  for (const [k, v] of Object.entries({
+    "Required build": s.requiredBuild,
+    "Client launch evidence": s.launch ? s.launch.status + " - " + s.launch.scope : "Unknown",
+    Address: s.address,
+    "Operator region": s.region || "Unknown",
+    "Configured capacity": s.capacity ?? "Unknown",
+    "Last report": when(s.lastReport),
+    "Last reported map": s.telemetry.currentMap || "Unknown",
+    "Last player count": s.telemetry.players ?? "Unknown",
+    "Reported build": s.telemetry.build || "Unknown",
+  })) {
+    dl.append(el("dt", k), el("dd", String(v)));
+  }
+  if (s.isOwnerPreview)
+    box.append(
+      el(
+        "p",
+        "Private saved-draft preview. Publish to update what players see.",
+        "muted",
+      ),
+    );
+  box.append(
+    dl,
+    el("p", s.join.reason, "notice"),
+    el(
+      "h3",
+      s.isOwnerPreview ? "Saved draft rotation" : "Published Workshop rotation",
+    ),
+  );
+  const list = el("ol");
+  for (const m of s.rotation) {
+    const li = el("li");
+    li.append(
+      link(m.title, m.url),
+      el(
+        "div",
+        `Workshop ${m.id} · ${m.mode} · ${m.verification} · availability ${m.availability} (${m.availabilitySource || "unknown"})`,
+        "muted",
+      ),
+    );
+    if (m.availabilityReason) li.append(el("p", m.availabilityReason, "muted"));
+    li.append(
+      el(
+        "div",
+        `Host installation: ${m.installedOnHost || "unknown"} · Player installation: ${m.installedOnPlayer || "unknown"} · Match load: ${m.loadedInMatch || "not-tested"}`,
+        "muted",
+      ),
+    );
+    list.append(li);
+  }
+  box.append(list);
+  if (!s.rotation.length) box.append(el("p", "No rotation published."));
+  box.append(
+    el(
+      "p",
+      "Steam items may be private or removed. Listed items have not been live-loaded. Obtain content through Steam; this directory does not deploy maps.",
+      "muted",
+    ),
+  );
+  return box;
+}
+async function directory() {
+  heading(
+    "Find your next server.",
+    "A home for independently hosted Pavlov Update 28 servers and their original Steam Workshop rotations.",
+  );
+  app.append(
+    el(
+      "div",
+      "Client launch and server joining are checked separately. Read each listing's compatibility status; an online report does not prove players can join.",
+      "notice",
+    ),
+  );
+  const grid = el("div", undefined, "grid");
+  app.append(grid);
+  async function refresh() {
+    const servers = await api("/servers");
+    grid.replaceChildren();
+    for (const s of servers) {
+      const c = el("article", undefined, "card");
+      c.append(
+        el(
+          "span",
+          s.telemetry.source === "simulator" ? "SIMULATOR" : "COMMUNITY HOST",
+          "eyebrow",
+        ),
+        el("h2", s.name),
+        el("span", "Agent: " + s.agentStatus, "tag"),
+        el("span", "Game: " + s.gameStatus, "tag"),
+        el("p", s.rotation.length + " Workshop maps · Join unverified"),
+        link("View server & rotation →", "/servers/" + s.id),
+      );
+      grid.append(c);
+    }
+    if (!servers.length)
+      grid.append(
+        el("p", "No published servers yet. Register one at the operator desk."),
+      );
+  }
+  await refresh();
+  setInterval(() => refresh().catch(message), 5000);
+}
+function input(form, label, value = "", type = "text") {
+  const l = el("label", label),
+    i = el(type === "textarea" ? "textarea" : "input");
+  if (type !== "textarea") i.type = type;
+  i.value = value;
+  l.append(i);
+  form.append(l);
+  return i;
+}
+async function operator() {
+  heading(
+    "Operator desk.",
+    "Register a stable listing, preview your Workshop rotation, and enroll your own host.",
+  );
+  const auth = el("form", undefined, "card");
+  const email = input(auth, "Email", "", "email"),
+    pass = input(auth, "Password (at least 12 characters)", "", "password");
+  auth.append(
+    button("Sign in", () => login("/login")),
+    button("Create account", () => login("/signup"), "secondary"),
+  );
+  auth.onsubmit = (e) => e.preventDefault();
+  app.append(auth);
+  async function login(path) {
+    await api(path, "POST", { email: email.value, password: pass.value });
+    await load();
+  }
+  const workspace = el("div");
+  app.append(workspace);
+  async function load() {
+    const servers = await api("/mine");
+    auth.hidden = true;
+    workspace.replaceChildren(
+      button(
+        "Sign out",
+        async () => {
+          await api("/logout", "POST", {});
+          location.reload();
+        },
+        "secondary",
+      ),
+    );
+    const form = el("form", undefined, "card"),
+      name = input(form, "Server name"),
+      address = input(form, "Public address (display only)");
+    const versionLabel=el("label","Game build"),version=el("select");
+    for(const [value,title] of [["update28","Update 28 — Recommended"],["update22","Update 22 — Classic"]]){const option=el("option",title);option.value=value;version.append(option);}
+    versionLabel.append(version);form.append(versionLabel);
+    form.onsubmit = (e) => e.preventDefault();
+    form.append(
+      button("Register draft", async () => {
+        await api("/servers", "POST", {
+          name: name.value,
+          address: address.value,
+          gameBuild: version.value,
+        });
+        await load();
+      }),
+    );
+    workspace.append(form);
+    for (const s of servers) {
+      const card = details(s),
+        form = el("form");
+      form.onsubmit = (e) => e.preventDefault();
+      const n = input(form, "Listing name", s.name),
+        a = input(form, "Public address", s.address),
+        rotation = input(
+          form,
+          "Rotation — one Workshop ID | title | mode per line",
+          s.rotation.map((m) => `${m.id} | ${m.title} | ${m.mode}`).join("\n"),
+          "textarea",
+        );
+      const preview = el("div");
+      form.append(
+        button("Save draft & preview", async () => {
+          const maps = rotation.value.trim()
+            ? rotation.value
+                .trim()
+                .split("\n")
+                .map((line) => {
+                  const [id, title, mode] = line
+                    .split("|")
+                    .map((v) => v.trim());
+                  return { id, title, mode };
+                })
+            : [];
+          const updated = await api("/servers/" + s.id, "PATCH", {
+            name: n.value,
+            address: a.value,
+            rotation: maps,
+          });
+          preview.replaceChildren(details(updated));
+        }),
+        button(
+          "Publish saved draft",
+          async () => {
+            await api("/servers/" + s.id, "PATCH", { published: true });
+            await load();
+          },
+          "secondary",
+        ),
+        button(
+          "Unpublish listing",
+          async () => {
+            await api("/servers/" + s.id, "PATCH", { published: false });
+            await load();
+          },
+          "secondary",
+        ),
+        button(
+          "Issue / rotate enrollment",
+          async () => {
+            const v = await api("/servers/" + s.id + "/enrollment", "POST", {});
+            preview.replaceChildren(
+              el(
+                "p",
+                "Previous agent credential invalidated immediately. Enroll within ten minutes. Keep this one-time code private.",
+              ),
+              el("pre", v.code),
+              el(
+                "p",
+                "On Linux: python3 agent/agent.py --directory https://YOUR-DIRECTORY --config agent-config.json --enroll",
+              ),
+            );
+          },
+          "secondary",
+        ),
+        button(
+          "Revoke agent",
+          async () => {
+            await api("/servers/" + s.id + "/revoke", "POST", {});
+            preview.replaceChildren(
+              el("p", "Agent revoked. Future reports are rejected."),
+            );
+          },
+          "secondary",
+        ),
+        link("Shareable page / private preview", "/servers/" + s.id),
+        el(
+          "p",
+          s.published ? "Published" : "Draft — visible only to you",
+          "muted",
+        ),
+        preview,
+      );
+      card.append(form);
+      workspace.append(card);
+    }
+  }
+  try {
+    await load();
+  } catch (e) {
+    if (e.message !== "Sign in required") message(e);
+  }
+}
+async function page(id) {
+  heading(
+    "Server field notes.",
+    "Reported status, published rotation, and explicit connection compatibility.",
+  );
+  const box = el("div");
+  app.append(box);
+  async function refresh() {
+    box.replaceChildren(details(await api("/servers/" + id)));
+  }
+  await refresh();
+  setInterval(() => refresh().catch(message), 5000);
+}
+(location.pathname === "/operator"
+  ? operator()
+  : location.pathname.startsWith("/servers/")
+    ? page(location.pathname.split("/")[2])
+    : directory()
+).catch(message);

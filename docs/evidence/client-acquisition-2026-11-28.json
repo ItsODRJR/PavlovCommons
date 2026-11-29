@@ -1,0 +1,47 @@
+{
+  "date": "2026-11-28",
+  "acquisition": "live-tested",
+  "method": "Owner-authenticated official Steam console download_depot 555160 555161 2934106283677526882",
+  "appId": "555160",
+  "depotId": "555161",
+  "targetBuildId": "8076838",
+  "manifestId": "2934106283677526882",
+  "completionEvidence": "[2026-11-28 18:19:54] Depot download complete : \"<Steam content>/app_555160/depot_555161\" (manifest 2934106283677526882) ",
+  "fileCount": 212,
+  "bytesOnDiskFiles": 62754833589,
+  "fingerprints": [
+    {
+      "file": "Pavlov.exe",
+      "bytes": 1604584,
+      "sha256": "96d58f6fc0801276a200b8ebac09afcfe1ad866452ffe3836938af26bd1a2ed8"
+    },
+    {
+      "file": "Pavlov/Binaries/Win64/Pavlov-Win64-Shipping.exe",
+      "bytes": 55934464,
+      "sha256": "46c115f1b065f34e11a3edbc9b966fe4a3092d60ed6bd04afc48389dd51e8b9c"
+    },
+    {
+      "file": "installscript.vdf",
+      "bytes": 632,
+      "sha256": "8ceae4e2a35179ee666106b84761db0402b2d2d45d17d0676f60cb4a90d43ef5"
+    }
+  ],
+  "prerequisites": [
+    {
+      "exitCode": 0,
+      "component": "UE4Prereq",
+      "signature": "Valid",
+      "source": "Original Steam depot bundle"
+    },
+    {
+      "exitCode": 0,
+      "product": "552218d3c5fa45e28c7572144e7aaffe",
+      "signature": "Valid",
+      "component": "EasyAntiCheatEOS",
+      "source": "Original Steam depot bundle"
+    }
+  ],
+  "supportedSteamLaunch": "blocked - separate-location launch unverified",
+  "vrLaunch": "blocked - last SteamVR result Hmd Not Found (108)",
+  "multiplayerJoin": "blocked - no player connection test"
+}

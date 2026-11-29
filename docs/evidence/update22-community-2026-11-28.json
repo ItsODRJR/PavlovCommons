@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-28",
+  "timezone": "America/Chicago",
+  "supersedes": "Earlier claims that script warnings alone prove the entire Update 22 TTT server is permanently stalled",
+  "client": {"appId":"555160","depotId":"555161","manifestId":"5248439082244650066","originalBinary":true},
+  "server": {"appId":"622970","depotId":"622971","manifestId":"7227586504867893056","sha256":"6f4a36d6d9571d61905710d0ec577c84268e6f3031fdb5e5cbc423c90fdc995d","originalBinary":true,"gamePort":7788},
+  "map": {
+    "itemId":"1773275497",
+    "contentId":"5120556982375226963",
+    "revision":"September 4, 2019 Central",
+    "linuxSha256":"06384e77d7757096fc3147bca0713e5fd61112a9c9ae69762906dba65891435b",
+    "windowsSha256":"0866727073544e1b0a0b8b94bf683ed88ab76d3dd41dc6babc45621d7c7278fe",
+    "setup":"Manually installed original Steam-downloaded historical map packages on both client and server; current client hash checked before launch"
+  },
+  "tests": {
+    "clientLaunch":{"status":"live-tested","evidence":"Corrected launcher selected Update 22 and launched its original executable with real Steam app context, without a command-line INI override"},
+    "serverStartup":{"status":"live-tested","evidence":"Original server process reached StartPlay on the selected map and remained running"},
+    "communityDiscovery":{"status":"live-tested","evidence":"Quoted MasterServerUrl in native Game.ini; native client GET /v1/servers at 2026-11-29T04:49:23.061Z; tester selected U22 listing","windowsDirectoryPort":3111,"linuxMonitorPort":3112},
+    "connection":{"status":"live-tested","scope":"One local player through the native Community Servers listing","evidence":"Server Join succeeded at 2026-11-29T04:49:25.896Z; tester confirmed connected and moving for at least 30 seconds"},
+    "workshopLoading":{"status":"live-tested","scope":"The manually installed September 2019 map loaded for one local client; automatic historical Workshop acquisition was not tested"},
+    "fullTttRound":{"status":"blocked","reason":"No multi-player TTT round attempted; SelectedSpecialRoundWeapon empty-array script warnings remain"},
+    "twoMachineMatch":{"status":"blocked","reason":"A second independent player/machine has not participated"},
+    "rotationAndReconnect":{"status":"blocked","reason":"No map change and player reconnect attempted"},
+    "steamAuthentication":{"status":"blocked","reason":"Server Steam initialization remains unsuccessful; a Join succeeded log is not proof of Steam authentication; directory does not fabricate authentication success"}
+  },
+  "verification":{"launcherSelfTest":"passed","directoryTests":"Update 21 and 22 isolated discovery state, expiry, unsupported authentication rejection, and secret-value log exclusion passed"},
+  "leftRunning":{"update21":true,"update22":true,"cookingConfigurationChanged":false},
+  "privateEvidence":[".local/legacy22-requests.jsonl",".local/update22-server/Pavlov/Saved/Logs/Pavlov.log",".local/update22-ttt-process.json"]
+}

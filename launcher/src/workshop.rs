@@ -1,0 +1,622 @@
+use crate::{backend::*, model::*};
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::mpsc::Sender,
+    time::{Duration, Instant},
+};
+
+pub fn item_id(input: &str) -> Result<String> {
+    let id = if input.trim().starts_with("https://") {
+        let u = reqwest::Url::parse(input.trim())?;
+        ensure!(
+            u.host_str() == Some("steamcommunity.com")
+                && u.username().is_empty()
+                && u.password().is_none()
+                && u.port().is_none()
+                && matches!(
+                    u.path(),
+                    "/sharedfiles/filedetails/" | "/workshop/filedetails/"
+                ),
+            "Paste a Steam Workshop map link or its item number."
+        );
+        let ids: Vec<_> = u
+            .query_pairs()
+            .filter(|(k, _)| k == "id")
+            .map(|(_, v)| v.to_string())
+            .collect();
+        ensure!(ids.len() == 1, "This map link needs one item number.");
+        ids[0].clone()
+    } else {
+        input.trim().into()
+    };
+    let number = id
+        .parse::<u64>()
+        .context("Paste a Steam Workshop link or item number.")?;
+    ensure!(
+        number > 0 && number < u64::MAX && number.to_string() == id,
+        "Invalid Workshop item number."
+    );
+    Ok(id)
+}
+pub fn page(id: &str) -> Result<String> {
+    Ok(format!(
+        "https://steamcommunity.com/sharedfiles/filedetails/?id={}",
+        item_id(id)?
+    ))
+}
+pub fn library() -> Vec<MapItem> {
+    if let Ok(maps) = load(&root().join("maps.json")) {
+        return maps;
+    }
+    let old: Vec<Value> =
+        load(&data_root().join("WorkshopLibrary/library.json")).unwrap_or_default();
+    old.iter()
+        .filter_map(|m| {
+            let id = item_id(m["Id"].as_str()?).ok()?;
+            let mut map = MapItem {
+                id,
+                title: m["Title"].as_str().unwrap_or("Workshop map").into(),
+                availability: "Saved map".into(),
+                versions: Vec::new(),
+                ..Default::default()
+            };
+            if let Ok(h) = load::<Value>(
+                &data_root()
+                    .join("WorkshopLibrary/history")
+                    .join(format!("{}.json", map.id)),
+            ) {
+                let _ = merge_history(&mut map, &h);
+            }
+            Some(map)
+        })
+        .collect()
+}
+#[derive(Clone, Debug)]
+pub struct SearchPage {
+    pub items: Vec<MapItem>,
+    pub page: u32,
+    pub total_pages: Option<u32>,
+    pub total_count: Option<u64>,
+}
+pub fn search(query: &str, page: u32) -> Result<SearchPage> {
+    ensure!(
+        query.len() <= 120 && page > 0 && page < 10001,
+        "Use a shorter map search."
+    );
+    let mut u = reqwest::Url::parse("https://steamcommunity.com/workshop/browse/")?;
+    u.query_pairs_mut().extend_pairs([
+        ("appid", "555160"),
+        ("searchtext", query),
+        (
+            "browsesort",
+            if query.is_empty() {
+                "trend"
+            } else {
+                "textsearch"
+            },
+        ),
+        ("section", "readytouseitems"),
+        ("p", &page.to_string()),
+        ("numperpage", "30"),
+        ("l", "english"),
+    ]);
+    let html = http()?.get(u).send()?.error_for_status()?.text()?;
+    ensure!(
+        html.len() < 4_000_000,
+        "Steam returned too much map data. Try again."
+    );
+    let mut items = parse_search(&html)?;
+    enrich_page(&mut items);
+    Ok(SearchPage {
+        items,
+        page,
+        total_pages: summary_number(&html, "total_pages").and_then(|v| v.try_into().ok()),
+        total_count: summary_number(&html, "total_count"),
+    })
+}
+fn summary_number(html: &str, key: &str) -> Option<u64> {
+    let index = html.find(key)? + key.len();
+    let tail = &html[index..html.len().min(index + 40)];
+    let start = tail.find(|c: char| c.is_ascii_digit())?;
+    let end = tail[start..]
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(tail.len() - start)
+        + start;
+    tail[start..end].parse().ok()
+}
+pub fn parse_search(html: &str) -> Result<Vec<MapItem>> {
+    let doc = scraper::Html::parse_document(html);
+    let selector = scraper::Selector::parse("a[href]").unwrap();
+    let title_selector = scraper::Selector::parse("img[alt], .workshopItemTitle").unwrap();
+    let mut seen = BTreeSet::new();
+    let mut result = Vec::new();
+    for a in doc.select(&selector) {
+        let href = a.value().attr("href").unwrap_or("");
+        if !href.starts_with("https://steamcommunity.com/sharedfiles/filedetails/?id=") {
+            continue;
+        }
+        let Ok(id) = item_id(href) else { continue };
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let nested = a.select(&title_selector).next();
+        let title = nested
+            .map(|n| {
+                n.value()
+                    .attr("alt")
+                    .map(String::from)
+                    .unwrap_or_else(|| n.text().collect::<String>())
+            })
+            .unwrap_or_else(|| a.text().collect::<String>())
+            .trim()
+            .to_string();
+        if title.is_empty() {
+            seen.remove(&id);
+            continue;
+        }
+        result.push(MapItem {
+            id,
+            title: title.chars().take(150).collect(),
+            availability: "On Steam Workshop".into(),
+            versions: vec![],
+            ..Default::default()
+        });
+        if result.len() == 30 {
+            break;
+        }
+    }
+    if result.is_empty()
+        && !html.contains("No items")
+        && !html.contains("No results")
+        && !html.contains("\"total_count\":0")
+    {
+        bail!("Steam's map search is temporarily unavailable. Try a map link instead.")
+    }
+    Ok(result)
+}
+pub fn metadata(id: &str) -> Result<MapItem> {
+    let id = item_id(id)?;
+    let v: Value = http()?
+        .post("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/")
+        .form(&[("itemcount", "1"), ("publishedfileids[0]", id.as_str())])
+        .send()?
+        .error_for_status()?
+        .json()?;
+    from_record(&v["response"]["publishedfiledetails"][0], &id)
+}
+fn from_record(m: &Value, id: &str) -> Result<MapItem> {
+    ensure!(
+        m["result"] == 1,
+        "This map is private, removed, or unavailable on Steam."
+    );
+    ensure!(
+        m["consumer_app_id"].as_u64() == Some(555160) && m["publishedfileid"].as_str() == Some(id),
+        "This item is not a Pavlov Workshop map."
+    );
+    ensure!(
+        m["banned"] != true && m["visibility"] != 2,
+        "This map is unavailable."
+    );
+    let versions = m["hcontent_file"]
+        .as_str()
+        .and_then(|v| item_id(v).ok())
+        .map(|id| {
+            vec![MapVersion {
+                content_id: id,
+                timestamp: m["time_updated"].as_i64().unwrap_or(0),
+                folder: None,
+            }]
+        })
+        .unwrap_or_default();
+    Ok(MapItem {
+        id: id.into(),
+        title: m["title"].as_str().unwrap_or("Workshop map").into(),
+        availability: "Available on Steam".into(),
+        preview_url: m["preview_url"].as_str().map(String::from),
+        description: plain_description(m["description"].as_str().unwrap_or("")),
+        author_id: m["creator"].as_str().map(String::from),
+        created_at: m["time_created"].as_i64(),
+        updated_at: m["time_updated"].as_i64(),
+        file_size: m["file_size"]
+            .as_u64()
+            .or_else(|| m["file_size"].as_str().and_then(|s| s.parse().ok())),
+        tags: m["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t["tag"].as_str().map(String::from))
+            .take(12)
+            .collect(),
+        versions,
+        ..Default::default()
+    })
+}
+fn enrich_page(items: &mut [MapItem]) {
+    if items.is_empty() {
+        return;
+    }
+    let mut form = vec![("itemcount".to_string(), items.len().to_string())];
+    for (i, m) in items.iter().enumerate() {
+        form.push((format!("publishedfileids[{i}]"), m.id.clone()));
+    }
+    let result = (|| -> Result<Value> {
+        Ok(http()?
+            .post("https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/")
+            .form(&form)
+            .send()?
+            .error_for_status()?
+            .json()?)
+    })();
+    if let Ok(v) = result {
+        if let Some(records) = v["response"]["publishedfiledetails"].as_array() {
+            for map in items {
+                if let Some(r) = records
+                    .iter()
+                    .find(|r| r["publishedfileid"].as_str() == Some(map.id.as_str()))
+                {
+                    if let Ok(full) = from_record(r, &map.id) {
+                        *map = full;
+                    }
+                }
+            }
+        }
+    }
+}
+pub fn merge_history(map: &mut MapItem, h: &Value) -> Result<()> {
+    ensure!(
+        h["itemId"].as_str() == Some(&map.id)
+            && h["historyResult"] == "OK"
+            && h["complete"] == true,
+        "Steam could not return complete versions for this map."
+    );
+    let changes = h["changes"]
+        .as_array()
+        .context("Map versions unavailable")?;
+    ensure!(
+        changes.len() <= 2000 && h["total"].as_u64() == Some(changes.len() as u64),
+        "Steam returned incomplete map history. Try again."
+    );
+    let mut versions = map.versions.clone();
+    for c in changes {
+        let Some(raw) = c["manifestId"].as_str() else {
+            continue;
+        };
+        let Ok(id) = item_id(raw) else { continue };
+        let time = c["timestamp"].as_i64().unwrap_or(0);
+        if let Some(v) = versions.iter_mut().find(|v| v.content_id == id) {
+            if time > 0 && (v.timestamp == 0 || time < v.timestamp) {
+                v.timestamp = time;
+            }
+        } else {
+            versions.push(MapVersion {
+                content_id: id,
+                timestamp: time,
+                folder: None,
+            })
+        }
+    }
+    versions.sort_by_key(|v| std::cmp::Reverse(v.timestamp));
+    map.versions = versions;
+    Ok(())
+}
+pub fn versions(s: &Settings, map: &MapItem, force: bool) -> Result<MapItem> {
+    versions_prepared(s, map, force, metadata(&map.id)?)
+}
+pub fn versions_prepared(
+    s: &Settings,
+    map: &MapItem,
+    force: bool,
+    mut candidate: MapItem,
+) -> Result<MapItem> {
+    // Saved downloads survive refreshed metadata and history.
+    for v in &map.versions {
+        if let Some(found) = candidate
+            .versions
+            .iter_mut()
+            .find(|x| x.content_id == v.content_id)
+        {
+            found.folder = v.folder.clone()
+        } else {
+            candidate.versions.push(v.clone())
+        }
+    }
+    let cache = root()
+        .join("History")
+        .join(format!("{}.json", item_id(&map.id)?));
+    if !force {
+        if let Ok(h) = load::<Value>(&cache) {
+            if merge_history(&mut candidate, &h).is_ok() {
+                return Ok(candidate);
+            }
+        }
+    }
+    let default = std::env::current_exe()?
+        .parent()
+        .unwrap()
+        .join("WorkshopHistory/PavlovWorkshopHistory.exe");
+    let helper = s.history_helper.as_ref().unwrap_or(&default);
+    if !helper.is_file() {
+        let old = data_root()
+            .join("WorkshopLibrary/history")
+            .join(format!("{}.json", map.id));
+        if let Ok(h) = load::<Value>(&old) {
+            merge_history(&mut candidate, &h)?;
+            return Ok(candidate);
+        }
+        ensure!(
+            !candidate.versions.is_empty(),
+            "Older versions need the WorkshopHistory folder included with the launcher."
+        );
+        return Ok(candidate);
+    }
+    fs::create_dir_all(cache.parent().unwrap())?;
+    let pending = cache.with_extension(format!("{}.pending", uuid::Uuid::new_v4()));
+    let mut child = hidden(Command::new(helper).arg(item_id(&map.id)?).arg(&pending))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    let start = Instant::now();
+    loop {
+        if let Some(exit) = child.try_wait()? {
+            ensure!(
+                exit.success(),
+                "Steam could not load older versions. Your saved maps are safe."
+            );
+            break;
+        }
+        if start.elapsed() > Duration::from_secs(75) {
+            let _ = child.kill();
+            bail!("Steam's version lookup timed out. Try again.")
+        }
+        std::thread::sleep(Duration::from_millis(100))
+    }
+    let h: Value = load(&pending)?;
+    merge_history(&mut candidate, &h)?;
+    save(&cache, &h)?;
+    let _ = fs::remove_file(pending);
+    Ok(candidate)
+}
+fn plain_description(value: &str) -> String {
+    let mut tag = false;
+    let mut out = String::new();
+    for c in value.chars() {
+        if c == '[' {
+            tag = true;
+            continue;
+        }
+        if c == ']' && tag {
+            tag = false;
+            continue;
+        }
+        if !tag {
+            out.push(c);
+        }
+        if out.len() > 3500 {
+            break;
+        }
+    }
+    out.trim().into()
+}
+pub fn preview(url: &str) -> Result<eframe::egui::ColorImage> {
+    use std::io::Read;
+    let u = reqwest::Url::parse(url)?;
+    let host = u.host_str().unwrap_or("");
+    ensure!(
+        u.scheme() == "https"
+            && u.username().is_empty()
+            && u.password().is_none()
+            && (host == "images.steamusercontent.com"
+                || host == "steamuserimages-a.akamaihd.net"
+                || host == "steamusercontent-a.akamaihd.net"
+                || host.ends_with(".steamstatic.com")),
+        "This preview is not hosted on Steam's image service"
+    );
+    let response = http()?.get(u).send()?.error_for_status()?;
+    ensure!(
+        response.content_length().is_none_or(|n| n <= 8_000_000),
+        "Preview is too large"
+    );
+    let mut bytes = Vec::new();
+    response.take(8_000_001).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 8_000_000, "Preview is too large");
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(64_000_000);
+    reader.limits(limits);
+    let decoded = reader.decode()?.thumbnail(960, 540).to_rgba8();
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    Ok(eframe::egui::ColorImage::from_rgba_unmultiplied(
+        size,
+        decoded.as_raw(),
+    ))
+}
+pub fn download_map(
+    s: &Settings,
+    map: &MapItem,
+    v: &MapVersion,
+    notice: &Sender<String>,
+) -> Result<MapItem> {
+    let id = item_id(&map.id)?;
+    let content = item_id(&v.content_id)?;
+    let folder = s.library.join("Maps").join(&id).join(&content);
+    download(
+        s,
+        vec![
+            "-app".into(),
+            "555160".into(),
+            "-ugc".into(),
+            content.clone(),
+            "-qr".into(),
+            "-loginid".into(),
+            "554424".into(),
+        ],
+        &folder,
+        notice,
+    )?;
+    ensure!(
+        folder.join("WindowsNoEditor.pak").is_file() || folder.join("LinuxServer.pak").is_file(),
+        "Steam did not return a usable Pavlov map package."
+    );
+    let mut hashes = BTreeMap::new();
+    for file in ["WindowsNoEditor.pak", "LinuxServer.pak", "metadata.json"] {
+        let p = folder.join(file);
+        if p.is_file() {
+            hashes.insert(file, sha256(&p)?);
+        }
+    }
+    save(
+        &folder.join("commons-map.json"),
+        &json!({"item":id,"content":content,"files":hashes}),
+    )?;
+    let mut result = map.clone();
+    let current = result
+        .versions
+        .iter_mut()
+        .find(|x| x.content_id == content)
+        .context("Map version changed; refresh and try again")?;
+    current.folder = Some(folder);
+    Ok(result)
+}
+pub fn validate_map(v: &MapVersion) -> Result<PathBuf> {
+    let folder = v.folder.as_ref().context("Download this version first.")?;
+    let receipt: Value =
+        load(&folder.join("commons-map.json")).context("This map needs to be downloaded again.")?;
+    ensure!(
+        receipt["content"].as_str() == Some(&v.content_id),
+        "The map download does not match the selected version."
+    );
+    for (name, hash) in receipt["files"]
+        .as_object()
+        .context("Map verification missing")?
+    {
+        ensure!(
+            ["WindowsNoEditor.pak", "LinuxServer.pak", "metadata.json"].contains(&name.as_str()),
+            "Unexpected map file"
+        );
+        ensure!(
+            sha256(&folder.join(name))? == hash.as_str().unwrap_or(""),
+            "This map download needs repair. Download it again."
+        );
+    }
+    Ok(folder.clone())
+}
+pub fn steam_libraries() -> Vec<PathBuf> {
+    let steam = std::env::var_os("PROGRAMFILES(X86)")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("C:/Program Files (x86)"))
+        .join("Steam");
+    let mut libs = vec![steam.clone()];
+    if let Ok(text) = fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")) {
+        for l in text.lines() {
+            let parts: Vec<_> = l.split('"').collect();
+            if parts.get(1) == Some(&"path") {
+                if let Some(p) = parts.get(3) {
+                    libs.push(PathBuf::from(p.replace("\\\\", "\\")))
+                }
+            }
+        }
+    }
+    libs.sort();
+    libs.dedup();
+    libs
+}
+pub fn activate(maps: &[MapItem], selection: &BTreeMap<String, String>) -> Result<()> {
+    for (id, content) in selection {
+        let map = maps
+            .iter()
+            .find(|m| &m.id == id)
+            .context("A selected map is missing from your library")?;
+        let v = map
+            .versions
+            .iter()
+            .find(|v| &v.content_id == content)
+            .context("The selected map version is unavailable")?;
+        let source = validate_map(v)?;
+        ensure!(
+            source.join("WindowsNoEditor.pak").is_file(),
+            "This version does not include a Windows player map."
+        );
+        let target=steam_libraries().iter().map(|s|s.join("steamapps/workshop/content/555160").join(id)).find(|p|p.is_dir()).context("Subscribe to this map in Steam once, then choose Play again. Steam must know where this Workshop item is installed.")?;
+        let backup = root()
+            .join("MapBackups")
+            .join(id)
+            .join(chrono::Utc::now().format("%Y%m%dT%H%M%S").to_string());
+        for file in ["WindowsNoEditor.pak", "LinuxServer.pak", "metadata.json"] {
+            let from = source.join(file);
+            let dest = target.join(file);
+            if !from.is_file() {
+                continue;
+            }
+            if dest.is_file() && sha256(&from)? == sha256(&dest)? {
+                continue;
+            }
+            fs::create_dir_all(&backup)?;
+            if dest.is_file() {
+                fs::copy(&dest, backup.join(file))?;
+            }
+            fs::copy(&from, &dest)?;
+            ensure!(
+                sha256(&from)? == sha256(&dest)?,
+                "The map could not be installed. Try again."
+            );
+        }
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn unavailable_or_unrelated_items_do_not_become_maps() {
+        assert!(from_record(&json!({"result":9}), "123").is_err());
+        assert!(
+            from_record(
+                &json!({"result":1,"publishedfileid":"123","consumer_app_id":440}),
+                "123"
+            )
+            .is_err()
+        );
+        let map = from_record(&json!({"result":1,"publishedfileid":"123","consumer_app_id":555160,"title":"Town","preview_url":"https://images.steamusercontent.com/image/a","time_created":10,"time_updated":20,"description":"[b]A town[/b]","tags":[{"tag":"TTT"}]}), "123").unwrap();
+        assert_eq!(map.updated_at, Some(20));
+        assert_eq!(map.description, "A town");
+        assert_eq!(map.tags, vec!["TTT"]);
+        assert!(preview("http://127.0.0.1/test").is_err());
+        assert!(preview("https://example.com/image.jpg").is_err());
+    }
+    #[test]
+    fn rejects_wrong_sites_and_argument_injection() {
+        assert!(item_id("123 -dir C:/").is_err());
+        assert!(item_id("https://example.com/sharedfiles/filedetails/?id=123").is_err());
+        assert_eq!(
+            item_id("https://steamcommunity.com/sharedfiles/filedetails/?id=1773275497").unwrap(),
+            "1773275497"
+        );
+    }
+    #[test]
+    fn no_date_can_be_silently_substituted() {
+        let mut m = MapItem {
+            id: "123".into(),
+            title: "Map".into(),
+            availability: String::new(),
+            versions: vec![],
+            ..Default::default()
+        };
+        let h = json!({"itemId":"999","historyResult":"OK","complete":true,"total":0,"changes":[]});
+        assert!(merge_history(&mut m, &h).is_err());
+        assert!(m.versions.is_empty());
+    }
+    #[test]
+    fn search_decodes_titles_and_deduplicates() {
+        let m=parse_search("<a href='https://steamcommunity.com/sharedfiles/filedetails/?id=123'><img alt='Town &amp; Friends'></a><a href='https://steamcommunity.com/sharedfiles/filedetails/?id=123'>Duplicate</a>").unwrap();
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].title, "Town & Friends");
+        assert!(parse_search("<h1>Sign in</h1>").is_err());
+    }
+}

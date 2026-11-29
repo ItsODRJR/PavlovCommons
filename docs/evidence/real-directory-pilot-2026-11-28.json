@@ -1,0 +1,115 @@
+{
+  "kind": "real server -> localhost RCON -> agent -> directory",
+  "listingId": "45811c03-4769-4bec-847f-2c38e7c30ad3",
+  "live": {
+    "id": "45811c03-4769-4bec-847f-2c38e7c30ad3",
+    "name": "Update 28 real-server pilot",
+    "address": "Local WSL pilot \u00e2\u20ac\u201d external connection unverified",
+    "requiredBuild": "Original PCVR Update 28 \u00e2\u20ac\u201d exact Steam BuildID unverified",
+    "published": true,
+    "rotation": [
+      {
+        "id": "1661803933",
+        "title": "Mirage \u00e2\u20ac\u201d listed only",
+        "mode": "SND",
+        "availability": "unknown",
+        "verification": "listed only",
+        "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=1661803933"
+      },
+      {
+        "id": "2252266456",
+        "title": "Laser Tag Small \u00e2\u20ac\u201d listed only",
+        "mode": "DM",
+        "availability": "unknown",
+        "verification": "listed only",
+        "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2252266456"
+      },
+      {
+        "id": "1758245796",
+        "title": "Workshop reference \u00e2\u20ac\u201d listed only",
+        "mode": "GUN",
+        "availability": "unknown",
+        "verification": "listed only",
+        "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=1758245796"
+      }
+    ],
+    "lastReport": 1795904774576,
+    "telemetry": {
+      "source": "rcon",
+      "gameStatus": "online",
+      "currentMap": "sand",
+      "players": 0,
+      "build": null
+    },
+    "isOwnerPreview": false,
+    "agentStatus": "reporting",
+    "gameStatus": "online",
+    "heartbeatTtlMs": 8000,
+    "join": {
+      "status": "blocked",
+      "instructions": null,
+      "reason": "No live-verified Update 28 join method. Reporting does not prove joinability."
+    }
+  },
+  "expired": {
+    "id": "45811c03-4769-4bec-847f-2c38e7c30ad3",
+    "name": "Update 28 real-server pilot",
+    "address": "Local WSL pilot \u00e2\u20ac\u201d external connection unverified",
+    "requiredBuild": "Original PCVR Update 28 \u00e2\u20ac\u201d exact Steam BuildID unverified",
+    "published": true,
+    "rotation": [
+      {
+        "id": "1661803933",
+        "title": "Mirage \u00e2\u20ac\u201d listed only",
+        "mode": "SND",
+        "availability": "unknown",
+        "verification": "listed only",
+        "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=1661803933"
+      },
+      {
+        "id": "2252266456",
+        "title": "Laser Tag Small \u00e2\u20ac\u201d listed only",
+        "mode": "DM",
+        "availability": "unknown",
+        "verification": "listed only",
+        "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=2252266456"
+      },
+      {
+        "id": "1758245796",
+        "title": "Workshop reference \u00e2\u20ac\u201d listed only",
+        "mode": "GUN",
+        "availability": "unknown",
+        "verification": "listed only",
+        "url": "https://steamcommunity.com/sharedfiles/filedetails/?id=1758245796"
+      }
+    ],
+    "lastReport": 1795904774576,
+    "telemetry": {
+      "source": "rcon",
+      "gameStatus": "online",
+      "currentMap": "sand",
+      "players": 0,
+      "build": null
+    },
+    "isOwnerPreview": false,
+    "agentStatus": "timed out",
+    "gameStatus": "unknown",
+    "heartbeatTtlMs": 8000,
+    "join": {
+      "status": "blocked",
+      "instructions": null,
+      "reason": "No live-verified Update 28 join method. Reporting does not prove joinability."
+    }
+  },
+  "nativeRotation": {
+    "before": "datacenter",
+    "after": "sand",
+    "status": "live-tested server side; no player reconnect tested"
+  },
+  "limitations": [
+    "One local WSL host",
+    "No player connection",
+    "Published Workshop items are listed only",
+    "No public join method verified"
+  ]
+}

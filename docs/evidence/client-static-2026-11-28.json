@@ -1,0 +1,55 @@
+{
+  "kind": "static inspection only",
+  "completeness": "not verified; executable presence does not establish a complete depot",
+  "fingerprints": [
+    {
+      "file": "Pavlov.exe",
+      "bytes": 1604584,
+      "sha256": "f7ca320fd71d65a25277cdd2944a1c2a01d9fd83908ea8c750fba732e8e64a3f"
+    },
+    {
+      "file": "Pavlov/Binaries/Win64/Pavlov-Win64-Shipping.exe",
+      "bytes": 55934464,
+      "sha256": "52c9553164b026405e028213404578d6b971edcff5acb0fbcb169840a0a17bf7"
+    }
+  ],
+  "installer_mentions_easy_anti_cheat": true,
+  "embedded_endpoint_candidates": [
+    "http://cdn.pavlov-vr.com/version/%s",
+    "http://ms.pavlov-vr.com:8000/v1/event",
+    "https://%s.playfabapi.com%s",
+    "https://pavlov-ms.vankrupt.com"
+  ],
+  "embedded_route_candidates": [
+    "/servers/v1/heartbeat",
+    "/servers/v1/list",
+    "/sessions/v1/cancel",
+    "/sessions/v1/create",
+    "/sessions/v1/join",
+    "/sessions/v1/server/report",
+    "/sessions/v1/status",
+    "/v1/gameserver/heartbeat/%s/%d",
+    "/v1/server/find/cancel/%s",
+    "/v1/server/get/full/%s",
+    "/v1/server/join/%s/%s",
+    "/v1/server/query/%s/%d/%s",
+    "/v1/server/ready/%s/%s",
+    "/v1/server/report/%s/%s/%s/%s/%s/%s/%d",
+    "/v1/servers",
+    "/v2/server/find/%s/%s/%s"
+  ],
+  "embedded_property_candidates": [
+    "FindServer",
+    "JoinServer",
+    "MasterServerSessionId",
+    "MasterServerURL",
+    "MasterServerUrl",
+    "RetrieveMasterServerSessionId"
+  ],
+  "limits": [
+    "Strings may be unused, generic engine code or obsolete paths.",
+    "No request methods, payloads, authentication requirements or responses inferred.",
+    "MasterServerURL is a candidate property, not a verified configuration override.",
+    "No game, anti-cheat, DNS, certificates or system trust settings changed."
+  ]
+}

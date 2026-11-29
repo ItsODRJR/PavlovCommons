@@ -1,0 +1,23 @@
+[Unit]
+Description=Pavlov community directory reporting agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=pavlov-directory
+Group=pavlov-directory
+WorkingDirectory=/var/lib/pavlov-directory-agent
+EnvironmentFile=/etc/pavlov-directory-agent.env
+ExecStart=/usr/bin/python3 /opt/pavlov-directory/agent/agent.py --directory ${DIRECTORY_URL} --config /var/lib/pavlov-directory-agent/agent-config.json --rcon
+Restart=on-failure
+RestartSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/pavlov-directory-agent
+
+[Install]
+WantedBy=multi-user.target

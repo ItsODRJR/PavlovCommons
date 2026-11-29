@@ -1,0 +1,1068 @@
+{
+  "appId": "555160",
+  "depotId": "555161",
+  "manifestId": "2934106283677526882",
+  "source": "Owner-authenticated Steam cached manifest",
+  "files": [
+    {
+      "path": "EasyAntiCheat\\EasyAntiCheat_EOS_Setup.exe",
+      "bytes": 595944,
+      "sha1": "06bac911926c6e19f84b96287c5455828cb9e550"
+    },
+    {
+      "path": "EasyAntiCheat\\Licenses\\Apache-2.0.txt",
+      "bytes": 11560,
+      "sha1": "47b573e3824cd5e02a1a3ae99e2735b49e0256e4"
+    },
+    {
+      "path": "EasyAntiCheat\\Licenses\\Licenses.txt",
+      "bytes": 8485,
+      "sha1": "77b906fecd8ebf0fea23d50146e10673aed3fc84"
+    },
+    {
+      "path": "EasyAntiCheat\\Licenses\\MIT.txt",
+      "bytes": 1093,
+      "sha1": "8ee873ff7856f447e210d85d2a07e3bf42ad3327"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\ar_sa.cfg",
+      "bytes": 9943,
+      "sha1": "d434efb514fce860c77cb366c1bcd3962aad9b5e"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\cs_cz.cfg",
+      "bytes": 8644,
+      "sha1": "ee2046bd28769414bdd18976ca6909b849ec21a1"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\de_de.cfg",
+      "bytes": 8555,
+      "sha1": "37045a986466ab289990a2f2b8c4afa3cc2ca69e"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\en_us.cfg",
+      "bytes": 8316,
+      "sha1": "0a74c2f3be8ec8d9989581230131207e4aaa9dce"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\es_ar.cfg",
+      "bytes": 8796,
+      "sha1": "f6bcba9c800e7ec4c725af952f60f253e3be6c82"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\es_es.cfg",
+      "bytes": 8807,
+      "sha1": "ce7a16afeddd477070ce0ac8d1035648539662b4"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\fr_fr.cfg",
+      "bytes": 8782,
+      "sha1": "39ca0faa5a092dec1ee790f924619accbe95959e"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\it_it.cfg",
+      "bytes": 8291,
+      "sha1": "5a52a0c70d92b7db70c1c3df81da40e4fb5e685c"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\ja_ja.cfg",
+      "bytes": 10115,
+      "sha1": "28180f93653e6c5e83bd07aef890252b2d4fc730"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\ko_kr.cfg",
+      "bytes": 8962,
+      "sha1": "f51063f4b0964caeb79e2e307f34a0c2ed0a03ba"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\nl_nl.cfg",
+      "bytes": 8205,
+      "sha1": "63efd64136e97627e5cc3b9ad9bbdbbf91a9d024"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\pl_pl.cfg",
+      "bytes": 8752,
+      "sha1": "39c794c2f0e03c10469a90e2f19fcac86616a0ac"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\pt_br.cfg",
+      "bytes": 8555,
+      "sha1": "e12771b83f5eb4a10e3039c21e5b8be24ee30da5"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\ru_ru.cfg",
+      "bytes": 11688,
+      "sha1": "2a650c6f771fdb1b52db6d94e7322dc2b7ee84f7"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\th_th.cfg",
+      "bytes": 14428,
+      "sha1": "61aa5b0c0393d31a0ed05f03d2cb1c08d6eb5807"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\tr_tr.cfg",
+      "bytes": 8152,
+      "sha1": "902fb867408363ed81264bed9a084e0103a037bf"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\zh_cn.cfg",
+      "bytes": 7431,
+      "sha1": "b1011f9e0127d4fb78214e41a978a33a037840ed"
+    },
+    {
+      "path": "EasyAntiCheat\\Localization\\zh_tw.cfg",
+      "bytes": 7420,
+      "sha1": "6fc21b3b6cf4e3a5cfd576bec48920e936eb84a8"
+    },
+    {
+      "path": "EasyAntiCheat\\Settings.json",
+      "bytes": 574,
+      "sha1": "0a88856bdbfd04613452c11f1d95e72200d80849"
+    },
+    {
+      "path": "EasyAntiCheat\\SplashScreen.png",
+      "bytes": 277293,
+      "sha1": "49336aef4cee54b9f277af559a0d4bcfd68aa21f"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\cohtml.WindowsDesktop.dll",
+      "bytes": 4501504,
+      "sha1": "0504a3759652f24ad09a49b2a773e9d974c90557"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\concrt140.dll",
+      "bytes": 309120,
+      "sha1": "2497d0e241c1adf74f03d7d6065e0e0dd365a9d9"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\d3dcompiler_47.dll",
+      "bytes": 4173928,
+      "sha1": "ee2f5726ac140fb42d17aba033d678afaf8c39c1"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\HttpServer.WindowsDesktop.dll",
+      "bytes": 7778304,
+      "sha1": "dfba2cbd50bb6bbdddd11a84c4e0480f6634d9eb"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\MediaDecoders.WindowsDesktop.dll",
+      "bytes": 929792,
+      "sha1": "d6fc4b0a52aa846ff78cbcd8489e88ef34fa3b6a"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\msvcp140.dll",
+      "bytes": 564112,
+      "sha1": "aabaff269c8777bd93ae8962472ced3eb63439a1"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\v8.dll",
+      "bytes": 26086400,
+      "sha1": "39246fa0346803d7d1ea74c3ddce12af15d5b611"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\v8_libbase.dll",
+      "bytes": 249344,
+      "sha1": "454fb5ff12c3cc6de0cbab62860a6ace38aeee71"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\v8_libplatform.dll",
+      "bytes": 181248,
+      "sha1": "3bbdad4218545c13c8a94f1ea90dfb86d4f3ab08"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\v8_zlib.dll",
+      "bytes": 145920,
+      "sha1": "1de865defd69c63f377a752f7c9c4c21fd3da0e2"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\vcruntime140.dll",
+      "bytes": 96144,
+      "sha1": "fede04724bdd280dae2c3ce04db0fe5f6e54988d"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Cohtml\\Win64\\vcruntime140_1.dll",
+      "bytes": 36752,
+      "sha1": "d1a553e6cad4600020113fe2887f5deb0db588c8"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\NVIDIA\\NVaftermath\\Win64\\GFSDK_Aftermath_Lib.x64.dll",
+      "bytes": 117760,
+      "sha1": "26fc0fa7d47ac99c99465a7a5176b3de49bb14d9"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Oculus\\OVRPlugin\\OVRPlugin\\Win64\\OVRPlugin.dll",
+      "bytes": 2406840,
+      "sha1": "92cf4772db7c2fbad63c0c233e5f1d77dd82e1bc"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Ogg\\Win64\\VS2015\\libogg_64.dll",
+      "bytes": 49152,
+      "sha1": "654144e0ddedc26b0b3be8e6562784abad1b471f"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\OpenVR\\OpenVRv1_0_16\\Win64\\openvr_api.dll",
+      "bytes": 592160,
+      "sha1": "54466effda7225dd08c6e72b4b04a46662a1cb26"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Phonon\\Win64\\GPUUtilities.dll",
+      "bytes": 33280,
+      "sha1": "99b22889724d287c42af3a52574ad1752ae1636c"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Phonon\\Win64\\phonon.dll",
+      "bytes": 10178336,
+      "sha1": "2c47dc243f006199432745a16b9c90359472ee34"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Phonon\\Win64\\tanrt64.dll",
+      "bytes": 1159168,
+      "sha1": "3f96951bd70c317eb9402b7e857ccb618463030e"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\ApexFramework_x64.dll",
+      "bytes": 1043456,
+      "sha1": "34bd2c3373245a5d1c7313a146932374f054580d"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\APEX_Clothing_x64.dll",
+      "bytes": 1219072,
+      "sha1": "2796e382fefd441362835a31ccf7121b349eee7a"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\APEX_Destructible_x64.dll",
+      "bytes": 2009088,
+      "sha1": "c5f99a3dc16cbb0f557cdde2401766977b50dd4c"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\APEX_Legacy_x64.dll",
+      "bytes": 3329536,
+      "sha1": "2145a1bd3839e0e6e0e728a3414ec7ad1524512a"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\NvCloth_x64.dll",
+      "bytes": 265216,
+      "sha1": "35aecf402e00b43d5cd659e0aa782ba552a069cd"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\PhysX3Common_x64.dll",
+      "bytes": 1596928,
+      "sha1": "c2e9ef3b12fc8060200960c7aaa40b0d92d738e5"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\PhysX3Cooking_x64.dll",
+      "bytes": 244736,
+      "sha1": "959d5bcb1c35438aa4859a2b1508affdb4101970"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\PhysX3_x64.dll",
+      "bytes": 2105856,
+      "sha1": "decd9ae4d1a9f4654026972383350153c94d18d0"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\PxFoundation_x64.dll",
+      "bytes": 54784,
+      "sha1": "bc20550e025dd81c6f61c19fa4ec9573ca664b12"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\PhysX3\\Win64\\VS2015\\PxPvdSDK_x64.dll",
+      "bytes": 188928,
+      "sha1": "e3eaf166eeb3206731d907800df2ae15edfa1a5e"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Renoir\\Win64\\RenoirCore.WindowsDesktop.dll",
+      "bytes": 1705928,
+      "sha1": "2c3a03a002c2efda6e563f528e2192f76060644d"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Vorbis\\Win64\\VS2015\\libvorbisfile_64.dll",
+      "bytes": 37888,
+      "sha1": "abcb7d34014ea23a64b8fe077ff629de6f10e9f1"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Vorbis\\Win64\\VS2015\\libvorbis_64.dll",
+      "bytes": 1714176,
+      "sha1": "aab805e149c4d8e79005ed190e60fcf11cd2639a"
+    },
+    {
+      "path": "Engine\\Binaries\\ThirdParty\\Windows\\DirectX\\x64\\WinPixEventRuntime.dll",
+      "bytes": 44752,
+      "sha1": "669768620446f0aac1a18eda98cf6a8decf1b8fc"
+    },
+    {
+      "path": "Engine\\Binaries\\Win64\\CrashReportClient.exe",
+      "bytes": 17938944,
+      "sha1": "fff89e4496069f2bae976d77e79179e4c75be626"
+    },
+    {
+      "path": "Engine\\Extras\\Redist\\en-us\\UE4PrereqSetup_x64.exe",
+      "bytes": 41562088,
+      "sha1": "417e12c4582ee2fcfcdf255a1174703b78c41a2c"
+    },
+    {
+      "path": "Engine\\Programs\\CrashReportClient\\Content\\Paks\\CrashReportClient.pak",
+      "bytes": 14677658,
+      "sha1": "0b3a1c4db6a26ca9584ecc4c21f3963d43912454"
+    },
+    {
+      "path": "installscript.vdf",
+      "bytes": 632,
+      "sha1": "b7f660b035306f9d13466c5f34c599fde2ab6a44"
+    },
+    {
+      "path": "Manifest_DebugFiles_Win64.txt",
+      "bytes": 144,
+      "sha1": "ff6014d897e9ac0ccf25647f5d94815835a3b5c9"
+    },
+    {
+      "path": "Manifest_NonUFSFiles_Win64.txt",
+      "bytes": 5416,
+      "sha1": "40b748fc76e2ef8ce3756aa21e6fba134aa885ef"
+    },
+    {
+      "path": "Pavlov.exe",
+      "bytes": 1604584,
+      "sha1": "4c860d5ba9890c4957415a3a2acf8688b30e12df"
+    },
+    {
+      "path": "Pavlov.exe.eac",
+      "bytes": 107,
+      "sha1": "e7cac660d4726030c405a1f0541d5c880e6a7223"
+    },
+    {
+      "path": "Pavlov\\Binaries\\Win64\\EOSSDK-Win64-Shipping.dll",
+      "bytes": 12463360,
+      "sha1": "352aa3f6dbf7d88f6fde336a13dbaa906a6e931d"
+    },
+    {
+      "path": "Pavlov\\Binaries\\Win64\\Pavlov-Win64-Shipping.exe",
+      "bytes": 55934464,
+      "sha1": "9dd9a657c0ea6605b0c2219cf7f8ef9a6ef01096"
+    },
+    {
+      "path": "Pavlov\\Binaries\\Win64\\steam_api64.dll",
+      "bytes": 262944,
+      "sha1": "cf1ab0281f5c851a9777e3a28533963085453fbb"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\gamepad.json",
+      "bytes": 176,
+      "sha1": "a1a7b478d6c0cbf5e25c486ef2daf614d2f306fa"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\holographic_controller.json",
+      "bytes": 5189,
+      "sha1": "9722e1d1534bf79b25ef168a57fce4ac829ebcde"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\holographic_controller_left.json",
+      "bytes": 5196,
+      "sha1": "3062829777c78be9e4f572bb5b6729c7cdb25a85"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\indexhmd.json",
+      "bytes": 188,
+      "sha1": "e5c32e6c5b133196b4cf6940431b3f175dcac692"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\index_hmd.json",
+      "bytes": 189,
+      "sha1": "f58fa11c232cc46122824b6b4a91417a58000da1"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\knuckles.json",
+      "bytes": 6976,
+      "sha1": "b05295d241053c249d5d0b5b4b8c3ee76b1515f9"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\knuckles_left.json",
+      "bytes": 6986,
+      "sha1": "b356e18b9efe7ea4b06720e0d68269372a715bee"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\oculus_touch.json",
+      "bytes": 5265,
+      "sha1": "cf23495ea3fa92282cf1f3cbb782ac9b376067b5"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\oculus_touch_left.json",
+      "bytes": 5270,
+      "sha1": "6afc522e917a9965069c4caa5e2e4db1094f1e4a"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\rift.json",
+      "bytes": 177,
+      "sha1": "d18469e6fc6a3171fb09aa55a1d54ef0ffd3c808"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\steamvr_manifest.json",
+      "bytes": 9320,
+      "sha1": "4b9d536e92e003f60ae3ad64ec36ff0673c5699c"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive.json",
+      "bytes": 169,
+      "sha1": "0981b264f07e82dbde81cf4b7762f11695888f79"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive_controller.json",
+      "bytes": 5594,
+      "sha1": "c89f8653a13d903c8648a80a3aab7f14f8896ccd"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive_controller_left.json",
+      "bytes": 5312,
+      "sha1": "b016f3c4a47ca524c82d2bc69769626bf5bcbd0e"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive_cosmos.json",
+      "bytes": 183,
+      "sha1": "adfea1919ddb321432675a3fab00790184fe65b1"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive_cosmos_controller.json",
+      "bytes": 5284,
+      "sha1": "a32e21b35aab29a65a1626f0a08c598094fc4ee2"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive_cosmos_controller_left.json",
+      "bytes": 5289,
+      "sha1": "6782f7feb91ce895a7475892226e76152d737c9c"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive_pro.json",
+      "bytes": 185,
+      "sha1": "6b73ba0e65eacac43caba29c72ad81eb85f12298"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive_tracker.json",
+      "bytes": 1325,
+      "sha1": "0dff1e28ed160c0d809f149492b38752c2d390cc"
+    },
+    {
+      "path": "Pavlov\\Config\\SteamVRBindings\\vive_tracker_camera.json",
+      "bytes": 1332,
+      "sha1": "a982510e7b3a4b765e4d4a6d5f38bca8cf0fa5e2"
+    },
+    {
+      "path": "Pavlov\\Content\\BalancingTable.csv",
+      "bytes": 4347,
+      "sha1": "d0ca698292e3ad7de0e845b8d326fdbe841df99b"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk0-WindowsNoEditor.pak",
+      "bytes": 3820548990,
+      "sha1": "37bfebd4ce0efd4716af09fabf111a62c255f4be"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk1-WindowsNoEditor.pak",
+      "bytes": 2750617804,
+      "sha1": "99bf0df1f961aef38d5980f35b8227ddefb83d20"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk10-WindowsNoEditor.pak",
+      "bytes": 811552431,
+      "sha1": "99fb0af94a5701ce9a66c8196a2d089b1a5a56d9"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk100-WindowsNoEditor.pak",
+      "bytes": 1994866,
+      "sha1": "dd995b1b6a4d4edf2c47cf196f1c17cac787a292"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk1000-WindowsNoEditor.pak",
+      "bytes": 234812504,
+      "sha1": "d86928be8895b3d3b078f73fd3e3057496f1e417"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk11-WindowsNoEditor.pak",
+      "bytes": 469333818,
+      "sha1": "91fbd997e8fca4e6c126d072cd7055a07cf9bde2"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk12-WindowsNoEditor.pak",
+      "bytes": 207043415,
+      "sha1": "cb5e777b3475dc90655f31c0e97f059b532dcfa7"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk13-WindowsNoEditor.pak",
+      "bytes": 2173750758,
+      "sha1": "e59606b7f8e420fe888764a934558cd7425f4532"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk14-WindowsNoEditor.pak",
+      "bytes": 5808265194,
+      "sha1": "1fbf0adb703caee652daf25126ed9fde67d2dca8"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk15-WindowsNoEditor.pak",
+      "bytes": 2365222753,
+      "sha1": "b13a29cbcc13645afdf4f2021dafed360bd19658"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk17-WindowsNoEditor.pak",
+      "bytes": 3217289207,
+      "sha1": "f5c11efc744396a930afa1006f3a1eb2decc63b9"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk19-WindowsNoEditor.pak",
+      "bytes": 1157383995,
+      "sha1": "d1f1326040d979d4f1764ed78d15f388b192bac5"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk2-WindowsNoEditor.pak",
+      "bytes": 5000926297,
+      "sha1": "93f6254b9c7e9e13b5956a155004d10b001f27c3"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk200-WindowsNoEditor.pak",
+      "bytes": 173475523,
+      "sha1": "8b292f8fa4f8b005f9363f8e0d4e3b72ca846a4d"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk201-WindowsNoEditor.pak",
+      "bytes": 162154728,
+      "sha1": "a563b92e4dba8aa10c0bc29a8f98c443afdd089b"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk202-WindowsNoEditor.pak",
+      "bytes": 200998152,
+      "sha1": "233c64833e9f1059836fc1f533db0e4ecc9d4081"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk203-WindowsNoEditor.pak",
+      "bytes": 281858813,
+      "sha1": "a21f03ef136b83c8abea7a22823bcddfd1c185fe"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk204-WindowsNoEditor.pak",
+      "bytes": 111554402,
+      "sha1": "29574ba58bddfd9a66e8f5417220f6b5e0e50dd6"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk205-WindowsNoEditor.pak",
+      "bytes": 66934182,
+      "sha1": "d6522052a2851868365b5b022fd592b68f77a5ff"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk206-WindowsNoEditor.pak",
+      "bytes": 49282588,
+      "sha1": "8f2a270ddfa3d1b3a359d9f0f5c2ed058cff9791"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk207-WindowsNoEditor.pak",
+      "bytes": 62979421,
+      "sha1": "1cf97f9c98f366395ac5c48412b04ab8689d497c"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk208-WindowsNoEditor.pak",
+      "bytes": 723043223,
+      "sha1": "e42a5483f335b1636e83535621779955bb1c1df0"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk209-WindowsNoEditor.pak",
+      "bytes": 63908284,
+      "sha1": "a062ebf8a7eb3d8306da49e15669ba7df5031fd1"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk21-WindowsNoEditor.pak",
+      "bytes": 5743406698,
+      "sha1": "a564e79f1d070579da9c62d319b2aeed48d62cd6"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk210-WindowsNoEditor.pak",
+      "bytes": 95565992,
+      "sha1": "2d0dc95f341f2ad8246c8d3c8a9f0c34068af1ff"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk211-WindowsNoEditor.pak",
+      "bytes": 69049192,
+      "sha1": "803a9aa4d2fd67518be62488b3457418f7a0ee3a"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk212-WindowsNoEditor.pak",
+      "bytes": 90009273,
+      "sha1": "03d698d53f34e69562989a7d91fd6bc1ffde4cd4"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk213-WindowsNoEditor.pak",
+      "bytes": 62592932,
+      "sha1": "87c1012ac937cf24ad61d3f609fc0cbd2a3814ce"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk214-WindowsNoEditor.pak",
+      "bytes": 48062764,
+      "sha1": "94cdf5df9ab43a709ebff43a1d72bb5e090aa0d7"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk215-WindowsNoEditor.pak",
+      "bytes": 23177098,
+      "sha1": "9407a51dfcc02bb67e756309e450d76a6e9ce81e"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk216-WindowsNoEditor.pak",
+      "bytes": 53130883,
+      "sha1": "d176eb59e622c9f8e6529e484bda8a4879dda87f"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk217-WindowsNoEditor.pak",
+      "bytes": 49831194,
+      "sha1": "9479434f7cb303e2b00c1a4d6f8270cb1d1ef26f"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk218-WindowsNoEditor.pak",
+      "bytes": 57234854,
+      "sha1": "9b0857fdc56a09b345a9be493f0b8ba2a372dbf2"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk219-WindowsNoEditor.pak",
+      "bytes": 118165398,
+      "sha1": "f8b49d718c63538e1ee58c6e28b67bb4dfbf21b2"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk220-WindowsNoEditor.pak",
+      "bytes": 525486,
+      "sha1": "4ea0be5df6320ef9476d5cd073f99de554ed94d5"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk221-WindowsNoEditor.pak",
+      "bytes": 22609493,
+      "sha1": "18efc26ed87d34b1200153c03bbdbea7fb26fa7e"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk222-WindowsNoEditor.pak",
+      "bytes": 195437092,
+      "sha1": "13c2a4340c8d5c42dacd93c64ff85c89a88f67ff"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk223-WindowsNoEditor.pak",
+      "bytes": 52276486,
+      "sha1": "057f346e7a59060edc3efa4a92228e7bb8f0f246"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk224-WindowsNoEditor.pak",
+      "bytes": 116543438,
+      "sha1": "b9703f9848d833538729dea3b31d480a098ca8fb"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk225-WindowsNoEditor.pak",
+      "bytes": 28482516,
+      "sha1": "b6b7a46763cb0a749e801fa0f322460a33c6ddc1"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk226-WindowsNoEditor.pak",
+      "bytes": 48823908,
+      "sha1": "fcc65345fdcfe64b7f5eab4bebd2f75221a0bd55"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk227-WindowsNoEditor.pak",
+      "bytes": 62905720,
+      "sha1": "4a45a7a3b6ebe88607a8726a93f3035d9049c6ae"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk228-WindowsNoEditor.pak",
+      "bytes": 23267682,
+      "sha1": "1ae2c2dc3aff572f7aaebd258f3459cf80018d6a"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk229-WindowsNoEditor.pak",
+      "bytes": 48123275,
+      "sha1": "eb73a3c418e5c83a4262effc4f359610e3ae71cb"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk23-WindowsNoEditor.pak",
+      "bytes": 177509397,
+      "sha1": "690342751fdcf15ccc993e760e8efc4fb7910da2"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk230-WindowsNoEditor.pak",
+      "bytes": 56339457,
+      "sha1": "8d1bec46a9054bfaf028078a4a65540d7f88b424"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk231-WindowsNoEditor.pak",
+      "bytes": 438773217,
+      "sha1": "56e9f6584d4125a65ce143a1cd8fdf4509c86bfa"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk232-WindowsNoEditor.pak",
+      "bytes": 62851204,
+      "sha1": "df4d466ead2be1cf364e0086796e53ee1a1c99ae"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk233-WindowsNoEditor.pak",
+      "bytes": 89958117,
+      "sha1": "955ec748ec4d7545c2045498f33e469be63d95ce"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk234-WindowsNoEditor.pak",
+      "bytes": 49686159,
+      "sha1": "28bb77d545b3935c104506e6a347f9ab82efeb93"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk235-WindowsNoEditor.pak",
+      "bytes": 103478790,
+      "sha1": "d2de3149ac50864deff0e6f721cf6be7b67ddcf1"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk236-WindowsNoEditor.pak",
+      "bytes": 22804231,
+      "sha1": "98ae987a50a80548b25616391514573c0af837ba"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk237-WindowsNoEditor.pak",
+      "bytes": 92458851,
+      "sha1": "00cdc17ad5d81294cf0c58708501da7b6f923e74"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk238-WindowsNoEditor.pak",
+      "bytes": 64939359,
+      "sha1": "096b34241be6d219ef7da88c824deeda1ab4aaf4"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk239-WindowsNoEditor.pak",
+      "bytes": 50320918,
+      "sha1": "667c0c2bae2e4a34fc5ac060fe460469a9b78563"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk240-WindowsNoEditor.pak",
+      "bytes": 90224473,
+      "sha1": "911b9c5bc3984bf75b34d0b63073225beee0e41c"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk241-WindowsNoEditor.pak",
+      "bytes": 104832790,
+      "sha1": "b2ee110b69cd8a75927eac956bd406b1efee6aad"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk242-WindowsNoEditor.pak",
+      "bytes": 45427338,
+      "sha1": "6434a5f80397bf0610b31f88b6533f2c9893231e"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk243-WindowsNoEditor.pak",
+      "bytes": 57822434,
+      "sha1": "8196443ab82ca356fa1c6ea79204555190527e8d"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk244-WindowsNoEditor.pak",
+      "bytes": 126007681,
+      "sha1": "870ef6135f271cb592fa29cc3d6f154068e9e765"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk245-WindowsNoEditor.pak",
+      "bytes": 57795137,
+      "sha1": "597a3645040556f0ebcfc3b2fab46182f505ea32"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk246-WindowsNoEditor.pak",
+      "bytes": 49096501,
+      "sha1": "0fdb1811787ae41ebec90d7e3d7df0949776429c"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk247-WindowsNoEditor.pak",
+      "bytes": 50451872,
+      "sha1": "3f9ca8e5021961d3a8218c28c40bd7dfd9fcb82e"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk248-WindowsNoEditor.pak",
+      "bytes": 55061771,
+      "sha1": "7858a894ce2028d6527875c08f38ccb3652c7e2a"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk249-WindowsNoEditor.pak",
+      "bytes": 836972693,
+      "sha1": "9cbca27d46f80fca9ce45dd4f943f2b505607631"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk250-WindowsNoEditor.pak",
+      "bytes": 489389506,
+      "sha1": "87989d7f2ae3c65e76e6cb245ca7da7c3e5ec871"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk251-WindowsNoEditor.pak",
+      "bytes": 101642969,
+      "sha1": "ff2eb06a8f4542b2521425cd208d0797518066c2"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk252-WindowsNoEditor.pak",
+      "bytes": 92251982,
+      "sha1": "acdb9edf3bc381137f6fc41b38b3f0910b1b05d4"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk253-WindowsNoEditor.pak",
+      "bytes": 65486191,
+      "sha1": "bc3bdd406f7363a15a36855887a5f6257a5c5a8d"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk254-WindowsNoEditor.pak",
+      "bytes": 22744661,
+      "sha1": "58d7e4d5b7588faf0f1a7308e389c57a917f3be5"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk255-WindowsNoEditor.pak",
+      "bytes": 56468548,
+      "sha1": "beffbace55a210b88b0aa763955ab3992e73063a"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk256-WindowsNoEditor.pak",
+      "bytes": 98835122,
+      "sha1": "fa3751b350139485385633bb35eed2785bf96737"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk257-WindowsNoEditor.pak",
+      "bytes": 59954451,
+      "sha1": "ab8d7c9a0125f0a289430666604aa00d50b3c191"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk258-WindowsNoEditor.pak",
+      "bytes": 45557109,
+      "sha1": "ca80d6f527e830e4fdae41439158b142b46bcc49"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk259-WindowsNoEditor.pak",
+      "bytes": 2533198155,
+      "sha1": "ddd46fa93df69d6ddf3727214aefdab7e69bbe7b"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk260-WindowsNoEditor.pak",
+      "bytes": 51993694,
+      "sha1": "45fdc07400b910c9d0865833c0d859335330b901"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk261-WindowsNoEditor.pak",
+      "bytes": 58639877,
+      "sha1": "f21a6ef6436bfdb4cb7b741e62ef381a7d01ee28"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk262-WindowsNoEditor.pak",
+      "bytes": 670598,
+      "sha1": "b460ae807a0d82fb555fd40bc4ffdc33624cae61"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk263-WindowsNoEditor.pak",
+      "bytes": 721886,
+      "sha1": "ba78e3863dcae40f46186a9e692595df6dbc9f5d"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk264-WindowsNoEditor.pak",
+      "bytes": 3714589,
+      "sha1": "380035cd61e79e7fbd78404db1084f3f5e53fd5f"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk265-WindowsNoEditor.pak",
+      "bytes": 4388313,
+      "sha1": "15dcd7ef8ff6527dd77806ac6d0fe5447869ed17"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk266-WindowsNoEditor.pak",
+      "bytes": 52565056,
+      "sha1": "b6a17ee1edcd1ba4c0feae522385fc2086fe8395"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk267-WindowsNoEditor.pak",
+      "bytes": 45951762,
+      "sha1": "9414363288b81a9187acc388c8f1eaed7f2e12e1"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk268-WindowsNoEditor.pak",
+      "bytes": 46539443,
+      "sha1": "a1fc68a702fbc6a3396ed5e9563125831edf014c"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk269-WindowsNoEditor.pak",
+      "bytes": 108152586,
+      "sha1": "4a110391b7c3ba1d187ed26019396c5adcc4f6c8"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk270-WindowsNoEditor.pak",
+      "bytes": 73295723,
+      "sha1": "aa37501b6fba5e056177d44e83cc8fe57d320099"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk271-WindowsNoEditor.pak",
+      "bytes": 59448687,
+      "sha1": "8232a1c61f05d038c50fcfafd1d50dd43fe6ff7e"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk272-WindowsNoEditor.pak",
+      "bytes": 50311023,
+      "sha1": "b92382f468f7921c6992a7e6adb3fc05344bf4d5"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk273-WindowsNoEditor.pak",
+      "bytes": 3960295,
+      "sha1": "18d1794a0617f217e4dd3ca731633d56204f3244"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk274-WindowsNoEditor.pak",
+      "bytes": 54445594,
+      "sha1": "2faf51548d6a2f9b4bcaddca27a76aca7d64de07"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk275-WindowsNoEditor.pak",
+      "bytes": 4510621,
+      "sha1": "de4ef9499c5aefbe6ec26530ae7adbd76067589e"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk276-WindowsNoEditor.pak",
+      "bytes": 46399060,
+      "sha1": "f85d761a6a61bb0f0fd3fef4d492b747ee7de36e"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk277-WindowsNoEditor.pak",
+      "bytes": 56654797,
+      "sha1": "abb6dda6f553ced738760070d386301672ca028a"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk278-WindowsNoEditor.pak",
+      "bytes": 150661713,
+      "sha1": "24146f575cb47b1e6e2a7b9fa970f687fefe4844"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk279-WindowsNoEditor.pak",
+      "bytes": 2935539,
+      "sha1": "b5630142863089dc67474386c18f11f26b6c295a"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk280-WindowsNoEditor.pak",
+      "bytes": 59340399,
+      "sha1": "6e4fc31021e97284309bd3a34e7e2ba4020e6e61"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk281-WindowsNoEditor.pak",
+      "bytes": 94226057,
+      "sha1": "92449a0d1073babb4fb596f5b2803fd87144dd8d"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk282-WindowsNoEditor.pak",
+      "bytes": 45476968,
+      "sha1": "264952ec69224d804f1d995f7853acc64770eec4"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk283-WindowsNoEditor.pak",
+      "bytes": 47276702,
+      "sha1": "0a25affb72ecd0d01384d8cbbe6c7803bdc76443"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk284-WindowsNoEditor.pak",
+      "bytes": 45154986,
+      "sha1": "1b58c9efead6abc9364ab68e4f2ff330cfb4cca1"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk285-WindowsNoEditor.pak",
+      "bytes": 73595573,
+      "sha1": "15d54e0ea0b708d492827e699b4516a592ddcb86"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk286-WindowsNoEditor.pak",
+      "bytes": 48104582,
+      "sha1": "6929568fe4de71e80e9886a46c6c7d0a04ffa684"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk287-WindowsNoEditor.pak",
+      "bytes": 53893479,
+      "sha1": "2dae7c51b81abd34d00f08a57e0740a17853258c"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk288-WindowsNoEditor.pak",
+      "bytes": 63164309,
+      "sha1": "efcb518d6be43a4610706a46b375f86fcc8c7915"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk289-WindowsNoEditor.pak",
+      "bytes": 1661530,
+      "sha1": "ac127bca49c8ab41debd9da3d9154ab23f03f0fe"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk290-WindowsNoEditor.pak",
+      "bytes": 46962325,
+      "sha1": "445322d9165d18c3084dc9a699b4ee4516280f34"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk3-WindowsNoEditor.pak",
+      "bytes": 3450450296,
+      "sha1": "7cd43724dc30f34f0cb9b6f478c8153b626fa441"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk400-WindowsNoEditor.pak",
+      "bytes": 4689116488,
+      "sha1": "a719b8eb6ba63a2551962d3f10bf790361d3aa47"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk5-WindowsNoEditor.pak",
+      "bytes": 2102575761,
+      "sha1": "e54f9452bd69023e848efd088634c43b31e10ba3"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk500-WindowsNoEditor.pak",
+      "bytes": 106659035,
+      "sha1": "eb5e422ae054d76e226c4762ab87d35be7b56ad1"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk6-WindowsNoEditor.pak",
+      "bytes": 1055242199,
+      "sha1": "6975a4973eae7c567a8d2c75cf238cbeb36e6ed4"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk600-WindowsNoEditor.pak",
+      "bytes": 34954504,
+      "sha1": "4237e4cfd32d1ac5b1e0df0c3a6ca0a48a74086b"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk7-WindowsNoEditor.pak",
+      "bytes": 5713031787,
+      "sha1": "6333d2227f476a344d6109247cf2014cea1af6b0"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk700-WindowsNoEditor.pak",
+      "bytes": 16593,
+      "sha1": "a6b1db83551e12799864bc577e26e8fa62fa7680"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk750-WindowsNoEditor.pak",
+      "bytes": 977,
+      "sha1": "8c6da30fc2cc0903114434a9f26fb9c09f281256"
+    },
+    {
+      "path": "Pavlov\\Content\\Paks\\pakchunk9-WindowsNoEditor.pak",
+      "bytes": 741017093,
+      "sha1": "bebd1092fbf843f61b0d1b05f7a13eae6be951a9"
+    },
+    {
+      "path": "Pavlov\\Plugins\\ForceTubeVRForUE4\\ForceTubeVR_API_x32.dll",
+      "bytes": 55808,
+      "sha1": "15b06e8eaf4ae304d7377247801a8f6e451b1b10"
+    },
+    {
+      "path": "Pavlov\\Plugins\\ForceTubeVRForUE4\\ForceTubeVR_API_x64.dll",
+      "bytes": 65536,
+      "sha1": "4936993850926080189c21c81239329dcc0eaa33"
+    },
+    {
+      "path": "Pavlov\\Plugins\\SteamVRInput\\Source\\ThirdParty\\OpenVRSDK\\bin\\win64\\openvr_api.dll",
+      "bytes": 597792,
+      "sha1": "339510ad8c488148681179607e99990c4a4633bb"
+    },
+    {
+      "path": "Pavlov\\Plugins\\TactUnrealEngine4\\Source\\HapticLibrary\\DLLs\\win64\\haptic_library.dll",
+      "bytes": 271360,
+      "sha1": "9a3931e642be053e03e850d3f314fdbb04f1dbe7"
+    },
+    {
+      "path": "Pavlov\\Plugins\\TactUnrealEngine4\\Source\\HapticLibrary\\DLLs\\win64\\haptic_library.lib",
+      "bytes": 7792,
+      "sha1": "72e61f897681a74777f48a479ca3b240963e4268"
+    },
+    {
+      "path": "Pavlov\\Source\\ThirdParty\\EOS\\WinSDK\\Bin\\EOSSDK-Win64-Shipping.dll",
+      "bytes": 12463360,
+      "sha1": "352aa3f6dbf7d88f6fde336a13dbaa906a6e931d"
+    },
+    {
+      "path": "Pavlov\\Source\\ThirdParty\\SteamAPI\\sdk\\redistributable_bin\\win64\\steam_api64.dll",
+      "bytes": 262944,
+      "sha1": "cf1ab0281f5c851a9777e3a28533963085453fbb"
+    }
+  ]
+}
