@@ -111,7 +111,7 @@ namespace PavlovCommons {
             Controls.Add(new Label {Text="Local community playtest",Location=new Point(33,414),AutoSize=true,ForeColor=Color.Gray,Font=new Font("Segoe UI",9)});
             builds.SelectedIndexChanged+=(s,e)=>{downloadTimer.Stop();if(root==null)root=GameBuilds.Detect(BuildKey);SaveSettings();RefreshState();};
             launch.Click+=async(s,e)=>await Work(async()=>{
-                
+
                 if(CommunityClient.Running())throw new IOException("Pavlov is already running. Switch to the game to play.");
                 if(!Process.GetProcessesByName("steam").Any())throw new IOException("Open Steam and sign into the account that owns Pavlov, then try Launch again.");
                 if(!IsUpdate28){status.Text="Starting "+BuildName+"…";var plan=await Task.Run(()=>GameBuilds.LaunchOriginal(root,BuildKey));Process.Start("steam://rungameid/250820");Process.Start(plan);status.Text=BuildName+" launched";hint.Text="Open Play Online and enable Community Servers. Map compatibility is still being tested.";return;}
