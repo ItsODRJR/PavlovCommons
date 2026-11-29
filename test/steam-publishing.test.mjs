@@ -25,11 +25,11 @@ test('moderation rejects markup, controls, obvious slurs and spaced/leet evasion
  assert.equal(cleanName('  My community server  '),'My community server');assert.equal(cleanName('Café VR'),'Café VR');
  for(const value of ['f u c k','sh1t','<script>','safe\u202Ename','x'.repeat(81),'ab'])assert.throws(()=>cleanName(value));
 });
-function harness() {
+function harness(relayEnabled=()=>false) {
  const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE servers(id TEXT PRIMARY KEY,owner TEXT,data TEXT);CREATE TABLE agents(server TEXT PRIMARY KEY,token TEXT,code TEXT,expires INTEGER,revoked INTEGER DEFAULT 0);');
  const get=id=>{const r=db.prepare('SELECT * FROM servers WHERE id=?').get(id);if(!r)throw Object.assign(Error('not found'),{status:404});return {...r,data:JSON.parse(r.data)};};
  const save=r=>db.prepare('UPDATE servers SET data=? WHERE id=?').run(JSON.stringify(r.data),r.id);
- const handle=createSteamPublishing({db,get,save,view:r=>r.data,verify:(params,target)=>verifySteamAssertion(params,target,{fetcher}),loadProfile:async id=>({steamId:id,displayName:'Verified public name',profileUrl:'https://steamcommunity.com/profiles/'+id})});
+ const handle=createSteamPublishing({db,get,save,relayEnabled,view:r=>r.data,verify:(params,target)=>verifySteamAssertion(params,target,{fetcher}),loadProfile:async id=>({steamId:id,displayName:'Verified public name',profileUrl:'https://steamcommunity.com/profiles/'+id})});
  async function call(path,method='GET',b={},cookie='',ip='8.8.8.8',headers={}) {
   const output={headers:{}};const res={setHeader:(k,v)=>output.headers[k]=v,writeHead:(status,headers)=>{output.status=status;Object.assign(output.headers,headers);},end:()=>{}};
   try {await handle({path:path.split('?')[0],method,b,ip,req:{url:path,headers:{host:'directory.example',cookie,...headers}},res,send:(status,body)=>{output.status=status;output.body=body;},rate:()=>{}});}catch(e){output.status=e.status||500;output.body={error:e.message};}
@@ -100,4 +100,25 @@ test('Steam moderation blocks pending approvals and quotas still allow updating 
   const extra=await authorized(h,'over-quota',{hostId:randomUUID()});assert.equal((await h.call('/api/steam/publish','POST',{id:extra.flow.id},extra.cookie)).status,429);
   const update=await authorized(h,'update-at-quota',{hostId:identities[0]});assert.equal((await h.call('/api/steam/publish','POST',{id:update.flow.id},update.cookie)).status,200);assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM servers').get().n,5);
  }finally {if(previous===undefined)delete process.env.STEAM_BLOCKED_IDS;else process.env.STEAM_BLOCKED_IDS=previous;h.db.close();}
+});
+
+
+test('relay publishing rejects unavailable communities and never stores a home address',async()=>{
+ const disabled=harness();try {
+  const rejected=await disabled.call('/api/steam/device','POST',{...draft,connectionMode:'relay'},'','47.1.2.3');
+  assert.equal(rejected.status,503);
+  assert.equal(disabled.db.prepare('SELECT COUNT(*) AS n FROM steam_publish_flows').get().n,0);
+ }finally{disabled.db.close();}
+ const h=harness(()=>true);try {
+  // CGNAT/IPv6 sources can use the relay; they must not become public destinations.
+  const start=await h.call('/api/steam/device','POST',{...draft,connectionMode:'relay'},'','2001:4860:4860::8888');
+  assert.equal(start.status,201);
+  const stored=h.db.prepare('SELECT * FROM steam_publish_flows WHERE id=?').get(start.body.id);
+  assert(!JSON.stringify(stored).includes('2001:4860:4860::8888'));
+  const {flow,cookie}=await authorized(h,'relay-publish',{connectionMode:'relay'});
+  const result=await h.call('/api/steam/publish','POST',{id:flow.id},cookie);assert.equal(result.status,200);
+  const data=h.get(result.body.serverId).data;
+  assert.equal(data.connectionMode,'relay');assert.equal(data.address,'Relay pending');
+  assert(!JSON.stringify(data).includes('8.8.8.8'));
+ }finally{h.db.close();}
 });

@@ -8,6 +8,7 @@ dist/
 scripts/workshop-history/bin/
 scripts/workshop-history/obj/
 launcher/target/
+relay-core/target/
 
 .env
 .env.*

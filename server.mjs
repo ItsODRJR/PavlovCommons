@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { isIP } from "node:net";
 import { createSteamPublishing, cleanName } from "./lib/steam-publishing.mjs";
 import { nativeListings, publicIPv4 } from "./lib/discovery.mjs";
+import { createRelayServices } from "./lib/relay.mjs";
 const derive = promisify(scrypt);
 const production = process.env.NODE_ENV === "production";
 const signupEnabled = process.env.SIGNUP_ENABLED === "1" || (!production && process.env.SIGNUP_ENABLED !== "0");
@@ -73,6 +74,7 @@ function view(r, owner = false) {
   return {
     id: r.id,
     ...s,
+    ...relay.decorate(r.id,s),
     gameBuild: s.gameBuild || "update28",
     configuredVersion: supportedBuilds.builds[s.gameBuild || "update28"] || null,
     requiredBuild:
@@ -106,7 +108,8 @@ function view(r, owner = false) {
     },
   };
 }
-const steamPublishing = createSteamPublishing({db,view,get,save});
+const relay = createRelayServices({db,get,save});
+const steamPublishing = createSteamPublishing({db,view,get,save,relayEnabled:()=>relay.enabled});
 const attempts = new Map();
 function rate(key, limit) {
   const now = Date.now();
@@ -181,6 +184,7 @@ const server = http.createServer(async (req, res) => {
         fail(400, "JSON object required");
     }
     if (await steamPublishing({path,method,b,req,res,ip,send,rate})) return;
+    if (await relay.route({path,method,b,req,ip,send})) return;
     if ((method === "GET" && path === "/v1/servers") || (method === "POST" && path === "/servers/v1/list")) {
       const build = path === "/v1/servers" ? "update22" : "update28";
       const listings = db.prepare("SELECT * FROM servers").all().map(r=>({...r,data:JSON.parse(r.data)})).filter(r=>r.data.published).map(r=>view(r));
@@ -291,7 +295,7 @@ const server = http.createServer(async (req, res) => {
         )
       )
         fail(400, "Invalid telemetry; unknown values must be null");
-      if (r.data.ownerSteam) {
+      if (r.data.ownerSteam && r.data.connectionMode !== 'relay') {
         const address = ip?.replace(/^::ffff:/, '');
         const port = Number.isInteger(b.port) && b.port >= 1024 && b.port <= 65135 ? b.port : /:(\d+)$/.exec(r.data.address)?.[1];
         if (publicIPv4(address) && port) {
@@ -306,6 +310,7 @@ const server = http.createServer(async (req, res) => {
         currentMap: b.currentMap,
         players: b.players,
         build: typeof b.build === "string" ? b.build.slice(0, 128) : null,
+        ...(r.data.connectionMode === 'relay' ? {relayState:b.relayState==='active'?'active':b.relayState==='unavailable'?'unavailable':r.data.telemetry?.relayState||'unavailable'} : {}),
       };
       save(r);
       send(200, { accepted: true });
@@ -522,7 +527,8 @@ server.listen(
 );
 for (const sig of ["SIGTERM", "SIGINT"])
   process.on(sig, () =>
-    server.close(() => {
+    server.close(async () => {
+      await relay.close();
       db.close();
       process.exit(0);
     }),

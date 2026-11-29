@@ -1,5 +1,12 @@
 # 0.7.2 — Windows game connections (2026-11-29)
 
+## 0.8.0 — Optional community relay
+
+- New host profiles default to Automatic relay; existing profiles retain Direct connection and their enrollment.
+- Added an integrated Rust QUIC tunnel for game/status UDP, scoped short-lived authorization, revocation and stable public relay ports. No separate tunnel account or helper download.
+- Added a separate unprivileged Ubuntu relay service and repeatable simulated-game demo covering two clients, independent restarts and revoked credentials.
+- Relay status is separate from game observations and join verification. Failed tunnels never silently advertise the host's home IP. The community VPS must enable the relay; public VR matches through it remain unverified.
+
 - Forward the selected Windows game UDP port and port 400 higher to the owned WSL server, with a fixed destination, bounded client sockets and automatic cleanup on stop.
 - Use localhost for your own active listing in the local game discovery response. Public directory addresses remain unchanged; this avoids depending on router hairpin NAT when playing on the host PC.
 - Show forwarded packet/reply counts in Console so a connection that never reaches the PC can be distinguished from traffic reaching Linux.

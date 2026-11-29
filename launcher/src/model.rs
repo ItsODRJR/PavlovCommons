@@ -284,11 +284,35 @@ pub struct Host {
     pub port: u16,
     pub capacity: u8,
     pub mode: String,
+    // Missing fields in existing profiles retain their working direct connection.
+    #[serde(default)]
+    pub connection: ConnectionMode,
     pub rotation: Vec<HostMap>,
     #[serde(default)]
     pub listing_url: Option<String>,
     #[serde(default)]
     pub build_folders: BTreeMap<String, PathBuf>,
+}
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConnectionMode {
+    Relay,
+    #[default]
+    Direct,
+}
+impl ConnectionMode {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Relay => "relay",
+            Self::Direct => "direct",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Relay => "Automatic relay",
+            Self::Direct => "Direct connection",
+        }
+    }
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct HostMap {
@@ -301,6 +325,11 @@ pub struct HostMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn legacy_host_profiles_keep_direct_connections() {
+        let h:Host=serde_json::from_value(serde_json::json!({"id":"saved","name":"Saved server","build":"Update22","folder":"saved","port":17828,"capacity":8,"mode":"CUSTOM","rotation":[]})).unwrap();
+        assert_eq!(h.connection, ConnectionMode::Direct);
+    }
     #[test]
     fn simple_status_never_promotes_unknown_or_stale_reports() {
         let mut server = Server {

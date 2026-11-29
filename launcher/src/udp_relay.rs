@@ -31,13 +31,17 @@ pub struct Relay {
     workers: Vec<thread::JoinHandle<()>>,
 }
 impl Relay {
+    #[cfg(test)]
     pub fn game(ip: Ipv4Addr, port: u16) -> Result<Self> {
+        Self::game_mode(ip, port, true)
+    }
+    pub fn game_mode(ip: Ipv4Addr, port: u16, public: bool) -> Result<Self> {
         ensure!(ip.is_private(), "Linux returned an unexpected game address");
         ensure!((1024..=65135).contains(&port), "Invalid game port");
         let mut pairs = Vec::new();
         // Bind all listeners before starting anything. Never replace a listener.
         for p in [port, port + 400] {
-            let listener = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, p))
+            let listener = UdpSocket::bind((if public {Ipv4Addr::UNSPECIFIED}else{Ipv4Addr::LOCALHOST}, p))
                 .with_context(|| format!("Game UDP port {p} is already in use. Stop the other host or choose another port."))?;
             pairs.push((listener, SocketAddr::from((ip, p))));
         }
@@ -66,13 +70,16 @@ impl Relay {
     pub fn snapshot(&self) -> Value {
         json!({"clientPackets":self.counts.received.load(Ordering::Relaxed),"serverPackets":self.counts.returned.load(Ordering::Relaxed),"droppedPackets":self.counts.dropped.load(Ordering::Relaxed)})
     }
-}
-impl Drop for Relay {
-    fn drop(&mut self) {
+    pub fn shutdown(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         for worker in self.workers.drain(..) {
             let _ = worker.join();
         }
+    }
+}
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 fn serve(listener: UdpSocket, target: SocketAddr, stop: Arc<AtomicBool>, counts: Arc<Counts>) {

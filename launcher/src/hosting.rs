@@ -68,6 +68,7 @@ pub fn create(
             "CUSTOM".into()
         },
         rotation,
+        connection: ConnectionMode::Relay,
         listing_url: None,
         build_folders: BTreeMap::new(),
     })
@@ -90,6 +91,7 @@ pub fn edit(
     let mut h = create(s, name, build, port, capacity, rotation)?;
     seed_managed_maps(old)?;
     h.id = old.id.clone();
+    h.connection = old.connection;
     h.listing_url = old.listing_url.clone();
     h.build_folders = old.build_folders.clone();
     h.build_folders
@@ -510,7 +512,9 @@ fn run_service(h: &Host) -> Result<()> {
         .and_then(|a| a["local"].as_str())
         .context("Linux has no IPv4 game address")?
         .parse::<std::net::Ipv4Addr>()?;
-    let relay = crate::udp_relay::Relay::game(ip, h.port)?;
+    let mut relay =
+        crate::udp_relay::Relay::game_mode(ip, h.port, h.connection == ConnectionMode::Direct)?;
+    let mut automatic = crate::automatic_relay::Worker::start(h);
     let log = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -525,6 +529,10 @@ fn run_service(h: &Host) -> Result<()> {
     let mut last_report_state: Option<(String, Option<String>)> = None;
     loop {
         let running = child.try_wait()?.is_none();
+        if !running {
+            automatic.shutdown();
+            relay.shutdown();
+        }
         let _ = reader.poll(&h.folder.join("server.log"));
         let observation = &reader.observation;
         save(
@@ -533,6 +541,7 @@ fn run_service(h: &Host) -> Result<()> {
                 "gameStatus":observation.game_status(running),"currentMap":if running {observation.current_map.clone()}else{None},
                 "players":null,"build":h.build.title(),"observation":"current-process-and-log",
                 "localGameAddress":format!("127.0.0.1:{}",h.port),"udpForwarding":relay.snapshot(),
+                "connectionMode":h.connection.key(),"relay":automatic.snapshot(),
                 "error":if observation.failed {Some("The game server crashed. Open Console for the error.")}else{None}}),
         )?;
         if !running {
@@ -565,6 +574,8 @@ fn run_service(h: &Host) -> Result<()> {
                 );
                 std::thread::sleep(Duration::from_millis(100));
             }
+            automatic.shutdown();
+            relay.shutdown();
             save(
                 &h.folder.join("status.json"),
                 &json!({"running":false,"time":chrono::Utc::now().timestamp_millis(),"gameStatus":"offline","currentMap":null,"players":null,"build":h.build.title()}),
@@ -745,6 +756,7 @@ pub fn pilot(source: &Path, map_source: &Path, output: &Path) -> Result<()> {
         port: 17922,
         capacity: 8,
         mode: "CUSTOM".into(),
+        connection: ConnectionMode::Direct,
         rotation: vec![HostMap {
             id: "1773275497".into(),
             title: "ttt_town historical lifecycle fixture".into(),

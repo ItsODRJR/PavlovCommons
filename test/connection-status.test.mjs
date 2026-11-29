@@ -30,3 +30,11 @@ test('port help uses the configured address and never guesses from the game buil
  assert.deepEqual(connectionStatus({...listing,address:'host.example:7777'},now).ports,[7777,8177]);
  for(const address of ['unknown','host.example:0','host.example:65535','host.example:not-a-port'])assert.deepEqual(connectionStatus({...listing,address},now).ports,[]);
 });
+
+
+test('relay availability never implies a tested match or asks a host to forward home ports',()=>{
+ const relay={...listing,connectionMode:'relay',relayStatus:'unavailable',lastReport:now-1000,gameStatus:'online',reachability:{status:'verified',checkedAt:now-1000,evidence:'earlier outside test'}};
+ assert.equal(connectionStatus(relay,now).connection.title,'Relay not connected');
+ const active=connectionStatus({...relay,relayStatus:'active',reachability:{}},now);
+ assert.equal(active.connection.severity,'warning');assert.match(active.connection.message,/outside-player join/);
+});

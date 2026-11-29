@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-29T09:57:28.070Z",
+  "scope": "SIMULATED GAME / REAL ENCRYPTED RELAY TRANSPORT",
+  "result": "passed",
+  "twoClients": true,
+  "statusUdp": true,
+  "directoryRestart": true,
+  "hostRestart": true,
+  "relayRestart": true,
+  "stableIdentity": true,
+  "stablePorts": true,
+  "rotationPreserved": true,
+  "enrollmentUnchanged": true,
+  "revocation": true,
+  "gameJoin": "not-tested",
+  "outsideNetwork": "not-tested",
+  "transportTests": {
+    "tlsCertificateRejection": "passed",
+    "maximumUdpDatagram": 65507,
+    "unreliableFragmentReassembly": "passed",
+    "ticketRenewalWithoutReconnect": "passed",
+    "revokedSessionClosesWithinSeconds": 8
+  },
+  "launcherTests": {
+    "passed": 25,
+    "legacyProfiles": "Direct retained",
+    "newProfiles": "Automatic relay"
+  },
+  "publicDeployment": {
+    "status": "blocked",
+    "error": "SSH Permission denied (publickey,password,keyboard-interactive)",
+    "deployed": false
+  },
+  "realGameRelay": {
+    "update22": "not-tested",
+    "update28": "not-tested",
+    "twoPlayers": "not-tested",
+    "mapChangeReconnect": "not-tested",
+    "reason": "Public relay not deployed; separate outside player required"
+  }
+}

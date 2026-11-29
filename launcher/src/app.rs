@@ -41,6 +41,7 @@ struct HostEditor {
     port: u16,
     capacity: u8,
     mode: String,
+    connection: ConnectionMode,
     rotation: Vec<HostMap>,
     picker: bool,
     replace: Option<usize>,
@@ -58,6 +59,7 @@ impl HostEditor {
             },
             capacity: 8,
             mode: "CUSTOM".into(),
+            connection: ConnectionMode::Relay,
             rotation: vec![],
             picker: false,
             replace: None,
@@ -70,6 +72,7 @@ impl HostEditor {
             port: host.port,
             capacity: host.capacity,
             mode: host.mode.clone(),
+            connection: host.connection,
             rotation: host.rotation.clone(),
             original: Some(host),
             picker: false,
@@ -1726,6 +1729,24 @@ impl Launcher {
                     .color(MUTED),
                 );
             }
+            ui.horizontal(|ui| {
+                ui.label("Connection");
+                egui::ComboBox::from_id_salt("host-connection")
+                    .selected_text(draft.connection.label())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut draft.connection,
+                            ConnectionMode::Relay,
+                            "Automatic relay (recommended)",
+                        );
+                        ui.selectable_value(
+                            &mut draft.connection,
+                            ConnectionMode::Direct,
+                            "Direct connection",
+                        );
+                    });
+            });
+            ui.label(RichText::new(if draft.connection==ConnectionMode::Relay {"Uses the community relay. No router port forwarding; publish your listing to connect."}else{"Uses your public IP. Forward the game ports on your router."}).small().color(MUTED));
             ui.add_space(8.);
             ui.separator();
             ui.horizontal(|ui| {
@@ -1921,7 +1942,8 @@ impl Launcher {
                             h
                         })
                     };
-                    let result = candidate.and_then(|host| {
+                    let result = candidate.and_then(|mut host| {
+                        host.connection = draft.connection;
                         let mut updated = self.hosts.clone();
                         if let Some(index) = updated.iter().position(|h| h.id == host.id) {
                             updated[index] = host;
@@ -1975,6 +1997,16 @@ impl Launcher {
                 );
                 if let Some(map) = host.rotation.first() {
                     ui.label(format!("Starts on {}", map.title));
+                }
+                ui.label(RichText::new(host.connection.label()).small().color(MUTED));
+                if host.connection == ConnectionMode::Relay && running {
+                    if let Ok(status) =
+                        api::load::<serde_json::Value>(&host.folder.join("status.json"))
+                    {
+                        if let Some(message) = status["relay"]["message"].as_str() {
+                            ui.label(RichText::new(message).small().color(MUTED));
+                        }
+                    }
                 }
                 ui.horizontal_wrapped(|ui| {
                     let installed = host
@@ -2212,6 +2244,15 @@ impl eframe::App for Launcher {
                             .color(MUTED),
                         );
                         if hosting::host_running(host) {
+                            if let Ok(status) =
+                                api::load::<serde_json::Value>(&host.folder.join("status.json"))
+                            {
+                                if host.connection == ConnectionMode::Relay {
+                                    if let Some(message) = status["relay"]["message"].as_str() {
+                                        ui.label(message);
+                                    }
+                                }
+                            }
                             if let Ok(status) = crate::backend::load::<serde_json::Value>(
                                 &host.folder.join("status.json"),
                             ) {

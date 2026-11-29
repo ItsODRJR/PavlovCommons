@@ -41,6 +41,7 @@ All game binaries, game runtimes, Workshop packages, credentials, local server l
 | `launcher/` | Rust desktop app, installations, Workshop library, local Linux hosting and HTTPS discovery helper |
 | `server.mjs`, `lib/`, `public/` | Directory/operator UI, scoped enrollment, read-only discovery and SQLite persistence |
 | `agent/`, `hosttools/` | Outbound reporting and independent Linux operator tooling |
+| `relay-core/` | TLS-authenticated QUIC transport and standalone Ubuntu relay/host command |
 | `deploy/` | Ubuntu service, HTTPS and environment templates |
 | `scripts/`, `test/` | Reproducible demos, packaging, diagnostics and tests |
 | `installer/windows/` | Historical C# playtest tooling; the current desktop app is Rust |
@@ -56,3 +57,5 @@ cargo run --manifest-path launcher/Cargo.toml --features developer-tools -- --ch
 ```
 
 Ordinary downloads use the default features and do not include these commands. Rust unit tests are compiled separately with `cargo test`. Integrity checks for installed game files and HTTPS community discovery remain part of the regular app.
+
+For the isolated simulated-game transport demo, run `cargo test --locked --manifest-path relay-core/Cargo.toml` and `node scripts/relay-demo.mjs --check`. See [relay hosting](relay-hosting.md) and its [dated evidence](evidence/automatic-relay-2026-11-29.json).

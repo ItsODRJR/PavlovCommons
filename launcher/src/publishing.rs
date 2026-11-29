@@ -18,6 +18,16 @@ struct Credential {
 fn path(h: &Host) -> PathBuf {
     root().join("Publications").join(format!("{}.json", h.id))
 }
+pub(crate) fn relay_credential(h: &Host) -> Result<(String, String, String)> {
+    let c: Credential = load(&path(h)).context("Publish your listing to enable relay hosting.")?;
+    url(&c.community)?;
+    Ok((
+        c.community,
+        c.server_id
+            .context("Publish your listing to enable relay hosting.")?,
+        c.token,
+    ))
+}
 fn store_private(path: &std::path::Path, credential: &Credential) -> Result<()> {
     let parent = path.parent().context("Publication folder missing")?;
     std::fs::create_dir_all(parent)?;
@@ -75,6 +85,13 @@ pub fn publish(
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<()> {
     let base = settings.directory.trim_end_matches('/').to_owned();
+    if host.connection == ConnectionMode::Relay {
+        let ready = http()?.get(format!("{base}/api/relay/config")).send()?;
+        ensure!(
+            ready.status().is_success() && ready.json::<Value>()?["enabled"] == true,
+            "This community has not enabled relay hosting yet. Choose Direct connection for port-forwarded hosting."
+        );
+    }
     let origin = url(&base)?;
     let mut credential = load::<Credential>(&path(host))
         .ok()
@@ -93,6 +110,7 @@ pub fn publish(
     let client = http()?;
     let created = response(client.post(format!("{base}/api/steam/device")).json(&json!({
         "hostId":host.id,"name":host.name,"gameBuild":host.build.key(),"port":host.port,"capacity":host.capacity,
+        "connectionMode":host.connection.key(),
         "credentialHash":format!("{:x}",Sha256::digest(credential.token.as_bytes())),
         "rotation":host.rotation.iter().map(|m|json!({"id":m.id,"title":m.title,"mode":host.mode,"contentId":m.content_id})).collect::<Vec<_>>()
     })).send()?)?;
@@ -197,7 +215,19 @@ pub fn report(host: &Host) {
         return;
     }
     let status = load::<Value>(&host.folder.join("status.json")).unwrap_or(Value::Null);
-    let payload = telemetry_payload(host.port, &status, chrono::Utc::now().timestamp_millis());
+    if host.connection == ConnectionMode::Relay && status["relay"]["synced"] != true {
+        return;
+    }
+    let mut payload = telemetry_payload(host.port, &status, chrono::Utc::now().timestamp_millis());
+    if host.connection == ConnectionMode::Relay {
+        payload["relayState"] = json!(if status["running"] == true
+            && status["relay"]["state"] == "active"
+        {
+            "active"
+        } else {
+            "unavailable"
+        });
+    }
     let result = (|| -> Result<()> {
         let reply = http()?
             .post(format!("{}/api/servers/{id}/heartbeat", c.community))

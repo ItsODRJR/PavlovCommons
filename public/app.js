@@ -84,8 +84,12 @@ function connectionNotice(s, compact = false) {
     help.append(el("summary","I'm the host — what should I check?"));
     const steps=el("ol",undefined,"host-checklist");
     if(state.report.severity !== "success")steps.append(el("li","Start or restart this server with the latest launcher. Open Host → Console and check for startup or directory-reporting errors."));
-    steps.append(el("li",state.ports.length ? `For outside players, forward UDP ${state.ports[0]} and ${state.ports[1]} to the game host, and allow those ports through its firewall.` : "For outside players, forward the configured game UDP port and the port 400 higher to the game host, and allow them through its firewall."));
-    steps.append(el("li","If hosting through WSL, check inbound UDP routing to Linux too. A router forward alone may not reach the Linux server."));
+    if(s.connectionMode==='relay') {
+      steps.append(el("li","Choose Automatic relay in the launcher and keep the server running. Console shows whether its tunnel is connected. Home router port forwarding is not required for this mode."));
+    }else {
+      steps.append(el("li",state.ports.length ? `For outside players, forward UDP ${state.ports[0]} and ${state.ports[1]} to the game host, and allow those ports through its firewall.` : "For outside players, forward the configured game UDP port and the port 400 higher to the game host, and allow them through its firewall."));
+      steps.append(el("li","If hosting through WSL, check inbound UDP routing to Linux too. A router forward alone may not reach the Linux server."));
+    }
     steps.append(el("li","Ask someone on a different internet connection to join. Missing status reports alone do not tell us whether a port is blocked."));
     help.append(steps);box.append(help);
   }
@@ -384,7 +388,7 @@ async function publishSteam() {
   app.append(el("h2",data.name));
   if(data.ownerSteam)app.append(link("Hosted by "+data.ownerSteam.displayName,data.ownerSteam.profileUrl));
   app.append(el("p",data.gameBuild+" · "+data.address));
-  app.append(el("p","Publishing makes this IP address public. Port forwarding and outside joining are not yet verified.","notice"));
+  app.append(el("p",data.connectionMode==='relay'?"Players will use the community relay address. Your home IP is not included in this listing. The relay operator sees the host connection; outside joining still needs testing.":"Publishing makes this IP address public. Port forwarding and outside joining are not yet verified.","notice"));
   const maps=el("ol");for(const map of data.rotation)maps.append(el("li",map.title));app.append(maps);
   if(data.state==="published")app.append(el("p","Published. You can return to the app."));
   else app.append(button("Publish",async()=>{

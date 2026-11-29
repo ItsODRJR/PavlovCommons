@@ -30,7 +30,10 @@ export function connectionStatus(server, now = Date.now()) {
   const hasEvidence = Number.isFinite(check.checkedAt) && check.checkedAt <= now
     && now - check.checkedAt < 86400000 && typeof check.evidence === "string"
     && check.evidence.trim().length > 0;
-  const connection = hasEvidence && check.status === "failed" ? {
+  const connection = server.connectionMode === 'relay' && server.relayStatus !== 'active' ? {
+    severity:'danger',title:'Relay not connected',
+    message:'The host has not established its community relay connection. Check Host → Console in the launcher. Home router port forwarding is not required for relay mode.',
+  } : hasEvidence && check.status === "failed" ? {
     severity: "danger", title: "Outside connection failed",
     message: "A recorded outside connection test failed. Check port forwarding, the host firewall and any WSL routing before inviting players.",
   } : hasEvidence && check.status === "verified" ? {
@@ -38,7 +41,7 @@ export function connectionStatus(server, now = Date.now()) {
     message: "A recent outside connection check is recorded. Use the matching game build and map version.",
   } : {
     severity: "warning", title: "Outside connection unverified",
-    message: "Port forwarding has not been verified. Detecting a public IP does not mean players can reach the server.",
+    message: server.connectionMode==='relay' ? 'The relay transport is connected. A real outside-player join still needs to be verified.' : "Port forwarding has not been verified. Detecting a public IP does not mean players can reach the server.",
   };
   const match = /:(\d{1,5})$/.exec(server.address || "");
   const port = match ? Number(match[1]) : 0;

@@ -70,7 +70,7 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":2,"upstream":fingerprint(upstream)}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":3,"upstream":fingerprint(upstream)}))?.as_slice());
     }
     let path =
         match (parts[0], normalized.as_str()) {
@@ -105,7 +105,7 @@ fn handle(mut stream: TcpStream, upstream: &str) -> Result<()> {
     }
     response(&mut stream, status, &serde_json::to_vec(&value)?)
 }
-fn local_routes(upstream: &str, build: crate::model::Build) -> Vec<(String, u16)> {
+fn local_routes(upstream: &str, build: crate::model::Build) -> Vec<(String, u16, u16)> {
     let Ok(origin) = reqwest::Url::parse(upstream) else {
         return Vec::new();
     };
@@ -128,25 +128,36 @@ fn local_routes(upstream: &str, build: crate::model::Build) -> Vec<(String, u16)
             {
                 return None;
             }
-            Some((id.simple().to_string(), h.port))
+            let public_port = if h.connection == crate::model::ConnectionMode::Relay {
+                status["relay"]["publicPort"]
+                    .as_u64()
+                    .and_then(|p| u16::try_from(p).ok())?
+            } else {
+                h.port
+            };
+            Some((id.simple().to_string(), public_port, h.port))
         })
         .collect()
 }
-fn rewrite_owned(value: &mut serde_json::Value, routes: &[(String, u16)]) {
+fn rewrite_owned(value: &mut serde_json::Value, routes: &[(String, u16, u16)]) {
     if let Some(servers) = value["servers"].as_array_mut() {
         for server in servers {
-            if routes.iter().any(|(hash, port)| {
+            if let Some((_, _, local)) = routes.iter().find(|(hash, port, _)| {
                 server["hash"].as_str() == Some(hash)
                     && server["port"].as_u64() == Some(*port as u64)
             }) {
                 server["ip"] = serde_json::json!("127.0.0.1");
+                server["port"] = serde_json::json!(local);
             }
         }
     }
 }
 pub fn serve(upstream: &str, port: u16) -> Result<()> {
     crate::backend::url(upstream)?;
-    ensure!([3107, 3115].contains(&port), "Invalid local discovery port");
+    ensure!(
+        [3107, 3115, 3116].contains(&port),
+        "Invalid local discovery port"
+    );
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))?;
     let active = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming() {
@@ -167,7 +178,7 @@ pub fn serve(upstream: &str, port: u16) -> Result<()> {
 pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'static str> {
     crate::backend::url(upstream)?;
     let (local, port) = if build == crate::model::Build::Update22 {
-        ("http://127.0.0.1:3115", 3115)
+        ("http://127.0.0.1:3116", 3116)
     } else {
         ("http://127.0.0.1:3107", 3107)
     };
@@ -179,7 +190,7 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
             .json()?;
         ensure!(
             v["service"] == "commons-discovery"
-                && (build == crate::model::Build::Update28 || v["protocol"] == 2)
+                && (build == crate::model::Build::Update28 || v["protocol"] == 3)
                 && v["upstream"].as_str() == Some(&fingerprint(upstream)),
             "Another community connection is using this local discovery port."
         );
@@ -218,8 +229,9 @@ mod tests {
             {"hash":"owned","ip":"8.8.8.8","port":17829},
             {"hash":"other","ip":"9.9.9.9","port":17828}]});
         let mut local = original.clone();
-        rewrite_owned(&mut local, &[("owned".into(), 17828)]);
+        rewrite_owned(&mut local, &[("owned".into(), 17828, 17777)]);
         assert_eq!(local["servers"][0]["ip"], "127.0.0.1");
+        assert_eq!(local["servers"][0]["port"], 17777);
         assert_eq!(local["servers"][1], original["servers"][1]);
         assert_eq!(local["servers"][2], original["servers"][2]);
         assert_eq!(local["result"], "Success");

@@ -18,7 +18,7 @@ Start with **one selected map version**. Multi-map drafts can be saved, but star
 
 The app does not install WSL or configure your router automatically. Internet players need a reachable public game address and the ports required by the selected original server. If your connection uses carrier-grade NAT, a router port-forward alone may not provide that reachability; ask your provider or use a suitable Linux host.
 
-On Windows, version 0.7.2 forwards your selected game UDP port and the port 400 higher into the WSL server while it runs. **Console** shows packets sent and replies received. When playing on the same PC, your own active listing automatically uses a local route in the game's discovery response; other players continue to receive your public address. Windows firewall permissions, router forwarding and an outside-player test are still separate requirements. The app does not change those settings or forward RCON.
+On Windows, version 0.7.2 forwards your selected game UDP port and the port 400 higher into the WSL server while it runs. **Console** shows packets sent and replies received. When playing on the same PC, your own active listing automatically uses a local route in the game's discovery response; other players continue to receive your public address. Automatic relay sends this traffic through the community VPS without home-router forwarding. Direct mode still requires Windows firewall permissions and router forwarding. An outside-player test is required for either mode. The app does not change those settings or forward RCON.
 
 ## Let players find it
 
@@ -41,3 +41,7 @@ Give players your community address and server name. They should use the matchin
 Full public matches and historical TTT round behavior are still being verified. If something fails, tell the community which build and map version you used and what happened, without sharing passwords or tokens.
 
 For Linux command-line setup, the older [guided host tools](host-tools.md) currently target Update 28. Use the launcher's exported setup for the build you selected.
+
+## Connection choice
+
+New servers use **Automatic relay**. Your community must first enable its relay; see [relay hosting](relay-hosting.md). Existing servers stay in **Direct connection**, and you can choose either mode in the server editor. Save and restart after changing the mode. Relay outages never silently switch your listing to your home IP.
