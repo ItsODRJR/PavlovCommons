@@ -47,6 +47,10 @@ sudo python3 scripts/install-native-worker.py update22 --source /private/Steam/d
 # Repeat with update28 and its own exact manifest.
 ```
 
+When a completed second download shares the first build's folder, Steam can leave stale files and trailing bytes. Do not disable fingerprint checks. `scripts/stage-steam-depot.py --source /private/Steam/download --manifest /private/Steam/depotcache/EXACT_MANIFEST.manifest --output /private/new-staging-directory` copies only files and lengths listed in that cached Steam manifest and verifies every content SHA-1, leaving the download untouched. Import the staged directory normally; the separate original executable SHA-256 check still applies. This tool does not independently authenticate the cached manifest. Original Update 28 also requires the distribution's `libc++1` and `libc++abi1` runtime packages on Ubuntu 22.04. Install from authenticated distribution repositories; check `ldd` before startup.
+
+The original Steam SDK additionally needs Valve's Linux64 `steamclient.so`, `libtier0_s.so` and `libvstdlib_s.so` from the official installed SteamCMD runtime. Install byte-verified copies in each worker's separate `/var/lib/pavlov-worker-BUILD/.steam/sdk64` directory, root-owned and readable only by its worker group. Do not copy the Steam login cache or account credentials. A Steam initialization failure or fallback subsystem must be investigated before claiming real player authentication works.
+
 The importer verifies the original executable hash and stock PAK presence, rejects unsafe symlinks, refuses to overwrite existing content, and installs a read-only, build-private tree. It does not modify Steam/authentication/anti-cheat binaries. Do not distribute those trees or Workshop packages. Templates expect `/srv/pavlov-native/update22` and `/srv/pavlov-native/update28`.
 
 Once the deployment/tests are ready, activate each verified worker deliberately:
