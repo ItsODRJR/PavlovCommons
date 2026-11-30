@@ -148,6 +148,21 @@ pub struct MapVersion {
     pub folder: Option<PathBuf>,
 }
 impl MapVersion {
+    pub fn date_hint(&self) -> Option<Build> {
+        if self.timestamp <= 0 {
+            return None;
+        }
+        Build::ALL
+            .into_iter()
+            .min_by_key(|build| (self.timestamp as i128 - build.date() as i128).abs())
+    }
+    pub fn picker_label(&self) -> String {
+        match self.date_hint() {
+            Some(Build::Update22) => format!("{} (U22)", self.date()),
+            Some(Build::Update28) => format!("{} (U28)", self.date()),
+            None => self.date(),
+        }
+    }
     pub fn date(&self) -> String {
         chrono::DateTime::from_timestamp(self.timestamp, 0)
             .map(|t| {
@@ -459,5 +474,29 @@ mod tests {
             "Players unavailable"
         );
         assert_eq!(population(&[s], Build::Update28), "Players unavailable");
+    }
+}
+
+#[cfg(test)]
+mod version_hint_tests {
+    use super::*;
+    #[test]
+    fn date_hints_cover_old_maps_and_post_u28_legacy_uploads_without_claiming_compatibility() {
+        let version = |timestamp| MapVersion {
+            content_id: "123".into(),
+            timestamp,
+            folder: None,
+        };
+        assert_eq!(version(1567641600).date_hint(), Some(Build::Update22));
+        assert_eq!(version(1642636800).date_hint(), Some(Build::Update28));
+        assert_eq!(
+            version(Build::Update28.date()).date_hint(),
+            Some(Build::Update28)
+        );
+        assert_eq!(version(1796000000).date_hint(), Some(Build::Update28));
+        assert_eq!(version(i64::MAX).date_hint(), Some(Build::Update28));
+        assert_eq!(version(0).date_hint(), None);
+        assert!(version(1642636800).picker_label().ends_with("(U28)"));
+        assert!(!MapItem::default().tested(Build::Update28, &version(1796000000)));
     }
 }
