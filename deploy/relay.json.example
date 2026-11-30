@@ -4,5 +4,5 @@
   "privateKey": "/etc/pavlov-relay/relay-key.pem",
   "authorizationUrl": "http://127.0.0.1:3901/authorize",
   "portStart": 20000,
-  "capacity": 32
+  "capacity": 2
 }

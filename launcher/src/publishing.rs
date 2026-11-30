@@ -14,19 +14,43 @@ struct Credential {
     community: String,
     server_id: Option<String>,
     token: String,
+    #[serde(default)]
+    expires_at: Option<i64>,
 }
 fn path(h: &Host) -> PathBuf {
     root().join("Publications").join(format!("{}.json", h.id))
 }
 pub(crate) fn relay_credential(h: &Host) -> Result<(String, String, String)> {
-    let c: Credential = load(&path(h)).context("Publish your listing to enable relay hosting.")?;
+    let c: Credential = load(&path(h)).context("Choose Set up private relay and approve Steam host enrollment. Public listing can stay off.")?;
     url(&c.community)?;
+    if let Some(expiry) = c.expires_at {
+        ensure!(
+            expiry > chrono::Utc::now().timestamp_millis(),
+            "Host authorization expired. Renew Steam host setup; Public listing can stay off."
+        );
+    }
     Ok((
         c.community,
         c.server_id
-            .context("Publish your listing to enable relay hosting.")?,
+            .context("Complete private Steam host setup before using Automatic relay.")?,
         c.token,
     ))
+}
+pub fn has_host_authorization(settings: &Settings, host: &Host) -> bool {
+    load::<Credential>(&path(host)).is_ok_and(|c| {
+        c.community == settings.directory.trim_end_matches('/')
+            && c.server_id.is_some()
+            && c.expires_at
+                .is_some_and(|t| t > chrono::Utc::now().timestamp_millis())
+    })
+}
+pub fn enroll_private(
+    settings: &Settings,
+    host: &Host,
+    notice: &Sender<String>,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<()> {
+    configure(settings, host, notice, cancel, false)
 }
 fn store_private(path: &std::path::Path, credential: &Credential) -> Result<()> {
     let parent = path.parent().context("Publication folder missing")?;
@@ -84,6 +108,15 @@ pub fn publish(
     notice: &Sender<String>,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<()> {
+    configure(settings, host, notice, cancel, true)
+}
+fn configure(
+    settings: &Settings,
+    host: &Host,
+    notice: &Sender<String>,
+    cancel: &std::sync::atomic::AtomicBool,
+    public_listing: bool,
+) -> Result<()> {
     let base = settings.directory.trim_end_matches('/').to_owned();
     if host.connection == ConnectionMode::Relay {
         let ready = http()?.get(format!("{base}/api/relay/config")).send()?;
@@ -93,6 +126,13 @@ pub fn publish(
         );
     }
     let origin = url(&base)?;
+    if !public_listing {
+        let capabilities = response(http()?.get(format!("{base}/api/steam/config")).send()?)?;
+        ensure!(
+            capabilities["privateHostEnrollment"] == true,
+            "This community needs the private host enrollment update. Public listing was not changed."
+        );
+    }
     let mut credential = load::<Credential>(&path(host))
         .ok()
         .filter(|c| c.community == base)
@@ -104,13 +144,14 @@ pub fn publish(
                 uuid::Uuid::new_v4().simple(),
                 uuid::Uuid::new_v4().simple()
             ),
+            expires_at: None,
         });
     // Keep the server-scoped token local; a publish retry reuses enrollment.
     store_private(&path(host), &credential)?;
     let client = http()?;
     let created = response(client.post(format!("{base}/api/steam/device")).json(&json!({
         "hostId":host.id,"name":host.name,"gameBuild":host.build.key(),"port":host.port,"capacity":host.capacity,
-        "connectionMode":host.connection.key(),
+        "connectionMode":host.connection.key(),"purpose":if public_listing {"publish"} else {"enroll"},
         "credentialHash":format!("{:x}",Sha256::digest(credential.token.as_bytes())),
         "rotation":host.rotation.iter().map(|m|json!({"id":m.id,"title":m.title,"mode":host.mode,"contentId":m.content_id})).collect::<Vec<_>>()
     })).send()?)?;
@@ -126,7 +167,7 @@ pub fn publish(
         id,
     )?;
     open::that(browser.as_str())?;
-    let _ = notice.send("Sign in with Steam in your browser, review the server, then press Publish. No Commons account needed.".into());
+    let _ = notice.send(if public_listing {"Sign in with Steam, review the server, then press Publish."}else{"Sign in with Steam, review the private host, then press Authorize private host. Public listing stays off."}.into());
     let deadline = Instant::now() + Duration::from_secs(600);
     while Instant::now() < deadline {
         std::thread::sleep(Duration::from_secs(3));
@@ -137,7 +178,7 @@ pub fn publish(
                     .json(&json!({"id":id,"proof":proof}))
                     .send()?,
             )?;
-            if state["state"] != "published" {
+            if !["published", "enrolled"].contains(&state["state"].as_str().unwrap_or("")) {
                 anyhow::bail!("Publishing cancelled.");
             }
         }
@@ -147,7 +188,7 @@ pub fn publish(
                 .json(&json!({"id":id,"proof":proof}))
                 .send()?,
         )?;
-        if result["state"] == "published" {
+        if ["published", "enrolled"].contains(&result["state"].as_str().unwrap_or("")) {
             let server_id = result["serverId"]
                 .as_str()
                 .context("Listing identity missing")?;
@@ -156,11 +197,12 @@ pub fn publish(
                 "Invalid listing identity"
             );
             credential.server_id = Some(server_id.into());
+            credential.expires_at = result["authorizationExpiresAt"].as_i64();
             store_private(&path(host), &credential)?;
             let mut hosts = hosting::hosts();
             if let Some(h) = hosts.iter_mut().find(|h| h.id == host.id) {
                 h.listing_url = Some(format!("{base}/servers/{server_id}"));
-                h.listing_published = Some(true);
+                h.listing_published = Some(result["published"] == true);
                 hosting::store(&hosts)?;
             }
             if hosting::host_running(host) {
@@ -169,7 +211,7 @@ pub fn publish(
             return Ok(());
         }
     }
-    anyhow::bail!("Publishing expired. Press Publish listing to try again.")
+    anyhow::bail!("Steam host setup expired. Start setup again; visibility was not changed.")
 }
 pub fn unpublish(host: &Host) -> Result<()> {
     let c: Credential = load(&path(host)).context("This server has no saved publication.")?;
@@ -185,6 +227,33 @@ pub fn unpublish(host: &Host) -> Result<()> {
     if let Some(saved) = hosts.iter_mut().find(|h| h.id == host.id) {
         saved.listing_published = Some(false);
         // Keep the stable listing URL, identity and enrollment for republishing.
+        hosting::store(&hosts)?;
+    }
+    Ok(())
+}
+pub fn revoke_host(host: &Host) -> Result<()> {
+    let mut c: Credential =
+        load(&path(host)).context("This server has no saved host enrollment.")?;
+    url(&c.community)?;
+    response(
+        http()?
+            .post(format!("{}/api/steam/revoke", c.community))
+            .bearer_auth(&c.token)
+            .json(&json!({"serverId":c.server_id}))
+            .send()?,
+    )?;
+    // Explicit revocation retires the old credential permanently; a later
+    // browser-approved setup uses a fresh key while retaining the server ID.
+    c.token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    c.expires_at = Some(0);
+    store_private(&path(host), &c)?;
+    let mut hosts = hosting::hosts();
+    if let Some(saved) = hosts.iter_mut().find(|h| h.id == host.id) {
+        saved.listing_published = Some(false);
         hosting::store(&hosts)?;
     }
     Ok(())
@@ -206,6 +275,7 @@ fn telemetry_payload(port: u16, status: &Value, now: i64) -> Value {
     // Keep the existing protocol source for compatibility with deployed directories.
     // The extra observation label is explicit; no player counts are inferred.
     json!({"source":"unknown","observation":"current-process-and-log","gameStatus":state,
+        "hostRunning":fresh && status["running"]==true && status["stopping"]!=true,
         "currentMap":if state=="online" {status["currentMap"].as_str()}else{None},
         "players":null,"build":if fresh {status["build"].as_str()}else{None},"port":port})
 }
@@ -222,9 +292,6 @@ pub fn report(host: &Host) {
         return;
     }
     let status = load::<Value>(&host.folder.join("status.json")).unwrap_or(Value::Null);
-    if host.connection == ConnectionMode::Relay && status["relay"]["synced"] != true {
-        return;
-    }
     let mut payload = telemetry_payload(host.port, &status, chrono::Utc::now().timestamp_millis());
     if host.connection == ConnectionMode::Relay {
         payload["relayState"] = json!(if status["running"] == true
@@ -244,7 +311,7 @@ pub fn report(host: &Host) {
             .send()?;
         ensure!(
             reply.status().is_success(),
-            "Directory report rejected (HTTP {}). Publish this listing again to restore reporting.",
+            "Host report rejected (HTTP {}). Check or renew Steam host setup; Public listing can stay off.",
             reply.status().as_u16()
         );
         Ok(())
@@ -264,9 +331,11 @@ mod tests {
         assert_eq!(payload["currentMap"], "UGC123");
         assert!(payload["players"].is_null());
         assert_eq!(payload["build"], "Update 22");
+        assert_eq!(payload["hostRunning"], true);
         for now in [999, 6100] {
             let p = telemetry_payload(17828, &status, now);
             assert_eq!(p["gameStatus"], "unknown");
+            assert_eq!(p["hostRunning"], false);
             assert!(p["currentMap"].is_null());
             assert!(p["build"].is_null());
         }

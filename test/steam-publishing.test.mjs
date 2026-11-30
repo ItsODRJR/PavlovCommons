@@ -63,6 +63,24 @@ test('Steam publishing needs browser consent and polling proof, persists stable 
   h.db.prepare('UPDATE agents SET revoked=1 WHERE server=?').run(listing.id);assert.equal((await h.call('/api/steam/unpublish','POST',{serverId:listing.id},'',undefined,{authorization:'Bearer '+'a'.repeat(64)})).status,401);
  }finally {h.db.close();}
 });
+test('private Steam host setup needs explicit private approval and retains identity, credential and rotation through unpublishing',async()=>{
+ const h=harness(()=>true);try{
+  const first=await authorized(h,'private-setup',{purpose:'enroll',connectionMode:'relay'});
+  assert.equal((await h.call('/api/steam/enroll','POST',{id:first.flow.id})).status,401);
+  assert.equal((await h.call('/api/steam/publish','POST',{id:first.flow.id},first.cookie)).status,409);
+  assert.equal(h.db.prepare('SELECT COUNT(*) AS n FROM servers').get().n,0);
+  const preview=await h.call('/api/steam/preview?flow='+first.flow.id,'GET',{},first.cookie);assert.equal(preview.body.purpose,'enroll');
+  const approved=await h.call('/api/steam/enroll','POST',{id:first.flow.id},first.cookie);assert.equal(approved.status,200);assert.equal(approved.body.published,false);assert.equal(approved.body.url,undefined);
+  const id=approved.body.serverId,host=h.get(id);assert.equal(host.data.published,false);assert.equal(host.data.hostAuthorization.steamId,steamId);assert(host.data.hostAuthorization.expiresAt>Date.now());
+  const poll=await h.call('/api/steam/poll','POST',{id:first.flow.id,proof:first.flow.proof});assert.equal(poll.body.state,'enrolled');assert.equal(poll.body.url,undefined);assert.equal(poll.body.published,false);assert.equal(poll.body.token,undefined);
+  const again=await authorized(h,'private-renew',{purpose:'enroll',connectionMode:'relay'});const renewed=await h.call('/api/steam/enroll','POST',{id:again.flow.id},again.cookie);assert.equal(renewed.body.serverId,id);
+  assert.equal(h.get(id).data.rotation[0].contentId,draft.rotation[0].contentId);assert.equal(h.db.prepare('SELECT token FROM agents WHERE server=?').get(id).token,draft.credentialHash);
+  const publish=await authorized(h,'explicit-public',{connectionMode:'relay'});assert.equal((await h.call('/api/steam/publish','POST',{id:publish.flow.id},publish.cookie)).body.serverId,id);
+  assert.equal(h.get(id).data.published,true);
+  assert.equal((await h.call('/api/steam/unpublish','POST',{serverId:id},'',undefined,{authorization:'Bearer '+'a'.repeat(64)})).status,200);
+  assert.equal(h.get(id).data.published,false);assert.equal(h.get(id).data.hostAuthorization.credentialHash,draft.credentialHash);assert.equal(h.db.prepare('SELECT revoked FROM agents WHERE server=?').get(id).revoked,0);
+ }finally{h.db.close();}
+});
 test('private destinations, expired requests, forged identity, cookie mismatches and repeated nonces cannot publish',async()=>{
  const h=harness();try {
   for(const ip of ['127.0.0.1','192.168.1.1','100.64.1.1','198.51.100.1'])assert.equal((await h.call('/api/steam/device','POST',draft,'',ip)).status,400);

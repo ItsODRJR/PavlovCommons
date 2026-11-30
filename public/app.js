@@ -382,18 +382,19 @@ async function page(id) {
   setInterval(() => refresh().catch(message), 5000);
 }
 async function publishSteam() {
-  heading("Publish your server", "No Commons account needed. Review the public details before publishing.");
   const flow=new URL(location.href).searchParams.get("flow");
   const data=await api("/steam/preview?flow="+encodeURIComponent(flow));
+  const privateHost=data.purpose==='enroll';
+  heading(privateHost?"Authorize private host":"Publish your server",privateHost?"Approve this server's relay enrollment. Public listing stays off.":"No Commons account needed. Review the public details before publishing.");
   app.append(el("h2",data.name));
   if(data.ownerSteam)app.append(link("Hosted by "+data.ownerSteam.displayName,data.ownerSteam.profileUrl));
   app.append(el("p",data.gameBuild+" · "+data.address));
-  app.append(el("p",data.connectionMode==='relay'?"Players will use the community relay address. Your home IP is not included in this listing. The relay operator sees the host connection; outside joining still needs testing.":"Publishing makes this IP address public. Port forwarding and outside joining are not yet verified.","notice"));
+  app.append(el("p",privateHost?"This authorizes this host for 30 days without adding it to public directory or discovery responses. The relay operator sees its connection. Outside joining still needs testing.":data.connectionMode==='relay'?"Players will use the community relay address. Your home IP is not included in this listing. The relay operator sees the host connection; outside joining still needs testing.":"Publishing makes this IP address public. Port forwarding and outside joining are not yet verified.","notice"));
   const maps=el("ol");for(const map of data.rotation)maps.append(el("li",map.title));app.append(maps);
-  if(data.state==="published")app.append(el("p","Published. You can return to the app."));
-  else app.append(button("Publish",async()=>{
-    const result=await api("/steam/publish","POST",{id:flow});
-    app.replaceChildren(el("h1","Server published"),el("p","Return to the app. Keep the server running to send status reports."),link("Open server page",result.url));
+  if(['published','enrolled'].includes(data.state))app.append(el("p","Approved. You can return to the app."));
+  else app.append(button(privateHost?"Authorize private host":"Publish",async()=>{
+    const result=await api(privateHost?"/steam/enroll":"/steam/publish","POST",{id:flow});
+    app.replaceChildren(el("h1",privateHost?"Private host authorized":"Server published"),el("p","Return to the app. Keep the server running to send status reports."),...(result.url?[link("Open server page",result.url)]:[]));
   }));
 }
 async function authorizeNativeLobbies() {

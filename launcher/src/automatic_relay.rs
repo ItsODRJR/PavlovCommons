@@ -21,7 +21,7 @@ impl Worker {
     pub fn start(h: &Host) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let snapshot = Arc::new(Mutex::new(
-            json!({"synced":false,"state":"unavailable","message":if h.connection==ConnectionMode::Relay{"Publish your listing to enable relay hosting."}else{"Direct connection"}}),
+            json!({"synced":false,"state":"unavailable","message":if h.connection==ConnectionMode::Relay{"Complete private Steam host setup to enable relay. Public listing can stay off."}else{"Direct connection"}}),
         ));
         let host = h.clone();
         let ending = stop.clone();
@@ -73,20 +73,32 @@ async fn request(
     action: &str,
     body: Value,
 ) -> Result<Value> {
-    let r = client
+    let mut r = client
         .post(format!("{base}/api/servers/{id}/{action}"))
         .bearer_auth(token)
         .json(&body)
         .send()
         .await?;
+    let status = r.status();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = r.chunk().await? {
+        ensure!(
+            bytes.len() + chunk.len() <= 32768,
+            "Invalid community relay response"
+        );
+        bytes.extend_from_slice(&chunk);
+    }
+    let value: Value =
+        serde_json::from_slice(&bytes).context("Invalid community relay response")?;
     ensure!(
-        r.status().is_success(),
-        "Community relay unavailable (HTTP {}). Publish your listing or use Direct connection.",
-        r.status().as_u16()
+        status.is_success(),
+        "{} (HTTP {})",
+        value["error"].as_str().unwrap_or(
+            "Community relay unavailable; check private host setup and that the server is running."
+        ),
+        status.as_u16()
     );
-    let bytes = r.bytes().await?;
-    ensure!(bytes.len() < 32768, "Invalid community relay response");
-    Ok(serde_json::from_slice(&bytes)?)
+    Ok(value)
 }
 fn client_settings(value: &Value, base: &str, h: &Host) -> Result<commons_relay::ClientSettings> {
     let ip = value["host"]

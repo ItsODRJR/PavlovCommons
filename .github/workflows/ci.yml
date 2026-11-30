@@ -46,3 +46,4 @@ jobs:
           node-version: '24'
       - run: cargo test --locked --manifest-path relay-core/Cargo.toml
       - run: node scripts/relay-demo.mjs --check
+      - run: node scripts/relay-demo.mjs --check --private

@@ -89,6 +89,9 @@ def main():
         elif a.rcon:
             try: report=rcon(a.rcon_port,os.environ['RCON_PASSWORD'])
             except Exception as e: print('Local telemetry unavailable ('+type(e).__name__+'); reporting unknown.',flush=True)
+        # Private relay enrollment requires an explicit current running report.
+        # RCON success observes the local game; unknown/simulator is not proof.
+        report['hostRunning']=report['source']=='rcon' and report['gameStatus']=='online'
         try:
             result=request(base,'/api/servers/'+config['serverId']+'/heartbeat',report,config['token'])
             if result.get('accepted') is not True: raise ValueError('Directory did not acknowledge heartbeat')
