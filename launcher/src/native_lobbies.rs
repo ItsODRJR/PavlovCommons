@@ -250,10 +250,59 @@ fn api(base: &str, path: &str, body: Option<&Value>, token: Option<&str>) -> Res
 pub fn check_community(base: &str) -> Result<Value> {
     let v = api(base, "/api/lobbies/config", None, None)?;
     ensure!(
-        v["protocol"] == 1 && v["region"] == "America",
+        v["protocol"] == 1
+            && v["region"] == "America"
+            && v["regionPreferences"]
+                .as_array()
+                .is_some_and(|choices| choices.contains(&json!("Europe"))
+                    && choices.contains(&json!("Asia-Pacific"))),
         "This community does not support the new native lobby client."
     );
     Ok(v)
+}
+pub const REGION_CHOICES: [&str; 4] = ["Game selection", "America", "Europe", "Asia-Pacific"];
+fn local_file(base: &str, build: Build, kind: &str) -> Result<PathBuf> {
+    let community = origin(base)?.origin().ascii_serialization();
+    Ok(directory()?.join(format!(
+        "{}-{:x}-{}.json",
+        kind,
+        Sha256::digest(community.as_bytes()),
+        build.key()
+    )))
+}
+pub fn region_preference(base: &str, build: Build) -> String {
+    local_file(base, build, "region")
+        .ok()
+        .and_then(|p| backend::load::<Value>(&p).ok())
+        .and_then(|v| {
+            v["region"]
+                .as_str()
+                .filter(|r| REGION_CHOICES.contains(r))
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "Game selection".into())
+}
+pub fn save_region_preference(base: &str, build: Build, region: &str) -> Result<()> {
+    ensure!(
+        REGION_CHOICES.contains(&region),
+        "Invalid region preference."
+    );
+    backend::save(
+        &local_file(base, build, "region")?,
+        &json!({"region":region}),
+    )
+}
+fn save_notice(base: &str, build: Build, notice: &str) -> Result<()> {
+    backend::save(
+        &local_file(base, build, "notice")?,
+        &json!({"notice":notice.chars().take(300).collect::<String>()}),
+    )
+}
+pub fn last_notice(base: &str, build: Build) -> Option<String> {
+    local_file(base, build, "notice")
+        .ok()
+        .and_then(|p| backend::load::<Value>(&p).ok())
+        .and_then(|v| v["notice"].as_str().map(|s| s.chars().take(300).collect()))
 }
 pub fn sign_in(
     base: &str,
@@ -362,8 +411,11 @@ pub fn client_route_for(build: Build, method: &str, path: &str) -> bool {
     }
     let p: Vec<_> = path.split('/').collect();
     match p.as_slice() {
-        ["", "v2", "server", "find", map, mode, "America"] => {
+        ["", "v2", "server", "find", map, mode, region] => {
             method == "POST"
+                && ["America", "Europe", "Asia", "AsiaPacific", "Asia-Pacific"].contains(region)
+                && map.len() <= 64
+                && mode.len() <= 64
                 && !map.is_empty()
                 && !mode.is_empty()
                 && map.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -395,17 +447,39 @@ pub fn forward_for(
     );
     ensure!(body.len() <= 24576, "Native request too large.");
     let c = load(base, build).context("Sign in with Steam for this build in Settings.")?;
-    let body: Value = if body.is_empty() {
+    let mut body: Value = if body.is_empty() {
         json!({})
     } else {
         serde_json::from_slice(body)?
     };
-    let v = api(
+    ensure!(body.is_object(), "Native request must be a JSON object.");
+    let region = region_preference(base, build);
+    let mut request_path = path.to_owned();
+    if region != "Game selection" {
+        if build == Build::Update28 && path == "/sessions/v1/create" {
+            body["region"] = json!(region);
+        } else if build == Build::Update22 && path.starts_with("/v2/server/find/") {
+            let mut pieces: Vec<&str> = path.split('/').collect();
+            pieces[6] = &region;
+            request_path = pieces.join("/");
+        }
+    }
+    let result = api(
         base,
         &format!("/api/lobbies/{}/request", build.key()),
-        Some(&json!({"method":method,"path":path,"body":body})),
+        Some(&json!({"method":method,"path":request_path,"body":body})),
         Some(&c.token),
-    )?;
+    );
+    let v = match result {
+        Ok(v) => v,
+        Err(error) => {
+            let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
+            return Err(error);
+        }
+    };
+    if let Some(notice) = v["routing"]["notice"].as_str() {
+        let _ = save_notice(base, build, notice);
+    }
     let native = v.get("native").context("Native response missing.")?;
     if path == "/sessions/v1/create" || path.starts_with("/v2/server/find/") {
         let id = v["lobbyId"].as_str().context("Lobby identity missing.")?;
@@ -459,10 +533,10 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn windows_authorization_is_dpapi_ciphertext_for_the_current_user() {
-        let plaintext=b"test-only lobby authorization";
-        let encrypted=protected::transform(plaintext,true).unwrap();
-        assert_ne!(encrypted,plaintext);
-        assert_eq!(protected::transform(&encrypted,false).unwrap(),plaintext);
+        let plaintext = b"test-only lobby authorization";
+        let encrypted = protected::transform(plaintext, true).unwrap();
+        assert_ne!(encrypted, plaintext);
+        assert_eq!(protected::transform(&encrypted, false).unwrap(), plaintext);
     }
     #[test]
     fn remote_authentication_requires_https_without_redirect_or_userinfo_targets() {
@@ -500,11 +574,23 @@ mod tests {
             "POST",
             "/sessions/v1/create"
         ));
-        assert!(!client_route_for(
-            Build::Update22,
-            "POST",
-            "/v2/server/find/datacenter/SND/Europe"
-        ));
+        for region in ["America", "Europe", "Asia", "AsiaPacific", "Asia-Pacific"] {
+            for selection in ["datacenter/SND", "sand/DM", "CUSTOM/UGC1773275497"] {
+                assert!(client_route_for(
+                    Build::Update22,
+                    "POST",
+                    &format!("/v2/server/find/{selection}/{region}")
+                ));
+            }
+        }
+        for path in [
+            "/v2/server/find/../SND/Europe",
+            "/v2/server/find/datacenter/SND;quit/Europe",
+            "/v2/server/find/UGC1%2fquit/CUSTOM/Asia",
+            "/v2/server/find/datacenter/SND/Other",
+        ] {
+            assert!(!client_route_for(Build::Update22, "POST", path));
+        }
         assert!(client_route_for(
             Build::Update22,
             "POST",

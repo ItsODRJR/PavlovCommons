@@ -52,6 +52,9 @@ def main():
         for f in [stage,*stage.rglob('*')]:
             if f.is_symlink():continue
             s=f.stat();os.chown(f,0,group);os.chmod(f,0o750 if f.is_dir() or s.st_mode&0o111 else 0o640)
+        # download_depot manifests can omit Unix executable permission metadata.
+        # This exact executable has already passed the original SHA-256 check.
+        (stage/'Pavlov/Binaries/Linux/PavlovServer').chmod(0o750)
         if dest.exists():dest.rmdir() # Refuses anything except the prepared empty directory.
         stage.rename(dest)
         print('Imported verified original '+a.build+' content into its private worker tree.')

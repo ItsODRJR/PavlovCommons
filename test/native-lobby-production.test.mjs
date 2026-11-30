@@ -7,9 +7,10 @@ import {nativeClientRequest} from '../lib/native-lobby-protocol.mjs';
 const owner='76561198000000000',other='76561198000000001',third='76561198000000002';
 const workerKey='b'.repeat(64),providerToken='c'.repeat(64),pilotKey='a'.repeat(64);
 const settings={bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'};
-function fixture(build='update28'){
+function fixture(build='update28',broad=false){
   const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');let time=100000;
   const profile={build,instances:[{id:'one',address:'8.8.8.8',port:19320,maps:['datacenter'],modes:['SND'],regions:['America'],enabled:true,workerKey,providerToken}]};
+  if(broad){profile.allowBroadCapabilities=true;profile.stockMaps=['datacenter','sand','bridge'];profile.instances[0].maps=['*'];profile.instances[0].modes=['*'];}
   let service=createNativeLobbyService({db,profile,pilotKey,now:()=>time});
   const native=(who,action,id)=>service.request({steamId:who,method:build==='update22'&&action!=='create'?'GET':'POST',path:build==='update28'?'/sessions/v1/'+action:action==='create'?'/v2/server/find/datacenter/SND/America':action==='join'?`/v1/server/join/${id}/${who}`:`/v1/server/find/${action}/${id}`,body:action==='create'?(build==='update22'?settings:{map:'datacenter',mode:'SND',region:'America',settings}):build==='update22'?{}:{id}});
   const worker=(action,id)=>service.worker({remoteAddress:'127.0.0.1',method:build==='update22'?'GET':'POST',headers:{serverkey:workerKey},path:build==='update22'?(action==='dispatch'?`/v1/server/query/America/19320/${workerKey}`:`/v1/server/ready/${id}/${workerKey}`):'/sessions/v1/server/'+action,body:action==='dispatch'?{region:'America',port:19320}:{id,status:'Fullfilled',progress:1}});
@@ -38,7 +39,7 @@ for(const build of ['update22','update28'])test(build+' production authorization
     f.worker('report',id);
     assert.equal(f.native(other,'join',id).native.connectUrl,connected);
     f.tick(31000);f.service.health();
-    assert.throws(()=>f.native(owner,'join',id),e=>e.status===409);
+    assert.throws(()=>f.native(owner,'join',id),e=>e.status===410&&/stopped reporting/.test(e.message));
     assert.throws(()=>f.worker('dispatch'),e=>e.status===409);
     f.service.worker({path:'/_commons/runtime/start',method:'POST',headers:{serverkey:workerKey},body:{},remoteAddress:'127.0.0.1'});
     assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
@@ -50,11 +51,49 @@ for(const build of ['update22','update28'])test(build+' production authorization
     assert.throws(()=>f.native(other,'join',second.lobbyId),e=>e.status===403);
   }finally{f.db.close();}
 });
-test('native routes reject worker administration, mixed builds, forged player IDs and non-America selections',()=>{
+for(const build of ['update22','update28'])test(build+' broad selection preserves original IDs, separates preferences from America dispatch and recovers after failures (simulated SDK)',()=>{
+  const f=fixture(build,true);
+  const control=(action,body={})=>f.service.worker({path:'/_commons/runtime/'+action,method:'POST',headers:{serverkey:workerKey},body,remoteAddress:'127.0.0.1'});
+  const create=(map,mode,region)=>f.service.request({steamId:owner,method:'POST',path:build==='update22'?`/v2/server/find/${map}/${mode}/${region}`:'/sessions/v1/create',body:build==='update22'?settings:{map,mode,region,settings}});
+  const idle=()=>{control('start');assert.throws(()=>f.worker('dispatch'),e=>e.status===503);};
+  try{
+    for(const [map,mode,region] of [['datacenter','TDM','America'],['sand','DM','Europe'],['bridge','GUN','Asia-Pacific'],['datacenter','SND','Asia']]){
+      idle();const created=create(map,mode,region),id=created.lobbyId;
+      assert.equal(created.routing.hostingRegion,'America');assert.equal(created.routing.requestedRegion,region==='Asia'?'Asia-Pacific':region);assert.equal(created.routing.fallback,region!=='America');assert.equal(created.selectionVerified,false);
+      const wire=f.worker('dispatch'),assignment=wire.session||wire;
+      assert.equal(assignment.region,'America');assert.equal(assignment.map,map);assert.equal(assignment.mode,mode);assert.equal(assignment.requestedRegion,undefined);
+      f.worker('report',id);f.restart();f.worker('report',id);
+      assert.deepEqual(f.native(owner,'status',id).routing,created.routing);
+      control('fail',{code:'worker_crash'});
+      assert.throws(()=>f.native(owner,'status',id),e=>e.status===410&&/exited/.test(e.message));
+    }
+    idle();assert.throws(()=>create('commons_missing_probe','DM','America'),e=>e.status===422&&/No substitute/.test(e.message));
+    assert.throws(()=>create('UGC1773275497','CUSTOM','Europe'),e=>e.status===422&&/matching Steam revision/.test(e.message));
+    assert.equal(f.service.health().active,0);
+    // A root-verified preinstalled receipt is supplied here only as a fixture.
+    f.profile.workshopContent={UGC1773275497:{manifestId:'5120556982375226963',sha256:'d'.repeat(64)}};
+    const workshop=create('UGC1773275497','CUSTOM','Europe');const wire=f.worker('dispatch');assert.equal((wire.session||wire).map,'UGC1773275497');
+    control('fail',{code:'content_unavailable'});assert.throws(()=>f.native(owner,'status',workshop.lobbyId),e=>e.status===410&&/missing\/incompatible/.test(e.message));
+    idle();const pending=create('datacenter','TDM','Europe');f.native(owner,'cancel',pending.lobbyId);assert.equal(f.service.health().active,0);
+    const timeout=create('bridge','SND','Asia-Pacific');f.worker('dispatch');
+    // Progress reports must not extend the absolute startup deadline forever.
+    if(build==='update28')for(let n=0;n<11;n++){f.tick(10000);f.service.worker({path:'/sessions/v1/server/report',method:'POST',headers:{serverkey:workerKey},body:{id:timeout.lobbyId,status:'InProgress',progress:.5},remoteAddress:'127.0.0.1'});}
+    f.tick(build==='update28'?10001:120001);
+    assert.throws(()=>f.native(owner,'status',timeout.lobbyId),e=>e.status===410&&/startup timed out/.test(e.message));assert.equal(f.service.health().active,0);
+    idle();assert.ok(create('sand','DM','America').lobbyId);
+  }finally{f.db.close();}
+});
+test('broad capabilities never accept console/path injection, malformed Workshop IDs or forged regions',()=>{
+  assert.equal(nativeClientRequest('update22','POST','/v2/server/find/CUSTOM/UGC1773275497/Europe',settings,owner).draft.map,'UGC1773275497');
+  for(const change of [{map:'../datacenter'},{map:'UGC1;quit'},{map:'UGC0'},{map:'UGC01'},{map:'UGC18446744073709551616'},{mode:'SND;quit'},{mode:'../../DM'},{region:'Europe;quit'},{region:'__proto__'}]){
+    assert.throws(()=>nativeClientRequest('update28','POST','/sessions/v1/create',{map:'datacenter',mode:'SND',region:'Europe',settings,...change},owner),e=>e.status===400);
+  }
+});
+test('native routes reject worker administration, mixed builds, forged player IDs and invalid region selections',()=>{
   const id='12345678-1234-1234-1234-123456789012';
   for(const path of ['/sessions/v1/server/dispatch','/sessions/v1/server/report','/api/enroll','https://example.test'])assert.throws(()=>nativeClientRequest('update28','POST',path,{},owner));
   assert.throws(()=>nativeClientRequest('update22','GET',`/v1/server/join/${id}/${other}`,{},owner),e=>e.status===403);
-  assert.throws(()=>nativeClientRequest('update28','POST','/sessions/v1/create',{map:'datacenter',mode:'SND',region:'Europe',settings},owner),e=>e.status===409);
+  assert.throws(()=>nativeClientRequest('update28','POST','/sessions/v1/create',{map:'datacenter',mode:'SND',region:'Unknown',settings},owner),e=>e.status===400);
   assert.throws(()=>nativeClientRequest('update22','GET','/v1/server/query/America/19320/'+workerKey,{},owner),e=>e.status===404);
   assert.throws(()=>nativeClientRequest('update22','POST','/sessions/v1/create',{},owner),e=>e.status===404);
 });
@@ -85,7 +124,7 @@ test('owned worker process restarts invalidate readiness and expired allocations
     control('start');f.worker('dispatch');f.worker('report',id);
     assert.equal(f.native(owner,'join',id).native.connectUrl,before);
     f.tick(31000);assert.equal(control('check').restart,true);
-    assert.throws(()=>f.native(owner,'join',id),e=>e.status===409);
+    assert.throws(()=>f.native(owner,'join',id),e=>e.status===410);
     control('start');assert.equal(control('check').restart,false);
     assert.equal(f.service.health().availableWorkers,0);
   }finally{f.db.close();}
