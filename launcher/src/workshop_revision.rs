@@ -1,6 +1,6 @@
 //! Resolve an in-game Workshop selection from actual Steam content, not a launcher whitelist.
 use crate::{backend, file_cache::VerifiedFiles, model::MapItem, workshop};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -146,11 +146,13 @@ fn local(
             if workshop::item_id(&version.content_id).is_err() {
                 continue;
             }
-            let mut folders = vec![settings
-                .library
-                .join("Maps")
-                .join(id)
-                .join(&version.content_id)];
+            let mut folders = vec![
+                settings
+                    .library
+                    .join("Maps")
+                    .join(id)
+                    .join(&version.content_id),
+            ];
             if let Some(folder) = &version.folder {
                 folders.push(folder.clone())
             }
@@ -286,19 +288,29 @@ mod tests {
         let other_target = other.join("steamapps/workshop/content/555160/123");
         fs::create_dir_all(&other_target).unwrap();
         fs::write(other_target.join("WindowsNoEditor.pak"), b"other revision").unwrap();
-        assert!(local(&[dir.clone(), other.clone()], "123", &[],
-            &BTreeMap::new(), &mut VerifiedFiles::default()).is_err());
+        assert!(
+            local(
+                &[dir.clone(), other.clone()],
+                "123",
+                &[],
+                &BTreeMap::new(),
+                &mut VerifiedFiles::default()
+            )
+            .is_err()
+        );
         fs::remove_dir_all(other).unwrap();
         let pending = dir.join("steamapps/workshop/downloads/555160/123");
         fs::create_dir_all(pending).unwrap();
-        assert!(local(
-            &[dir.clone(), dir.join(".")],
-            "123",
-            &[],
-            &BTreeMap::new(),
-            &mut VerifiedFiles::default()
-        )
-        .is_err());
+        assert!(
+            local(
+                &[dir.clone(), dir.join(".")],
+                "123",
+                &[],
+                &BTreeMap::new(),
+                &mut VerifiedFiles::default()
+            )
+            .is_err()
+        );
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -306,5 +318,98 @@ mod tests {
         for s in [r#""AppWorkshop" { "a" "b""#, r#""a" "b" "a" "c""#] {
             assert!(vdf(s).is_err())
         }
+    }
+}
+
+fn exact_title_ids(label: &str, maps: &[MapItem]) -> BTreeSet<String> {
+    maps.iter()
+        .filter(|m| m.title.trim().eq_ignore_ascii_case(label.trim()))
+        .filter_map(|m| workshop::item_id(&m.id).ok())
+        .collect()
+}
+/// Resolve the actual in-game display label, never a fuzzy internal-name guess.
+pub fn resolve_label(label: &str, preferred: &BTreeMap<String, String>) -> Result<String> {
+    let label = label.trim();
+    ensure!(
+        !label.is_empty() && label.len() <= 120 && !label.chars().any(char::is_control),
+        "The selected map label is invalid."
+    );
+    let explicit: Vec<_> = exact_title_ids(label, &workshop::library())
+        .into_iter()
+        .filter(|id| preferred.contains_key(id))
+        .collect();
+    if explicit.len() == 1 {
+        let verified = workshop::metadata(&explicit[0])?;
+        ensure!(
+            verified.title.trim().eq_ignore_ascii_case(label),
+            "Steam's map title changed. Refresh the map selection and try again."
+        );
+        return Ok(explicit[0].clone());
+    }
+    let mut matches = BTreeSet::new();
+    let mut complete = false;
+    for page in 1..=5 {
+        let result = workshop::search(label, page)?;
+        matches.extend(exact_title_ids(label, &result.items));
+        if result.items.is_empty() || result.total_pages.is_some_and(|pages| page >= pages) {
+            complete = true;
+            break;
+        }
+    }
+    ensure!(
+        complete,
+        "Steam returned too many matching maps. Select the exact Workshop item under Maps first."
+    );
+    ensure!(
+        matches.len() == 1,
+        "Steam could not uniquely identify the selected map by its title. Select its exact Workshop item under Maps first."
+    );
+    let id = matches.into_iter().next().unwrap();
+    let verified = workshop::metadata(&id)?;
+    ensure!(
+        verified.title.trim().eq_ignore_ascii_case(label),
+        "Steam's map title changed. Refresh the map selection and try again."
+    );
+    Ok(id)
+}
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+    #[test]
+    fn display_label_matching_is_exact_and_duplicate_titles_remain_ambiguous() {
+        let a = MapItem {
+            id: "2663184683".into(),
+            title: "Sandbox gm_construct".into(),
+            ..Default::default()
+        };
+        let b = MapItem {
+            id: "2832291172".into(),
+            title: "Sandbox gm_flatgrass".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            exact_title_ids("Sandbox gm_construct", &[a.clone(), b.clone()])
+                .into_iter()
+                .collect::<Vec<_>>(),
+            vec!["2663184683"]
+        );
+        assert!(exact_title_ids("Toolgun", &[a.clone(), b.clone()]).is_empty());
+        let duplicate = MapItem {
+            id: "123".into(),
+            title: a.title.clone(),
+            ..Default::default()
+        };
+        assert_eq!(exact_title_ids(&a.title, &[a.clone(), duplicate]).len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod live_label_test {
+    #[test]
+    #[ignore = "queries official Steam metadata for a user-requested label"]
+    fn resolve_live_selection_label() {
+        let label = std::env::var("COMMONS_SELECTION_TITLE").expect("Selection label required");
+        let id = super::resolve_label(&label, &Default::default()).unwrap();
+        println!("Resolved selected Workshop ID: {id}");
     }
 }

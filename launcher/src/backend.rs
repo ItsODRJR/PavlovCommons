@@ -427,7 +427,9 @@ pub fn check_install_location(s: &Settings, build: Build, destination: &Path) ->
 }
 pub fn install_build(s: &Settings, b: Build, notice: &Sender<String>) -> Result<PathBuf> {
     ensure!(
-        !running("Pavlov-Win64-Shipping.exe") && !running("Pavlov-Community-Probe-b1c818da.exe"),
+        !running("Pavlov-Win64-Shipping.exe")
+            && !running("Pavlov-Community-Probe-b1c818da.exe")
+            && !running("Pavlov-Community-Selection-0b634c3f.exe"),
         "Close Pavlov before installing or repairing a build."
     );
     let destination = s.folder(b);
@@ -544,7 +546,9 @@ pub fn launch(
     notice: &Sender<String>,
 ) -> Result<()> {
     ensure!(
-        !running("Pavlov-Win64-Shipping.exe") && !running("Pavlov-Community-Probe-b1c818da.exe"),
+        !running("Pavlov-Win64-Shipping.exe")
+            && !running("Pavlov-Community-Probe-b1c818da.exe")
+            && !running("Pavlov-Community-Selection-0b634c3f.exe"),
         "Pavlov is already running. Return to the game to play."
     );
     ensure!(
@@ -571,7 +575,9 @@ pub fn launch(
     );
     crate::workshop::activate(s, b, maps, selected, notice)?;
     ensure!(
-        !running("Pavlov-Win64-Shipping.exe") && !running("Pavlov-Community-Probe-b1c818da.exe"),
+        !running("Pavlov-Win64-Shipping.exe")
+            && !running("Pavlov-Community-Probe-b1c818da.exe")
+            && !running("Pavlov-Community-Selection-0b634c3f.exe"),
         "Pavlov was opened while maps were being prepared. Close it, then choose Play again."
     );
     let config = data_root()
@@ -590,7 +596,7 @@ pub fn launch(
             master == "http://127.0.0.1:3107",
             "The community connection could not be prepared. Check your community address and try again."
         );
-        let target = bin(&folder).join("Pavlov-Community-Probe-b1c818da.exe");
+        let target = bin(&folder).join("Pavlov-Community-Selection-0b634c3f.exe");
         if !target.is_file() {
             let mut bytes = fs::read(&exe)?;
             let before: Vec<u8> = "https://pavlov-ms.vankrupt.com"
@@ -623,6 +629,12 @@ pub fn launch(
                     == "b1c818da207332bfb9e7b6f2d75a33687d95af485f563e198ca086d1b1fa7392",
                 "Community routing verification failed"
             );
+            bytes = crate::selection_patch::add_label(bytes)?;
+            ensure!(
+                format!("{:x}", Sha256::digest(&bytes))
+                    == "0b634c3f82d23af11c86b02340bdb6d6baeb2e2bd40a3bf064122ac486b1f47e",
+                "Game selection metadata verification failed"
+            );
             fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -630,7 +642,7 @@ pub fn launch(
                 .write_all(&bytes)?;
         }
         ensure!(
-            sha256(&target)? == "b1c818da207332bfb9e7b6f2d75a33687d95af485f563e198ca086d1b1fa7392",
+            sha256(&target)? == "0b634c3f82d23af11c86b02340bdb6d6baeb2e2bd40a3bf064122ac486b1f47e",
             "Community game files need repair"
         );
         exe = target;

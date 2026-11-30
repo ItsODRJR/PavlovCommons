@@ -566,6 +566,30 @@ fn forward_request(
     let selected =
         backend::load(&backend::root().join(format!("native-workshop-{}.json", build.key())))
             .unwrap_or_default();
+    if build == Build::Update28 && path == "/sessions/v1/create" {
+        if let Some(label) = body.as_object_mut().and_then(|o| o.remove("mapLabel")) {
+            let label = label.as_str().context("Invalid selected map label.")?;
+            let alias = body["map"].as_str().unwrap_or("").to_owned();
+            if !alias.to_ascii_uppercase().starts_with("UGC") {
+                let configuration = api(base, "/api/lobbies/config", None, None)?;
+                let stock = configuration["builds"][build.key()]["stockMaps"]
+                    .as_array()
+                    .context("Your community must publish its installed stock map catalog.")?;
+                if !stock
+                    .iter()
+                    .any(|v| v.as_str().is_some_and(|v| v.eq_ignore_ascii_case(&alias)))
+                {
+                    save_notice(
+                        base,
+                        build,
+                        "Identifying the selected Workshop map through Steam…",
+                    )?;
+                    let id = crate::workshop_revision::resolve_label(label, &selected)?;
+                    body["map"] = json!(format!("UGC{id}"));
+                }
+            }
+        }
+    }
     let revision = if let Some(id) = workshop_item(build, &request_path, &body)? {
         Some(crate::workshop_revision::resolve(&id, &selected)?)
     } else {
