@@ -172,3 +172,23 @@ test('fresh positive worker population renews a long-running temporary match',()
   assert.equal(f.service.health().active,1);
  }finally{f.db.close();}
 });
+
+// Exercise the complete client -> coordinator -> worker selection, including
+// U22's mode-first path and uppercase map identifiers (not gameplay evidence).
+for (const build of ['update22','update28']) test(build+' preserves map, mode and options across the selection matrix',()=>{
+  for(const map of ['datacenter','sand','bridge']) for(const mode of ['SND','TDM','DM','GUN','CUSTOM']) for(const region of ['America','Europe','AsiaPacific']) {
+    const f=fixture(build,true);
+    try {
+      assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+      const options={...settings,bCompetitive:true,bHardcore:true,matchLength:25,matchType:'Normal',weaponFilter:'Pistols'};
+      const created=f.service.request({steamId:owner,method:'POST',path:build==='update22'?`/v2/server/find/${mode}/${map.toUpperCase()}/${region}`:'/sessions/v1/create',body:build==='update22'?options:{map:map.toUpperCase(),mode,region,settings:options}});
+      const response=f.worker('dispatch'),assignment=response.session||response;
+      assert.equal(assignment.map,map);
+      assert.equal(assignment.mode,mode);
+      assert.equal(assignment.region,'America');
+      assert.deepEqual(assignment.settings,options);
+      assert.equal(created.selection.map,map);
+      assert.equal(created.selection.mode,mode);
+    } finally {f.db.close();}
+  }
+});
