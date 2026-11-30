@@ -73,3 +73,9 @@ node scripts/relay-demo.mjs --check --private
 The demos use a **simulated game with real encrypted UDP transport**. Private mode simulates Steam approval only in its disposable database; production verification is never bypassed. It additionally checks private allocation/renewal, unpublishing without disconnect, public/native exclusion, stopped/expired/revoked access and same-identity recovery. Both modes check two clients, both UDP channels and directory/host/relay restarts. Evidence is stored privately under `.local/relay-demo-*`; only owned test processes stop. No games are downloaded, no live community is modified, and no VR playtest is claimed.
 
 Native transport tests also cover packet boundaries up to 65,507 bytes, out-of-order fragments, bounded reassembly, certificate rejection, authorization renewal on the same connection, and revocation. Real Update 22 and Update 28 matches through a publicly deployed relay remain separate release gates until recorded.
+
+## Backup and rollback
+
+Back up SQLite consistently and keep private copies of the environment, relay TLS identity and signing key outside Git. Preserve those files during updates; encrypt off-VPS copies with a separately held key. For a transport rollback, set only `RELAY_ENABLED=0`, restart the directory, and stop the relay unit. Keep current authorization/privacy code and all database records. Remove only newly added relay UDP rules if the service is being withdrawn; preserve SSH, game ports and unrelated rules.
+
+A full rollback to older directory code needs review: older public views do not strip `hostAuthorization`/`hostRuntime`. Preserve an untouched current backup and prepare a compatible offline copy or retain the new view filtering. Never expose those fields or restore an old database snapshot that discards newer identities, rotations or credentials. Unpublished records must remain unpublished.
