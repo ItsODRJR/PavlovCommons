@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -68,9 +69,79 @@ def content_failed(line):
     return any(marker in text for marker in (
         'failed to download workshop', 'workshop download failed',
         'failed to download map', 'map download failed',
-        'failed to load map', 'travel failure',
-    )) or (('failed to load package' in text or "couldn't find file for package" in text)
+        'failed to load map', 'travel failure', 'failed to mount pak',
+        'could not find map definition', 'failed to find map definition',
+    )) or ('downloading map ' in text and 'failed' in text) or (('failed to load package' in text or "couldn't find file for package" in text)
            and ('ugc' in text or '/maps/' in text))
+
+def pinned_cache_handler(packages):
+    """Serve only operator-verified Steam bytes to the original U28 SDK."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            item = self.path.removeprefix('/get/ugc/')
+            if not self.path.startswith('/get/ugc/') or item not in packages:
+                self.send_error(404, 'Pinned content unavailable')
+                return
+            try:
+                with packages[item].open('rb') as source:
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/octet-stream')
+                    self.send_header('Content-Length', str(os.fstat(source.fileno()).st_size))
+                    self.send_header('Cache-Control', 'no-store')
+                    self.end_headers()
+                    shutil.copyfileobj(source, self.wfile)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+        def log_message(self, *_):
+            pass
+    return Handler
+
+def start_pinned_cache(config, game):
+    entries = config.get('workshopContent', {})
+    if not isinstance(entries, dict) or len(entries) > 100:
+        raise ValueError('Invalid pinned Workshop catalog')
+    if not entries:
+        return None
+    if config['build'] != 'update28':
+        raise ValueError('Update 22 native revision pinning is not verified')
+    packages = {}
+    root = (game / 'Pavlov/Content/Paks').resolve(strict=True)
+    for item, receipt in entries.items():
+        if not re.fullmatch(r'UGC[1-9][0-9]{0,19}', item) or int(item[3:]) > 18446744073709551615:
+            raise ValueError('Invalid original Workshop ID')
+        package = Path(receipt['file']).resolve(strict=True)
+        info = package.stat()
+        if root not in package.parents or package.suffix != '.pak' or not package.is_file() or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError('Workshop package must be root-owned and immutable to workers')
+        if not re.fullmatch(r'[a-f0-9]{64}', receipt.get('sha256', '')) or original_hash(package) != receipt['sha256']:
+            raise ValueError('Pinned Workshop package changed')
+        if not re.fullmatch(r'[1-9][0-9]{0,19}', receipt.get('manifestId', '')):
+            raise ValueError('Exact Steam revision required')
+        packages[item] = package
+    class Cache(ThreadingHTTPServer):
+        daemon_threads = True
+        slots = threading.BoundedSemaphore(4)
+        def process_request(self, request, address):
+            if not self.slots.acquire(blocking=False):
+                self.shutdown_request(request)
+                return
+            try:
+                super().process_request(request, address)
+            except Exception:
+                self.slots.release()
+                raise
+        def process_request_thread(self, request, address):
+            try:
+                super().process_request_thread(request, address)
+            finally:
+                self.slots.release()
+        def get_request(self):
+            sock, address = super().get_request()
+            sock.settimeout(5)
+            return sock, address
+    cache = Cache(('127.0.0.1', 6700), pinned_cache_handler(packages))
+    threading.Thread(target=cache.serve_forever, daemon=True).start()
+    return cache
 
 def load(path):
     if path.stat().st_size > 8192:
@@ -118,6 +189,7 @@ def main():
         signal.signal(sig, lambda *_: stopped.set())
     child = None
     userdir = None
+    cache = start_pinned_cache(config, game)
     def cleanup(directory):
         if directory and not directory.is_symlink() and directory.resolve().parent == Path(tempfile.gettempdir()).resolve() and directory.name.startswith('commons-' + worker['id'][:12] + '-'):
             shutil.rmtree(directory)
@@ -145,6 +217,8 @@ def main():
             # SERVERKEY=/MSURL=. An equals sign becomes part of the integer and
             # parses as zero, causing immediate idle shutdown in Update 22.
             command = [str(exe), '-port=' + str(worker['port']), '-log', '-unattended', '-userdir=' + str(userdir) + '/', '-SERVERKEY=' + worker['key'], '-MSURL=' + worker['origin'].rstrip('/'), '-REGION=' + worker['region'], '-MAXTRIES28800']
+            if cache is not None:
+                command.append('-WORKSHOP_CACHE=1')
             child = subprocess.Popen(command, cwd=game, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             content_error = threading.Event()
             (state / 'process.json').write_text(json.dumps({'pid': child.pid, 'build': config['build'], 'instance': worker['id'], 'port': worker['port']}))
@@ -217,6 +291,9 @@ def main():
                 child.kill()
                 child.wait()
         cleanup(userdir)
+        if cache is not None:
+            cache.shutdown()
+            cache.server_close()
 
 if __name__ == '__main__':
     main()

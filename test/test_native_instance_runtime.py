@@ -6,6 +6,10 @@ import io
 from pathlib import Path
 import tempfile
 import unittest
+import threading
+import urllib.request
+import urllib.error
+from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('native_runtime', Path(__file__).resolve().parents[1] / 'agent/native_instance_runtime.py')
@@ -13,8 +17,28 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 
 class NativeRuntimeValidation(unittest.TestCase):
+    def test_pinned_cache_serves_exact_bytes_and_never_fetches_unknown_or_arbitrary_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / 'pinned.pak'
+            package.write_bytes(b'exact Steam revision fixture')
+            server = ThreadingHTTPServer(('127.0.0.1', 0), runtime.pinned_cache_handler({'UGC123': package}))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            origin = 'http://127.0.0.1:' + str(server.server_port)
+            try:
+                with urllib.request.urlopen(origin + '/get/ugc/UGC123') as response:
+                    self.assertEqual(response.read(), package.read_bytes())
+                for path in ['/get/ugc/UGC124', '/get/ugc/UGC123?latest=1', '/get/ugc/../pinned.pak', '/etc/passwd']:
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        urllib.request.urlopen(origin + path)
+                    self.assertEqual(error.exception.code, 404)
+            finally:
+                server.shutdown()
+                server.server_close()
+            with self.assertRaisesRegex(ValueError, 'Update 22'):
+                runtime.start_pinned_cache({'build':'update22', 'workshopContent':{'UGC123':{}}}, Path(directory))
+
     def test_content_failure_detection_ignores_normal_download_progress(self):
-        for line in ['Workshop download failed','Failed to load map /Game/Maps/missing',"Couldn't find file for package /Game/CustomMaps/UGC123/level"]:
+        for line in ['Downloading map UGC123 failed','Could not find map definition UGC123','Failed to mount pak /tmp/workshop/cache/UGC123/LinuxServer.pak','Workshop download failed','Failed to load map /Game/Maps/missing',"Couldn't find file for package /Game/CustomMaps/UGC123/level"]:
             self.assertTrue(runtime.content_failed(line))
         for line in ['Downloading Workshop content','Map download complete','Failed to load optional UI texture','LogGameState: InProgress']:
             self.assertFalse(runtime.content_failed(line))

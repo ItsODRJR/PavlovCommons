@@ -1,0 +1,31 @@
+[Unit]
+Description=Pavlov Commons read-only authenticated native request gateway
+After=network-online.target pavlov-directory.service
+[Service]
+User=pavlov-directory
+Group=pavlov-directory
+WorkingDirectory=/opt/pavlov-commons
+EnvironmentFile=/etc/pavlov-commons/directory.env
+Environment=NATIVE_LOBBY_CONFIG_FILE=/etc/pavlov-commons/native-lobbies.json
+ExecStart=/opt/node-v24.22.3-linux-x64/bin/node /opt/pavlov-commons/scripts/native-lobby-request-gateway.mjs
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=128M
+CPUQuota=25%
+TasksMax=32
+LimitNOFILE=1024
+[Install]
+WantedBy=multi-user.target

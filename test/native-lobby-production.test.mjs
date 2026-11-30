@@ -6,11 +6,12 @@ import {createNativeLobbyService} from '../lib/native-lobby-service.mjs';
 import {nativeClientRequest} from '../lib/native-lobby-protocol.mjs';
 const owner='76561198000000000',other='76561198000000001',third='76561198000000002';
 const workerKey='b'.repeat(64),providerToken='c'.repeat(64),pilotKey='a'.repeat(64);
+const installedStock={update22:'bridge containeryard datacenter hospital killhouse mainarea prisonbreak sand tutorial'.split(' '),update28:'bridge bunker containeryard datacenter datacenter_night foundation haguenau hospital industry industry_night killhouse odcontainers range sand sand_night santorini santorini_night siberia stanligrad stanligrad_night station station_night tutorial ww2range'.split(' ')};
 const settings={bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'};
 function fixture(build='update28',broad=false){
   const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');let time=100000;
   const profile={build,instances:[{id:'one',address:'8.8.8.8',port:19320,maps:['datacenter'],modes:['SND'],regions:['America'],enabled:true,workerKey,providerToken}]};
-  if(broad){profile.allowBroadCapabilities=true;profile.stockMaps=['datacenter','sand','bridge'];profile.instances[0].maps=['*'];profile.instances[0].modes=['*'];}
+  if(broad){profile.allowBroadCapabilities=true;profile.stockMaps=installedStock[build];profile.instances[0].maps=['*'];profile.instances[0].modes=['*'];}
   let service=createNativeLobbyService({db,profile,pilotKey,now:()=>time});
   const native=(who,action,id)=>service.request({steamId:who,method:build==='update22'&&action!=='create'?'GET':'POST',path:build==='update28'?'/sessions/v1/'+action:action==='create'?'/v2/server/find/datacenter/SND/America':action==='join'?`/v1/server/join/${id}/${who}`:`/v1/server/find/${action}/${id}`,body:action==='create'?(build==='update22'?settings:{map:'datacenter',mode:'SND',region:'America',settings}):build==='update22'?{}:{id}});
   const worker=(action,id)=>service.worker({remoteAddress:'127.0.0.1',method:build==='update22'?'GET':'POST',headers:{serverkey:workerKey},path:build==='update22'?(action==='dispatch'?`/v1/server/query/America/19320/${workerKey}`:`/v1/server/ready/${id}/${workerKey}`):'/sessions/v1/server/'+action,body:action==='dispatch'?{region:'America',port:19320}:{id,status:'Fullfilled',progress:1}});
@@ -37,7 +38,7 @@ for(const build of ['update22','update28'])test(build+' public Steam access, cap
     assert.throws(()=>f.native(owner,'join',id),e=>e.status===409); // Never guess worker readiness after restart.
     f.worker('report',id);
     assert.equal(f.native(other,'join',id).native.connectUrl,connected);
-    f.tick(31000);f.service.health();
+    f.tick(91000);f.service.health();
     assert.throws(()=>f.native(owner,'join',id),e=>e.status===410&&/stopped reporting/.test(e.message));
     assert.throws(()=>f.worker('dispatch'),e=>e.status===409);
     f.service.worker({path:'/_commons/runtime/start',method:'POST',headers:{serverkey:workerKey},body:{},remoteAddress:'127.0.0.1'});
@@ -122,7 +123,7 @@ test('owned worker process restarts invalidate readiness and expired allocations
     control('stop');assert.throws(()=>f.native(owner,'join',id),e=>e.status===409);
     control('start');f.worker('dispatch');f.worker('report',id);
     assert.equal(f.native(owner,'join',id).native.connectUrl,before);
-    f.tick(31000);assert.equal(control('check').restart,true);
+    f.tick(91000);assert.equal(control('check').restart,true);
     assert.throws(()=>f.native(owner,'join',id),e=>e.status===410);
     control('start');assert.equal(control('check').restart,false);
     assert.equal(f.service.health().availableWorkers,0);
@@ -176,11 +177,11 @@ test('fresh positive worker population renews a long-running temporary match',()
 // Exercise the complete client -> coordinator -> worker selection, including
 // U22's mode-first path and uppercase map identifiers (not gameplay evidence).
 for (const build of ['update22','update28']) test(build+' preserves map, mode and options across the selection matrix',()=>{
-  for(const map of ['datacenter','sand','bridge']) for(const mode of ['SND','TDM','DM','GUN','CUSTOM']) for(const region of ['America','Europe','AsiaPacific']) {
+  for(const map of installedStock[build]) for(const mode of ['SND','TDM','DM','GUN','CUSTOM','TTT','WW2','KOTH','OITC','TANKTDM','ZOMBIES','HIDE','NEW_MODE']) for(const region of ['America','Europe','AsiaPacific']) {
     const f=fixture(build,true);
     try {
       assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
-      const options={...settings,bCompetitive:true,bHardcore:true,matchLength:25,matchType:'Normal',weaponFilter:'Pistols'};
+      const options={...settings,bCompetitive:true,bHardcore:true,matchLength:25,matchType:'Normal',weaponFilter:'HandGunsOnly'};
       const created=f.service.request({steamId:owner,method:'POST',path:build==='update22'?`/v2/server/find/${mode}/${map.toUpperCase()}/${region}`:'/sessions/v1/create',body:build==='update22'?options:{map:map.toUpperCase(),mode,region,settings:options}});
       const response=f.worker('dispatch'),assignment=response.session||response;
       assert.equal(assignment.map,map);
@@ -208,4 +209,20 @@ for(const build of ['update22','update28']) test(build+' one Steam account can c
     f.native(owner,'cancel',first.lobbyId);
     assert.ok(f.native(owner,'create').lobbyId);
   } finally { f.db.close(); }
+});
+
+for(const build of ['update22','update28'])test(build+' original 30-second SDK cadence tolerates jitter but silence still expires',()=>{
+ const f=fixture(build);try{
+  assert.throws(()=>f.worker('dispatch'));const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);
+  for(let n=0;n<3;n++){f.tick(31000);f.worker('report',id);assert.equal(f.service.health().active,1);}
+  f.tick(89999);assert.equal(f.service.health().active,1);f.tick(1);assert.equal(f.service.health().active,0);
+  assert.throws(()=>f.native(owner,'status',id),e=>e.status===410&&/stopped reporting/.test(e.message));
+ }finally{f.db.close();}
+});
+
+test('original match options reject enum conversion failures instead of defaulting',()=>{
+ for(const weaponFilter of ['None','HandGunsOnly','RiflesOnly','GrenadesOnly','KnivesOnly'])for(const matchType of ['Normal','NormalWithBots','Coop']){
+  const options={...settings,weaponFilter,matchType};assert.deepEqual(nativeClientRequest('update28','POST','/sessions/v1/create',{map:'sand',mode:'DM',region:'America',settings:options},owner).draft.settings,options);
+ }
+ for(const change of [{weaponFilter:'Pistols'},{matchType:'Invented'}])assert.throws(()=>nativeClientRequest('update28','POST','/sessions/v1/create',{map:'sand',mode:'DM',region:'America',settings:{...settings,...change}},owner),e=>e.status===400&&/weapon filter/.test(e.message));
 });

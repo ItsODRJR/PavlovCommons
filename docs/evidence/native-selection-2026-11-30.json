@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-30",
+  "sourceBase": "216369b (includes 8be1dc8)",
+  "scope": "Original Linux engine tests through private authenticated operator RPC; no new player joins or public two-player matches",
+  "physicalHosting": "America",
+  "stock": [
+    {
+      "build": "update22",
+      "map": "sand",
+      "mode": "DM",
+      "requestedRegion": "Europe",
+      "result": "Original map and mode loaded; SDK ready; initial invalid Pistols enum rejected by engine settings parser. Subsequent API validation rejects this enum."
+    },
+    {
+      "build": "update28",
+      "map": "bunker",
+      "mode": "TDM",
+      "requestedRegion": "Asia-Pacific",
+      "result": "Original map and mode loaded; SDK ready; same initial invalid enum finding."
+    },
+    {
+      "build": "update22",
+      "map": "bridge",
+      "mode": "SND",
+      "requestedRegion": "America",
+      "result": "Original map and mode loaded with HandGunsOnly, competitive/hardcore and matchLength 25; empty native session ended and capacity recovered."
+    },
+    {
+      "build": "update28",
+      "map": "industry",
+      "mode": "DM",
+      "requestedRegion": "America",
+      "result": "Actual content failure: missing package dependencies under UGC1679531002. Allocation ended content_unavailable and capacity recovered. No substitute map selected."
+    }
+  ],
+  "workshop": {
+    "itemId": "1411741987",
+    "manifestId": "7518334559939523142",
+    "title": "4.21 The Office (Dunder Mifflin)",
+    "linuxServerSha256": "a00ebb6b777005ca5c910bd192b3baac288a5332018d56e335918b26bb345542",
+    "source": "Unmodified SteamRE DepotDownloader 3.4.0 Steam-authorized anonymous UGC download; exact manifest, no latest substitution",
+    "update22": "Isolated original native engine loaded UGC1411741987/NewMap CUSTOM; engine-fetched bytes matched pinned SHA256. Production disabled because native download/update path cannot yet enforce revision pinning.",
+    "update28": "Isolated and production original native engine loaded UGC1411741987/NewMap CUSTOM using the bounded pinned loopback cache and PrivateTmp; production cached PAK SHA256 matched the requested Steam revision, SDK ready, no Datacenter fallback, empty native session ended after 69 seconds and idle capacity recovered. Initial shared-tmp attempt failed a mount and fell back to Datacenter; recorded as a failure, not Office compatibility evidence.",
+    "clientCompatibility": "Not tested; matching client Steam revision required"
+  },
+  "stuckAllocation": "Already Ended/worker_timeout, last observed population zero. Original Update 22 SDK ReportServerState timer is 30 seconds; equal 30-second expiry deadline is unsafe. Production report timeout increased to bounded 90 seconds, with automated cadence/jitter and silence-expiry regression tests. Empty original sessions ended before a two-cadence occupied-lobby live test could be established.",
+  "automatedSelectionScope": "All 9 Update 22 and 24 Update 28 installed catalog entries, 12 familiar mode identifiers plus a synthetic bounded mode, three region preferences, and unchanged valid match settings. These are routing fixtures, not engine or mode compatibility evidence.",
+  "remainingPlayerGates": [
+    "outside-client discovery/connection",
+    "matching client Workshop load",
+    "complete TTT round",
+    "map rotation and reconnect",
+    "two-player gameplay",
+    "native lobby-owner transfer"
+  ]
+}

@@ -1,0 +1,11 @@
+import http from 'node:http';
+import {DatabaseSync} from 'node:sqlite';
+import {createNativeLobbyGateway,loadNativeLobbyConfig} from '../lib/native-lobby-gateway.mjs';
+import {nativeRequestHandler} from '../lib/native-request-http.mjs';
+const db=new DatabaseSync(process.env.DB_PATH,{readOnly:true});
+db.exec('PRAGMA query_only=ON; PRAGMA busy_timeout=1000');
+const route=createNativeLobbyGateway({db,configs:loadNativeLobbyConfig(process.env.NATIVE_LOBBY_CONFIG_FILE)});
+const server=http.createServer(nativeRequestHandler({route,origin:process.env.PUBLIC_ORIGIN}));
+server.requestTimeout=5000;server.headersTimeout=5000;server.maxConnections=32;server.maxHeadersCount=24;
+server.listen(3001,'127.0.0.1',()=>console.log('Native request gateway ready on private loopback'));
+for(const sig of ['SIGTERM','SIGINT'])process.on(sig,()=>{server.close(()=>{db.close();process.exit(0);});});
