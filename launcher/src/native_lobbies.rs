@@ -297,13 +297,23 @@ fn api(base: &str, path: &str, body: Option<&Value>, token: Option<&str>) -> Res
         .send()
         .context("The HTTPS lobby service is unavailable.")?;
     let status = reply.status();
+    let request_id = reply
+        .headers()
+        .get("X-Commons-Request-Id")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| uuid::Uuid::parse_str(v).is_ok())
+        .map(str::to_owned);
     let mut bytes = Vec::new();
     reply.take(32769).read_to_end(&mut bytes)?;
     ensure!(bytes.len() <= 32768, "Lobby response too large.");
     let value: Value = serde_json::from_slice(&bytes).context("Invalid lobby service response.")?;
     ensure!(
         status.is_success(),
-        "{}",
+        "HTTP {}{}: {}",
+        status.as_u16(),
+        request_id
+            .map(|id| format!(" (request {id})"))
+            .unwrap_or_default(),
         value["error"].as_str().unwrap_or("Lobby request failed.")
     );
     Ok(value)
@@ -524,6 +534,19 @@ pub fn forward_for(
     path: &str,
     body: &[u8],
 ) -> Result<(u16, Vec<u8>)> {
+    let result = forward_request(base, build, method, path, body);
+    if let Err(error) = &result {
+        let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
+    }
+    result
+}
+fn forward_request(
+    base: &str,
+    build: Build,
+    method: &str,
+    path: &str,
+    body: &[u8],
+) -> Result<(u16, Vec<u8>)> {
     ensure!(
         client_route_for(build, method, path),
         "Unsupported native client operation."
@@ -569,7 +592,11 @@ pub fn forward_for(
         }
     };
     if let Some(notice) = v["routing"]["notice"].as_str() {
-        let _ = save_notice(base, build, notice);
+        let message = v["contentPreparation"]["message"]
+            .as_str()
+            .map(|m| format!("{m} {notice}"))
+            .unwrap_or_else(|| notice.to_owned());
+        let _ = save_notice(base, build, &message);
     }
     let native = v.get("native").context("Native response missing.")?;
     if path == "/sessions/v1/create" || path.starts_with("/v2/server/find/") {

@@ -35,6 +35,13 @@ jobs:
           persist-credentials: false
       - run: cargo test --locked --manifest-path launcher/Cargo.toml
       - run: cargo build --locked --release --manifest-path launcher/Cargo.toml
+      - run: python scripts/package-development-client.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-development-client-${{ github.sha }}
+          path: dist/development-client
+          if-no-files-found: error
+          retention-days: 14
   relay:
     runs-on: ubuntu-24.04
     steps:

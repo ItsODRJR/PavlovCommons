@@ -234,15 +234,15 @@ for(const build of ['update22','update28'])test(build+' on-demand revision is du
  try{
   assert.throws(()=>f.worker('dispatch'));
   for(const invalid of ['../123','0','18446744073709551616',123])assert.throws(()=>create(invalid),e=>e.status===400);
-  const first=create(),id=first.lobbyId;assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+  const first=create(),id=first.lobbyId;assert.equal(first.contentPreparation.state,'downloading');assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
   assert.equal(control('check').restart,true);control('start');control('steam-ready',{connected:true});f.worker('dispatch');f.worker('report',id);
   assert.equal(first.selection.workshopManifestId,'7518334559939523142');
   assert.deepEqual(control('check').selection,{id,map:'UGC1411741987',manifestId:'7518334559939523142'});
-  let state=f.native(owner,'status',id).native;assert.equal(build==='update22'?state.status:state.session.status,build==='update22'?'FULFILLING':'InProgress');
+  assert.equal(f.native(owner,'status',id).contentPreparation.state,'loading');let state=f.native(owner,'status',id).native;assert.equal(build==='update22'?state.status:state.session.status,build==='update22'?'FULFILLING':'InProgress');
   assert.throws(()=>f.native(other,'join',id),e=>e.status===409&&/preparing/.test(e.message));
   assert.throws(()=>control('content-ready',{id,manifestId:'1',sha256:'f'.repeat(64)}),e=>e.status===409);
   assert.equal(control('content-ready',{id,manifestId:'7518334559939523142',sha256:'f'.repeat(64)}).accepted,true);
-  assert.ok(f.native(other,'join',id).native.connectUrl);
+  assert.ok(f.native(other,'join',id).native.connectUrl);assert.equal(f.native(owner,'status',id).contentPreparation.state,'ready');
   f.restart();f.worker('report',id);assert.ok(f.native(other,'join',id).native.connectUrl);
   control('start');control('steam-ready',{connected:true});f.worker('dispatch');f.worker('report',id);assert.throws(()=>f.native(owner,'join',id),e=>e.status===409);
   assert.equal(control('fail',{id:'00000000-0000-0000-0000-000000000000',code:'content_unavailable'}).accepted,false);

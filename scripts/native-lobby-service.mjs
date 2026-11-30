@@ -1,5 +1,6 @@
 // Production private coordinator. This does NOT expose the developer pilot listener.
 import http from 'node:http';
+import {traceSelection,traceResult} from '../lib/native-trace.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,mkdirSync,chmodSync} from 'node:fs';
 import {dirname,resolve,isAbsolute} from 'node:path';
@@ -26,7 +27,8 @@ const database=resolve(raw.database);mkdirSync(dirname(database),{recursive:true
 const db=new DatabaseSync(database);chmodSync(database,0o600);db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
 const service=createNativeLobbyService({db,profile,pilotKey:raw.pilotKey});
 function handler(workerIngress=false){return async(req,res)=>{
-  let status=200,answer;
+  let status=200,answer,selection;
+  const traceId=/^[a-f0-9-]{36}$/.test(req.headers['x-commons-request-id']||'')?req.headers['x-commons-request-id']:undefined;
   try {
     const expected='127.0.0.1:'+(workerIngress?raw.workerPort:raw.clientPort);
     if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)||req.headers.host!==expected||req.headers.origin||req.headers['x-forwarded-for']||req.headers['x-commons-client-ip'])fail(403,'Private coordinator origin rejected');
@@ -40,7 +42,7 @@ function handler(workerIngress=false){return async(req,res)=>{
       let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');}catch{fail(400,'Invalid JSON');}
       if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'JSON object required');
       if(workerIngress)answer=await service.worker({path:req.url,method:req.method,body,headers:req.headers,remoteAddress:req.socket.remoteAddress});
-      else if(req.url==='/request')answer=service.request(body);
+      else if(req.url==='/request'){selection=traceSelection(profile.build,body);answer=service.request(body);}
       else fail(404,'Unknown private route');
     }
   }catch(error){
@@ -48,6 +50,7 @@ function handler(workerIngress=false){return async(req,res)=>{
     if(workerIngress&&error.status===503&&error.message==='No queued session')answer={result:'NoSession'};
     else {status=error.status||500;answer={error:status===500?'Native lobby request failed':error.message};}
   }
+  if(selection)traceResult('coordinator',traceId,selection,status,answer);
   res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(answer));
 };}
 const client=http.createServer(handler()),worker=http.createServer(handler(true));

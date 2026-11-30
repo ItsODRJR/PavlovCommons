@@ -1242,6 +1242,10 @@ impl Launcher {
                                 self.install();
                             }
                         }
+                        if let Some(notice)=crate::native_lobbies::last_notice(&self.settings.directory,build){
+                            ui.add_space(6.);
+                            ui.label(RichText::new(notice).small().color(INK));
+                        }
                     });
             }
         });
