@@ -67,7 +67,7 @@ for(const build of ['update22','update28'])test(build+' broad selection preserve
       control('fail',{code:'worker_crash'});
       assert.throws(()=>f.native(owner,'status',id),e=>e.status===410&&/exited/.test(e.message));
     }
-    idle();assert.throws(()=>create('commons_missing_probe','DM','America'),e=>e.status===422&&/No substitute/.test(e.message));
+    idle();assert.throws(()=>create('commons_missing_probe','DM','America'),e=>e.status===422&&/no substitute/i.test(e.message));
     assert.throws(()=>create('UGC1773275497','CUSTOM','Europe'),e=>e.status===422&&/matching Steam revision/.test(e.message));
     assert.equal(f.service.health().active,0);
     // A root-verified preinstalled receipt is supplied here only as a fixture.
@@ -264,5 +264,23 @@ test('Update 22 private dispatch waits for an observed Steam connection callback
   let settled=false;const pending=f.worker('dispatch');pending.then(()=>settled=true);
   await new Promise(r=>setTimeout(r,20));assert.equal(settled,false);
   control('steam-ready',{connected:true});assert.equal((await pending).id,created.lobbyId);
+ }finally{f.db.close();}
+});
+
+for(const build of ['update22','update28']) test(build+' next Start releases only the creators freshly verified empty previous match',()=>{
+ for(const count of [0,1,null]){
+  const f=fixture(build,true);try{
+   assert.throws(()=>f.worker('dispatch'));const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);f.native(owner,'join',id);
+   const report=players=>f.service.worker({remoteAddress:'127.0.0.1',method:build==='update22'?'GET':'POST',headers:{serverkey:workerKey},path:build==='update22'?`/v1/server/report/${id}/${workerKey}/America/datacenter/Datacenter/SND/${players}`:'/sessions/v1/server/report',body:{id,playerCount:players}});
+   if(count!==null){report(1);report(count);}
+   if(count===0){assert.throws(()=>f.native(other,'create'),e=>e.status===429);assert.ok(f.native(owner,'create').lobbyId);assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(id).status,'Ended');}
+   else{assert.throws(()=>f.native(owner,'create'),e=>e.status===429);assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(id).status,'Fullfilled');}
+  }finally{f.db.close();}
+ }
+});
+test('unidentified custom map reports the missing Workshop ID before capacity',()=>{
+ const f=fixture('update28',true);try{
+  assert.throws(()=>f.worker('dispatch'));f.native(owner,'create');
+  assert.throws(()=>f.service.request({steamId:owner,method:'POST',path:'/sessions/v1/create',body:{map:'Toolgun',mode:'CUSTOM',region:'America',settings}}),e=>e.status===422&&/Workshop item ID/.test(e.message));
  }finally{f.db.close();}
 });
