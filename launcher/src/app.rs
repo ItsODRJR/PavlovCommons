@@ -22,6 +22,7 @@ enum Page {
 }
 enum Event {
     Installed(Build, PathBuf),
+    BuildCatalog(String, anyhow::Result<crate::build_catalog::Catalog>),
     Maps(workshop::SearchPage),
     Map(MapItem),
     Servers(String, Vec<Server>),
@@ -97,6 +98,10 @@ impl HostEditor {
     }
 }
 pub struct Launcher {
+    add_build_open: bool,
+    build_catalog: crate::build_catalog::Catalog,
+    catalog_loading: bool,
+    catalog_message: String,
     brand_logo: egui::TextureHandle,
     settings: Settings,
     page: Page,
@@ -238,6 +243,10 @@ impl Launcher {
             hosts: hosting::hosts(),
             query: String::new(),
             search_page: 1,
+            add_build_open: false,
+            build_catalog: crate::build_catalog::Catalog::bundled(),
+            catalog_loading: false,
+            catalog_message: String::new(),
             saved_only: false,
             era_only: true,
             status: "Ready".into(),
@@ -362,7 +371,8 @@ impl Launcher {
         while let Ok(e) = self.events.try_recv() {
             if !matches!(
                 &e,
-                Event::Servers(_, _)
+                Event::BuildCatalog(_, _)
+                    | Event::Servers(_, _)
                     | Event::ServersError(_, _)
                     | Event::MapMetadata(_)
                     | Event::MapHistory(_)
@@ -379,6 +389,22 @@ impl Launcher {
                 }
             }
             match e {
+                Event::BuildCatalog(community, result) => {
+                    self.catalog_loading = false;
+                    if community == self.settings.directory {
+                        match result {
+                            Ok(catalog) => {
+                                self.build_catalog = catalog;
+                                self.catalog_message =
+                                    "Build catalog updated from your community.".into();
+                            }
+                            Err(_) => {
+                                self.catalog_message = "Could not refresh. Bundled builds remain available; try Refresh again.".into();
+                            }
+                        }
+                    }
+                    continue;
+                }
                 Event::Prepared(result) => {
                     self.settings.selected = result.build;
                     self.maps = result.maps;
@@ -952,23 +978,123 @@ impl Launcher {
                     if ui.button("Manage builds").clicked() {
                         self.page = Page::Builds;
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        egui::ComboBox::from_id_salt("active-build")
-                            .width(110.)
-                            .selected_text(self.settings.selected.title())
-                            .show_ui(ui, |ui| {
-                                for b in Build::ALL {
-                                    if ui
-                                        .selectable_label(self.settings.selected == b, b.title())
-                                        .clicked()
-                                    {
-                                        self.choose_build(b);
+                    if matches!(self.page, Page::Maps | Page::Servers) {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            egui::ComboBox::from_id_salt("active-build")
+                                .width(110.)
+                                .selected_text(self.settings.selected.title())
+                                .show_ui(ui, |ui| {
+                                    for b in Build::ALL {
+                                        if ui
+                                            .selectable_label(
+                                                self.settings.selected == b,
+                                                b.title(),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.choose_build(b);
+                                        }
                                     }
-                                }
-                            });
-                    });
+                                });
+                        });
+                    }
                 });
             });
+    }
+    fn refresh_build_catalog(&mut self) {
+        if self.catalog_loading {
+            return;
+        }
+        self.catalog_loading = true;
+        self.catalog_message = "Fetching available builds…".into();
+        let community = self.settings.directory.clone();
+        let tx = self.send.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let result = crate::build_catalog::Catalog::fetch(&community);
+            let _ = tx.send(Event::BuildCatalog(community, result));
+            ctx.request_repaint();
+        });
+    }
+    fn add_build_dialog(&mut self, ctx: &egui::Context) {
+        if !self.add_build_open {
+            return;
+        }
+        let mut choice = None;
+        let mut close = false;
+        let mut refresh = false;
+        egui::Modal::new(egui::Id::new("add-build")).show(ctx, |ui| {
+            ui.set_width(460.);
+            ui.heading("Add a game build");
+            ui.label("Choose a build. Steam downloads the matching version into its own folder.");
+            ui.add_space(8.);
+            let entries: Vec<_> = self
+                .build_catalog
+                .builds
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            for (key, entry) in entries {
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.strong(&entry.label);
+                        ui.label(
+                            RichText::new(match entry.supported(&key) {
+                                Some(b) if api::installed(&self.settings, b) => "Installed",
+                                Some(_) => "Available · Steam ownership required",
+                                None => "Requires a launcher update for compatibility",
+                            })
+                            .small()
+                            .color(MUTED),
+                        );
+                    });
+                    if let Some(build) = entry.supported(&key) {
+                        let installed = api::installed(&self.settings, build);
+                        if ui
+                            .add_enabled(
+                                !self.busy,
+                                egui::Button::new(if installed { "Open" } else { "Install" }),
+                            )
+                            .clicked()
+                        {
+                            choice = Some((build, installed));
+                        }
+                    }
+                });
+            }
+            ui.separator();
+            ui.label(RichText::new(&self.catalog_message).small().color(MUTED));
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(!self.catalog_loading, egui::Button::new("Refresh builds"))
+                    .clicked()
+                {
+                    refresh = true;
+                }
+                if self.catalog_loading {
+                    ui.spinner();
+                }
+                if ui.button("Close").clicked() {
+                    close = true;
+                }
+            });
+        });
+        if refresh {
+            self.refresh_build_catalog();
+        }
+        if close {
+            self.add_build_open = false;
+        }
+        if let Some((build, installed)) = choice {
+            self.add_build_open = false;
+            self.choose_build(build);
+            if installed {
+                self.page = Page::Library;
+            } else {
+                self.install();
+            }
+        }
     }
     fn builds_view(&mut self, ui: &mut egui::Ui) {
         Self::title(
@@ -1040,7 +1166,13 @@ impl Launcher {
             });
     }
     fn library_view(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Play");
+        ui.horizontal(|ui| {
+            ui.heading("Play");
+            if ui.button("+ Add build").clicked() {
+                self.add_build_open = true;
+                self.refresh_build_catalog();
+            }
+        });
         ui.add_space(10.);
         ui.horizontal_top(|ui| {
             for build in Build::ALL {
@@ -2841,6 +2973,7 @@ impl eframe::App for Launcher {
         }
         ctx.request_repaint_after(Duration::from_millis(250));
         self.toolbar(ctx);
+        self.add_build_dialog(ctx);
         self.install_dialog(ctx);
         self.workflow_dialogs(ctx);
         if let Some(id) = self.console_host.clone() {

@@ -3,6 +3,7 @@ mod app;
 mod automatic_relay;
 mod backend;
 mod bridge;
+mod build_catalog;
 mod downloads;
 mod file_cache;
 mod flow;
