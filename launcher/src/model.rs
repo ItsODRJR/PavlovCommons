@@ -291,7 +291,14 @@ pub struct Host {
     #[serde(default)]
     pub listing_url: Option<String>,
     #[serde(default)]
+    pub listing_published: Option<bool>,
+    #[serde(default)]
     pub build_folders: BTreeMap<String, PathBuf>,
+}
+impl Host {
+    pub fn is_published(&self) -> bool {
+        self.listing_url.is_some() && self.listing_published.unwrap_or(true)
+    }
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -329,6 +336,19 @@ mod tests {
     fn legacy_host_profiles_keep_direct_connections() {
         let h:Host=serde_json::from_value(serde_json::json!({"id":"saved","name":"Saved server","build":"Update22","folder":"saved","port":17828,"capacity":8,"mode":"CUSTOM","rotation":[]})).unwrap();
         assert_eq!(h.connection, ConnectionMode::Direct);
+    }
+    #[test]
+    fn publication_state_survives_restart_without_losing_listing_identity() {
+        let mut h:Host=serde_json::from_value(serde_json::json!({"id":"saved","name":"Saved server","build":"Update22","folder":"saved","port":17828,"capacity":8,"mode":"CUSTOM","rotation":[],"listing_url":"https://community.example/servers/stable"})).unwrap();
+        assert!(h.is_published());
+        h.listing_published = Some(false);
+        let restored: Host = serde_json::from_value(serde_json::to_value(&h).unwrap()).unwrap();
+        assert!(!restored.is_published());
+        assert_eq!(restored.listing_url, h.listing_url);
+        h.listing_published = Some(true);
+        assert!(h.is_published());
+        h.listing_url = None;
+        assert!(!h.is_published());
     }
     #[test]
     fn simple_status_never_promotes_unknown_or_stale_reports() {

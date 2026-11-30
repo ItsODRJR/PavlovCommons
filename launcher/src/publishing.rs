@@ -160,6 +160,7 @@ pub fn publish(
             let mut hosts = hosting::hosts();
             if let Some(h) = hosts.iter_mut().find(|h| h.id == host.id) {
                 h.listing_url = Some(format!("{base}/servers/{server_id}"));
+                h.listing_published = Some(true);
                 hosting::store(&hosts)?;
             }
             if hosting::host_running(host) {
@@ -180,6 +181,12 @@ pub fn unpublish(host: &Host) -> Result<()> {
             .json(&json!({"serverId":c.server_id}))
             .send()?,
     )?;
+    let mut hosts = hosting::hosts();
+    if let Some(saved) = hosts.iter_mut().find(|h| h.id == host.id) {
+        saved.listing_published = Some(false);
+        // Keep the stable listing URL, identity and enrollment for republishing.
+        hosting::store(&hosts)?;
+    }
     Ok(())
 }
 fn telemetry_payload(port: u16, status: &Value, now: i64) -> Value {

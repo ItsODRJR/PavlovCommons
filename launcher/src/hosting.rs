@@ -70,6 +70,7 @@ pub fn create(
         rotation,
         connection: ConnectionMode::Relay,
         listing_url: None,
+        listing_published: Some(false),
         build_folders: BTreeMap::new(),
     })
 }
@@ -93,6 +94,7 @@ pub fn edit(
     h.id = old.id.clone();
     h.connection = old.connection;
     h.listing_url = old.listing_url.clone();
+    h.listing_published = old.listing_published;
     h.build_folders = old.build_folders.clone();
     h.build_folders
         .insert(old.build.key().into(), old.folder.clone());
@@ -764,6 +766,7 @@ pub fn pilot(source: &Path, map_source: &Path, output: &Path) -> Result<()> {
             folder: map_source.into(),
         }],
         listing_url: None,
+        listing_published: Some(false),
         build_folders: BTreeMap::new(),
     };
     copy_tree(source, &folder.join("Game"))?;

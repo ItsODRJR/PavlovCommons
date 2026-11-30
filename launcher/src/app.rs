@@ -407,6 +407,22 @@ impl Launcher {
                 }
                 Event::Servers(s) => {
                     self.servers = s;
+                    // Reconcile legacy profiles and externally unpublished listings
+                    // with the successful public directory snapshot, not URL presence.
+                    if !self.busy {
+                        let prefix =
+                            format!("{}/servers/", self.settings.directory.trim_end_matches('/'));
+                        for host in &mut self.hosts {
+                            if let Some(id) = host
+                                .listing_url
+                                .as_deref()
+                                .and_then(|url| url.strip_prefix(&prefix))
+                            {
+                                host.listing_published =
+                                    Some(self.servers.iter().any(|server| server.id == id));
+                            }
+                        }
+                    }
                     continue;
                 }
                 Event::Done(s) => {
@@ -1994,10 +2010,15 @@ impl Launcher {
                 ui.label(RichText::new(&host.name).size(16.).strong());
                 ui.label(
                     RichText::new(format!(
-                        "{} · {} · {} maps",
+                        "{} · {} · {} {}",
                         host.build.title(),
                         if running { "Running" } else { "Stopped" },
-                        host.rotation.len()
+                        host.rotation.len(),
+                        if host.rotation.len() == 1 {
+                            "map"
+                        } else {
+                            "maps"
+                        }
                     ))
                     .color(MUTED),
                 );
@@ -2042,7 +2063,7 @@ impl Launcher {
                             }
                         }
                     } else if ui
-                        .add_enabled(!self.busy, egui::Button::new("Start on this PC"))
+                        .add_enabled(!self.busy, egui::Button::new("Start"))
                         .clicked()
                     {
                         let settings = self.settings.clone();
@@ -2053,7 +2074,7 @@ impl Launcher {
                             Ok(Event::Done("Server starting.".into()))
                         });
                     }
-                    if ui.button("Console").clicked() {
+                    if installed && ui.button("Console").clicked() {
                         self.console_host = Some(host.id.clone());
                         self.console_text =
                             hosting::console_text(&host).unwrap_or_else(|e| e.to_string());
@@ -2068,57 +2089,37 @@ impl Launcher {
                     {
                         self.host_editor = Some(HostEditor::existing(host.clone()));
                     }
+                    let mut published = host.is_published();
                     if ui
-                        .add_enabled(!running && !self.busy, egui::Button::new("Remove"))
-                        .clicked()
+                        .add_enabled(
+                            !self.busy,
+                            egui::Checkbox::new(&mut published, "Public listing"),
+                        )
+                        .on_hover_text("Show this server in the community directory.")
+                        .changed()
                     {
-                        self.delete_host = Some(host.id.clone());
-                    }
-                    if ui.button("Export Linux setup").clicked() {
-                        if let Some(folder) = rfd::FileDialog::new()
-                            .set_title("Save server setup")
-                            .pick_folder()
-                        {
-                            match hosting::export(&host, &folder) {
-                                Ok(()) => self.status = "Setup exported.".into(),
-                                Err(error) => {
-                                    self.status = error.to_string();
-                                    self.error = true;
+                        if published {
+                            let settings = self.settings.clone();
+                            let host = host.clone();
+                            let cancel =
+                                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                            self.publish_cancel = Some(cancel.clone());
+                            self.job("Opening Steam publishing…", move |notice| {
+                                let result =
+                                    crate::publishing::publish(&settings, &host, &notice, &cancel);
+                                if result
+                                    .as_ref()
+                                    .is_err_and(|e| e.to_string() == "Publishing cancelled.")
+                                {
+                                    return Ok(Event::Done("Publishing cancelled.".into()));
                                 }
-                            }
-                        }
-                    }
-                    if ui
-                        .add_enabled(!self.busy, egui::Button::new("Publish listing"))
-                        .clicked()
-                    {
-                        let settings = self.settings.clone();
-                        let host = host.clone();
-                        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                        self.publish_cancel = Some(cancel.clone());
-                        self.job("Opening Steam publishing…", move |notice| {
-                            let result =
-                                crate::publishing::publish(&settings, &host, &notice, &cancel);
-                            if result
-                                .as_ref()
-                                .is_err_and(|e| e.to_string() == "Publishing cancelled.")
-                            {
-                                return Ok(Event::Done("Publishing cancelled.".into()));
-                            }
-                            result?;
-                            Ok(Event::Done(
-                                "Server published. Outside connection is not yet verified.".into(),
-                            ))
-                        });
-                    }
-                    if let Some(link) = &host.listing_url {
-                        if ui.button("Server page").clicked() {
-                            let _ = open::that(link);
-                        }
-                        if ui
-                            .add_enabled(!self.busy, egui::Button::new("Unpublish"))
-                            .clicked()
-                        {
+                                result?;
+                                Ok(Event::Done(
+                                    "Server published. Outside connection is not yet verified."
+                                        .into(),
+                                ))
+                            });
+                        } else {
                             let host = host.clone();
                             self.job("Unpublishing…", move |_| {
                                 crate::publishing::unpublish(&host)?;
@@ -2129,6 +2130,37 @@ impl Launcher {
                             });
                         }
                     }
+                    if host.is_published() {
+                        if let Some(link) = &host.listing_url {
+                            if ui.button("Server page").clicked() {
+                                let _ = open::that(link);
+                            }
+                        }
+                    }
+                    ui.menu_button("More", |ui| {
+                        if ui
+                            .add_enabled(!running && !self.busy, egui::Button::new("Remove"))
+                            .clicked()
+                        {
+                            self.delete_host = Some(host.id.clone());
+                            ui.close();
+                        }
+                        if ui.button("Export Linux setup").clicked() {
+                            ui.close();
+                            if let Some(folder) = rfd::FileDialog::new()
+                                .set_title("Save server setup")
+                                .pick_folder()
+                            {
+                                match hosting::export(&host, &folder) {
+                                    Ok(()) => self.status = "Setup exported.".into(),
+                                    Err(error) => {
+                                        self.status = error.to_string();
+                                        self.error = true;
+                                    }
+                                }
+                            }
+                        }
+                    });
                 });
             });
             ui.add_space(7.);

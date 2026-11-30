@@ -34,7 +34,7 @@ The app defaults to **https://pavlov.itsodrjr.dev** for both supported builds. Y
 
 ## Host a server
 
-Open **Host** to create a server and choose its maps. Hosting on Windows requires an existing Linux installation through WSL with Python 3. Start with one map version; multi-map drafts remain saved while pinned rotation testing continues. You can also export the setup to a separate Linux host.
+Open **Host** to create a server and choose its maps. Use **Public listing** to publish or unpublish it. **Server page** appears when published. **More** contains export and removal. Unpublishing keeps the listing identity and enrollment. Hosting on Windows requires an existing Linux installation through WSL with Python 3. Start with one map version; multi-map drafts remain saved while pinned rotation testing continues. You can also export the setup to a separate Linux host.
 
 Follow [the game-server hosting guide](host-a-server.md). You do not need to run a central directory to host a game server.
 
