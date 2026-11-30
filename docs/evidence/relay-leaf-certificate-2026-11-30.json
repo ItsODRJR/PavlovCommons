@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-30",
+  "reviewedIntegratedMain": "22eb48764242d9a928cac15cadafc25ab2ddbf52",
+  "cause": "OpenSSL's default CA:TRUE extension issued a CA certificate as the relay server leaf. The real client rejected it with CaUsedAsEndEntity.",
+  "repair": "Reissued the certificate with the existing TLS private key, same subject/SAN, CA:FALSE, digitalSignature/keyEncipherment and serverAuth. Replaced the public certificate copy and reloaded the directory and relay. No host credential, signing key, firewall rule or listing visibility changed.",
+  "liveObserved": ["authenticated remote host relay session established after repair", "host heartbeat reports relayState active", "health endpoint healthy"],
+  "regression": "The actual relay client rejects an OpenSSL CA-as-leaf fixture with CaUsedAsEndEntity and completes TLS with the corrected server-leaf fixture. Existing encrypted UDP transport test also passes.",
+  "clientUpdateForCertificateRepair": "not required; clients refresh their certificate pin from the HTTPS lease endpoint",
+  "notProven": ["outside player UDP connection", "complete gameplay", "Workshop gameplay", "rotation or reconnect during a match"]
+}

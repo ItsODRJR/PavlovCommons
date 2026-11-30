@@ -31,6 +31,9 @@ These steps extend the [existing directory deployment](vps-deployment.md). They 
    ```sh
    sudo openssl req -x509 -newkey rsa:3072 -nodes -days 365 \
      -subj /CN=commons-relay -addext subjectAltName=DNS:commons-relay \
+     -addext basicConstraints=critical,CA:FALSE \
+     -addext keyUsage=critical,digitalSignature,keyEncipherment \
+     -addext extendedKeyUsage=serverAuth \
      -keyout /etc/pavlov-relay/relay-key.pem \
      -out /etc/pavlov-relay/relay-cert.pem
    sudo chown root:pavlov-relay /etc/pavlov-relay/relay-{key,cert}.pem
@@ -39,6 +42,8 @@ These steps extend the [existing directory deployment](vps-deployment.md). They 
    ```
 
    Create `/etc/pavlov-commons/relay-signing.key` once using `openssl rand -hex 32`, mode 0600 and owner `pavlov-directory`. Keep that key readable only by the directory, never by the relay account. Do not print secrets or overwrite existing keys. Renew the certificate before expiry and deploy its public copy with the same TLS identity.
+
+   The relay certificate is a TLS **server leaf**, not a CA certificate. OpenSSL distribution defaults can otherwise produce `CA:TRUE`, which rustls rejects with `CaUsedAsEndEntity`. Keep certificate verification enabled. For an existing CA-marked certificate, back up both copies, reissue using the existing private key (`openssl req -new -x509 -key /etc/pavlov-relay/relay-key.pem` plus the same subject/SAN/extensions above), and replace only the certificate and its public copy. Restart the directory to load the public certificate and restart the relay to serve it. Clients obtain the new pin from their next HTTPS lease. Do not rotate host credentials or the signing key, and do not regenerate the TLS private key for this repair. Never roll back to the rejected CA-marked certificate.
 
    Install `deploy/relay.json.example` as `/etc/pavlov-relay/relay.json`, root-owned with group `pavlov-relay`, mode 0640. The sample starts with two hosts: QUIC UDP 7000, game UDP 20000–20001, status UDP 20400–20401. The directory's port start/capacity must match this file. These ports are independent of each host's local port. Preserve existing allocations when updating a configured relay.
 4. Add the relay settings from `deploy/directory.env.example` to the existing environment. Set `RELAY_PUBLIC_IPV4` and `RELAY_HOST` to the relay VPS's public IPv4 and enable `RELAY_ENABLED=1`. Keep `RELAY_AUTH_PORT=3901` loopback-only. The public certificate is delivered to launchers through the community's HTTPS API; the private key and signing key stay on the VPS.
