@@ -1,13 +1,16 @@
 // Real encrypted relay transport; the game is explicitly simulated by local UDP echoes.
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {randomUUID,randomBytes} from 'node:crypto';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import dgram from 'node:dgram';
 import {resolve,join} from 'node:path';
 
 const root=resolve(import.meta.dirname,'..');
+const privateDemo=process.argv.includes('--private');
+let heartbeatTimer;
 const folder=join(root,'.local','relay-demo-'+randomUUID());await mkdir(folder,{recursive:true,mode:0o700});
 const suffix=process.platform==='win32'?'.exe':'';
 const binary=join(root,'relay-core','target','debug','commons-relay'+suffix);
@@ -40,6 +43,7 @@ async function probe(port,label='real relay round trip') {
 }
 try {
  console.log('SIMULATED GAME / REAL ENCRYPTED RELAY TRANSPORT');
+ if(privateDemo)console.log('SIMULATED STEAM APPROVAL IN DISPOSABLE TEST DATABASE ONLY');
  await run('cargo',['build','--locked','--manifest-path','relay-core/Cargo.toml','--examples','--bin','commons-relay']);
  await run(certTool,[folder,'localhost']);
  const directoryPort=await freeTcp(),authPort=await freeTcp(),q=await udp();const quicPort=q.address().port;q.close();
@@ -61,12 +65,33 @@ try {
  await api('/api/servers/'+server.id,'PATCH',{published:true,rotation});
  const code=await api('/api/servers/'+server.id+'/enrollment','POST',{});const enrollment=await api('/api/enroll','POST',{code:code.code});
  const identity={...enrollment,directory:origin};const identityFile=join(folder,'agent-config.json');await writeFile(identityFile,JSON.stringify(identity),{mode:0o600});
+ function fixtureGrant(expiresAt){
+  const db=new DatabaseSync(join(folder,'directory.sqlite'));try{
+   const row=db.prepare('SELECT data FROM servers WHERE id=?').get(server.id),data=JSON.parse(row.data);
+   data.ownerSteam={steamId:'76561198000000000',displayName:'Fixture identity - not real Steam authentication'};
+   data.hostAuthorization={steamId:data.ownerSteam.steamId,credentialHash:createHash('sha256').update(enrollment.token).digest('hex'),expiresAt};
+   data.published=false;db.prepare('UPDATE servers SET data=? WHERE id=?').run(JSON.stringify(data),server.id);
+  }finally{db.close();}
+ }
+ if(privateDemo)fixtureGrant(Date.now()+1800000);
  const relayFile=join(folder,'relay.json');await writeFile(relayFile,JSON.stringify({bind:'127.0.0.1:'+quicPort,certificate:join(folder,'relay-cert.pem'),privateKey:join(folder,'relay-key.pem'),authorizationUrl:'http://127.0.0.1:'+authPort+'/authorize',portStart:gamePort,capacity:1}),{mode:0o600});
  let relay=child(binary,[relayFile]);let host=child(binary,['host',identityFile,String(localPort)]);
- const heartbeat=()=>api('/api/servers/'+server.id+'/heartbeat','POST',{source:'simulator',gameStatus:'unknown',currentMap:null,players:null,build:null},enrollment.token);
+ let fixtureRunning=true;
+ const heartbeat=()=>api('/api/servers/'+server.id+'/heartbeat','POST',{source:'simulator',gameStatus:fixtureRunning?'unknown':'offline',hostRunning:fixtureRunning,currentMap:null,players:null,build:null},enrollment.token);
  await heartbeat();const ready=()=>api('/api/servers/'+server.id).then(s=>s.relayStatus==='active');
+ heartbeatTimer=setInterval(()=>heartbeat().catch(()=>{}),15000);
  await until(ready);await Promise.all([probe(gamePort,'player-a'),probe(gamePort,'player-b'),probe(gamePort+400,'status')]);
  console.log('PASS: two clients, status UDP and authenticated QUIC forwarding');
+ if(privateDemo){
+  if((await api('/api/servers')).some(s=>s.id===server.id))throw Error('Private host leaked to public directory');
+  const unseen=await fetch(origin+'/api/servers/'+server.id);if(unseen.status!==404)throw Error('Private host detail was public');
+  const native=await api('/v1/servers?build=update22');if(native.servers.some(s=>s.hash===server.id.replaceAll('-','')))throw Error('Private host leaked to native discovery');
+  const first=await api('/api/servers/'+server.id+'/relay','POST',{},enrollment.token),second=await api('/api/servers/'+server.id+'/relay','POST',{},enrollment.token);
+  if(first.gamePort!==second.gamePort||first.ticket===second.ticket)throw Error('Private lease renewal changed allocation');
+  await api('/api/servers/'+server.id,'PATCH',{published:true});await api('/api/steam/unpublish','POST',{serverId:server.id},enrollment.token);
+  if((await api('/api/servers/'+server.id)).published!==false||!await probe(gamePort))throw Error('Unpublishing stopped relay');
+  console.log('PASS: private allocation/renewal, unpublishing keeps transport, private directory/native exclusion');
+ }
  const before=await api('/api/servers/'+server.id);
  await stop(directory);directory=child(process.execPath,['server.mjs'],env);await until(()=>api('/api/health').then(x=>x.status==='ok'));await delay(5500);await until(async()=>await ready()&&await probe(gamePort));
  console.log('PASS: directory restart, stable relay allocation and enrollment');
@@ -76,13 +101,22 @@ try {
  console.log('PASS: relay restart and recovery');
  const after=await api('/api/servers/'+server.id);
  if(after.id!==before.id||after.address!==before.address||JSON.stringify(after.rotation)!==JSON.stringify(before.rotation))throw Error('Stable server state changed');
- if((await api('/api/servers')).filter(s=>s.id===server.id).length!==1)throw Error('Duplicate listing');
+ if((await api('/api/servers')).filter(s=>s.id===server.id).length!==(privateDemo?0:1))throw Error('Listing visibility or identity changed');
+ if(privateDemo){
+  fixtureRunning=false;await heartbeat();await until(async()=>!await ready());await delay(5500);
+  let failed=false;try{await probe(gamePort);}catch{failed=true;}if(!failed)throw Error('Stopped host still forwarded');
+  fixtureRunning=true;await heartbeat();await until(async()=>await ready()&&await probe(gamePort));
+  fixtureGrant(Date.now()-1);await until(async()=>!await ready());await delay(5500);
+  let expired=false;try{await api('/api/servers/'+server.id+'/relay','POST',{},enrollment.token);}catch(e){expired=e.status===401;}if(!expired)throw Error('Expired host grant renewed');
+  fixtureGrant(Date.now()+1800000);await heartbeat();await until(async()=>await ready()&&await probe(gamePort));
+  console.log('PASS: stopped host invalidation, expired authorization rejection, same-identity recovery');
+ }
  await api('/api/servers/'+server.id+'/revoke','POST',{});await until(()=>api('/api/servers/'+server.id).then(s=>s.relayStatus==='unavailable'),10000);
  await delay(5500);
  let rejected=false;try{await heartbeat();}catch(e){rejected=e.status===401;}if(!rejected)throw Error('Revoked credential accepted');
  let exposed=false;try{await probe(gamePort);}catch{exposed=true;}if(!exposed)throw Error('Revoked tunnel still forwards');
  console.log('PASS: revocation closes the tunnel and rejects further reports');
- const evidence={date:new Date().toISOString(),scope:'SIMULATED GAME / REAL ENCRYPTED RELAY TRANSPORT',result:'passed',twoClients:true,statusUdp:true,directoryRestart:true,hostRestart:true,relayRestart:true,stableIdentity:true,stablePorts:true,rotationPreserved:true,enrollmentUnchanged:true,revocation:true,gameJoin:'not-tested',outsideNetwork:'not-tested'};
+ const evidence={date:new Date().toISOString(),scope:'SIMULATED GAME / REAL ENCRYPTED RELAY TRANSPORT',steamApproval:privateDemo?'simulated fixture in disposable database':'not-tested',privateRelay:privateDemo,privateVisibility:privateDemo,unpublishingWithoutDisconnect:privateDemo,stoppedHostRejection:privateDemo,hostAuthorizationExpiry:privateDemo,result:'passed',twoClients:true,statusUdp:true,directoryRestart:true,hostRestart:true,relayRestart:true,stableIdentity:true,stablePorts:true,rotationPreserved:true,enrollmentUnchanged:true,revocation:true,gameJoin:'not-tested',outsideNetwork:'not-tested'};
  await writeFile(join(folder,'evidence.json'),JSON.stringify(evidence,null,2));console.log('Evidence: '+join(folder,'evidence.json'));
 }catch(error){console.error(error.message);console.error('Demo processes only; inspect private logs if needed.');process.exitCode=1;await writeFile(join(folder,'demo.log'),logs,{mode:0o600});console.error('Private demo log: '+join(folder,'demo.log'));}
-finally {for(const p of [...children]){try{await stop(p);}catch{}}for(const s of [...sockets]){try{s.close();}catch{}}}
+finally {clearInterval(heartbeatTimer);for(const p of [...children]){try{await stop(p);}catch{}}for(const s of [...sockets]){try{s.close();}catch{}}}

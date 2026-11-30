@@ -66,4 +66,4 @@ Public historical Workshop uploads download without sign-in when Steam permits i
 
 If a download stops, the window stays open briefly and **Settings → Download log** opens the saved output. The selected version stays selected; unavailable content is not replaced with another upload. For a local server, **Host → Console** shows live output and startup errors without enabling remote administration.
 
-New servers default to **Automatic relay**, which requires an enabled community relay. Use **Host → Edit → Connection** to choose **Direct connection** for public-IP hosting with port forwarding. Existing servers keep Direct mode. [Relay setup](relay-hosting.md).
+New servers default to **Automatic relay** with **Public listing off**. Use **Set up private relay**, sign in with Steam, approve the private host, then Start. Publishing is optional and separate; unpublishing keeps enrollment and the tunnel. New setup/renewal requires this development launcher revision. Existing Steam-approved hosts retain their credential and can migrate privately. Use **Host → Edit → Connection** for explicit Direct hosting with port forwarding. [Relay setup](relay-hosting.md).

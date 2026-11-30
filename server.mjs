@@ -2,6 +2,7 @@ import http from "node:http";
 import { promisify } from "node:util";
 import { isIP } from "node:net";
 import { createSteamPublishing, cleanName } from "./lib/steam-publishing.mjs";
+import {hostRelayAuthorization} from './lib/host-authorization.mjs';
 import { nativeListings, publicIPv4 } from "./lib/discovery.mjs";
 import { createRelayServices } from "./lib/relay.mjs";
 import { createNativeLobbyGateway, loadNativeLobbyConfig } from "./lib/native-lobby-gateway.mjs";
@@ -58,7 +59,7 @@ const save = (r) =>
     .prepare("UPDATE servers SET data=? WHERE id=?")
     .run(JSON.stringify(r.data), r.id);
 function view(r, owner = false) {
-  const { publication, ...stored } = r.data;
+  const { publication, hostAuthorization, hostRuntime, ...stored } = r.data;
   const s = owner
       ? stored
       : {
@@ -286,6 +287,11 @@ const server = http.createServer(async (req, res) => {
         bearer = req.headers.authorization?.replace(/^Bearer /, "");
       if (!a || a.revoked || !bearer || hash(bearer) !== a.token)
         fail(401, "Agent credential rejected");
+      if(r.data.hostAuthorization){
+        hostRelayAuthorization(r,a,{blockedIds:process.env.STEAM_BLOCKED_IDS||''});
+        if(!r.data.hostAuthorization.legacyPublicEnrollment&&typeof b.hostRunning!=='boolean')fail(400,'Use the updated launcher to report whether this enrolled host is running.');
+      }
+      if(b.hostRunning!==undefined&&typeof b.hostRunning!=='boolean')fail(400,'hostRunning must be a boolean');
       if (
         !["simulator", "rcon", "native-heartbeat", "unknown"].includes(b.source) ||
         !["online", "offline", "unknown"].includes(b.gameStatus) ||
@@ -305,6 +311,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
       r.data.lastReport = Date.now();
+      if(typeof b.hostRunning==='boolean')r.data.hostRuntime={running:b.hostRunning,reported:r.data.lastReport};
       r.data.telemetry = {
         source: b.source,
         gameStatus: b.gameStatus,
@@ -313,6 +320,10 @@ const server = http.createServer(async (req, res) => {
         build: typeof b.build === "string" ? b.build.slice(0, 128) : null,
         ...(r.data.connectionMode === 'relay' ? {relayState:b.relayState==='active'?'active':b.relayState==='unavailable'?'unavailable':r.data.telemetry?.relayState||'unavailable'} : {}),
       };
+      if(b.hostRunning===false||b.gameStatus==='offline'){
+        db.prepare('DELETE FROM relay_sessions WHERE server=?').run(id);
+        if(r.data.connectionMode==='relay')r.data.telemetry.relayState='unavailable';
+      }
       save(r);
       send(200, { accepted: true });
       return;

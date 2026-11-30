@@ -2502,7 +2502,13 @@ impl Launcher {
                     {
                         let settings = self.settings.clone();
                         let h = host.clone();
+                        let cancel=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                        self.publish_cancel=Some(cancel.clone());
                         self.job("Preparing server maps…", move |notice| {
+                            if h.connection==ConnectionMode::Relay && !crate::publishing::has_host_authorization(&settings,&h) {
+                                if h.is_published(){crate::publishing::publish(&settings,&h,&notice,&cancel)?;}
+                                else{crate::publishing::enroll_private(&settings,&h,&notice,&cancel)?;}
+                            }
                             hosting::prepare(&settings, &h, &notice)?;
                             hosting::start(&h)?;
                             Ok(Event::Done("Server starting.".into()))
@@ -2522,6 +2528,15 @@ impl Launcher {
                         .clicked()
                     {
                         self.host_editor = Some(HostEditor::existing(host.clone()));
+                    }
+                    if host.connection==ConnectionMode::Relay && ui.add_enabled(!self.busy,egui::Button::new(if crate::publishing::has_host_authorization(&self.settings,&host){"Renew host authorization"}else{"Set up private relay"})).clicked() {
+                        let settings=self.settings.clone();let h=host.clone();
+                        let cancel=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));self.publish_cancel=Some(cancel.clone());
+                        self.job("Opening Steam host setup…",move |notice| {
+                            if h.is_published(){crate::publishing::publish(&settings,&h,&notice,&cancel)?;}
+                            else{crate::publishing::enroll_private(&settings,&h,&notice,&cancel)?;}
+                            Ok(Event::Done("Host authorized. Public listing visibility is kept as selected; start the server to connect its relay.".into()))
+                        });
                     }
                     let mut published = host.is_published();
                     if ui
@@ -2572,6 +2587,12 @@ impl Launcher {
                         }
                     }
                     ui.menu_button("More", |ui| {
+                        if ui.add_enabled(!self.busy,egui::Button::new("Revoke host authorization")).on_hover_text("Stops relay access and hides any public listing. A new Steam setup will be required.").clicked(){
+                            let h=host.clone();self.job("Revoking host authorization…",move |_|{
+                                crate::publishing::revoke_host(&h)?;Ok(Event::Done("Host authorization revoked. Automatic relay access is stopped.".into()))
+                            });
+                            ui.close();
+                        }
                         if ui
                             .add_enabled(!running && !self.busy, egui::Button::new("Remove"))
                             .clicked()

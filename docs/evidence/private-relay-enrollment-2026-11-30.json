@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-30",
+  "sourceBase": "059b304",
+  "implemented": [
+    "Private host setup uses Steam browser verification and explicit private approval, with Public listing off",
+    "Server-scoped enrollment is independent of visibility, expires after 30 days and retains stable identity and rotation",
+    "Historical Steam-approved hosts migrate with the same credential without publishing",
+    "Unpublishing hides records without stopping an authorized relay",
+    "Stopped/stale hosts, expired grants, blocked accounts and revoked/changed credentials cannot renew",
+    "Private hosts and enrollment hashes are excluded from public directory/detail/native responses",
+    "New launcher offers private setup before first relay start and explicit renewal/revocation"
+  ],
+  "automated": {"nodePassed": 74, "pythonPassed": 26, "launcherRustPassed": 39, "relayRustPassed": 2, "linuxLauncherBuild": "passed"},
+  "transportExperiment": {
+    "scope": "Simulated game and simulated Steam approval in a disposable database; real TLS-authenticated QUIC and UDP",
+    "passed": ["two clients", "both UDP channels", "private allocation and renewal", "unpublishing retains forwarding", "public/native exclusion", "directory restart", "host restart", "relay restart", "stable IDs/ports/rotation/credential", "stopped host invalidation", "authorization expiry and recovery", "revocation closes forwarding"]
+  },
+  "liveVpsChecks": ["relay capability enabled with private enrollment", "dedicated unprivileged relay service", "loopback-only authorizer", "existing SSH/proxy/native services and secrets preserved", "two-host port allocation configured"],
+  "notProven": ["new Windows binary/runtime", "real private Steam approval through the new client", "remote private host tunnel through provider firewall", "outside player joins through relay", "complete gameplay", "Workshop loads and reconnect"]
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-import {mkdtempSync} from 'node:fs';
+import {mkdtempSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {startDirectory,pause} from '../scripts/harness.mjs';
@@ -27,6 +27,34 @@ test('production Steam onboarding is accountless, origin checked, rate limited a
   assert.equal((await request('/api/steam/device',payload)).status,429);
   const db=new DatabaseSync(dbPath);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n,0);assert.equal(db.prepare('SELECT COUNT(*) AS n FROM servers').get().n,0);db.close();
  }finally {await host.stop();}
+});
+test('private enrolled host stays out of real HTTP discovery and stopped/expired/revoked hosts cannot lease relay',async()=>{
+ const folder=mkdtempSync(join(tmpdir(),'commons-private-relay-http-')),dbPath=join(folder,'directory.sqlite'),cert=join(folder,'cert.pem');
+ writeFileSync(cert,'-----BEGIN CERTIFICATE-----\nfixture certificate, no TLS transport in this HTTP test\n-----END CERTIFICATE-----');
+ const host=await startDirectory(dbPath,100,0,{RELAY_ENABLED:'1',RELAY_PUBLIC_IPV4:'8.8.8.8',RELAY_HOST:'8.8.8.8',RELAY_QUIC_PORT:'7000',RELAY_TLS_NAME:'fixture',RELAY_CA_FILE:cert,RELAY_SIGNING_KEY:'c'.repeat(64),RELAY_AUTH_PORT:'0',RELAY_CAPACITY:'2'});
+ const token='a'.repeat(64),hash=createHash('sha256').update(token).digest('hex'),id='11111111-1111-4111-8111-111111111111';
+ const data={name:'Private fixture',connectionMode:'relay',published:false,address:'Relay pending',gameBuild:'update22',rotation:[],lastReport:null,telemetry:{source:'unknown',gameStatus:'unknown'},ownerSteam:{steamId:'76561198000000000'},hostAuthorization:{steamId:'76561198000000000',credentialHash:hash,expiresAt:Date.now()+3600000}};
+ const db=new DatabaseSync(dbPath);db.prepare('INSERT INTO servers VALUES(?,?,?)').run(id,'steam:76561198000000000',JSON.stringify(data));db.prepare('INSERT INTO agents VALUES(?,?,NULL,0,0)').run(id,hash);
+ const post=(route,b={})=>fetch(host.base+route,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(b)});
+ const heartbeat=running=>post('/api/servers/'+id+'/heartbeat',{source:'unknown',gameStatus:running?'unknown':'offline',hostRunning:running,currentMap:null,players:null,build:null});
+ try{
+  assert.equal((await post('/api/servers/'+id+'/relay')).status,409);
+  assert.equal((await heartbeat(true)).status,200);
+  const first=await (await post('/api/servers/'+id+'/relay')).json();assert(first.ticket);
+  assert.equal((await (await post('/api/servers/'+id+'/relay')).json()).gamePort,first.gamePort);
+  assert.equal((await fetch(host.base+'/api/servers/'+id)).status,404);assert.deepEqual(await (await fetch(host.base+'/api/servers')).json(),[]);
+  assert.deepEqual((await (await fetch(host.base+'/v1/servers?build=update22')).json()).servers,[]);
+  data.published=true;db.prepare('UPDATE servers SET data=? WHERE id=?').run(JSON.stringify({...JSON.parse(db.prepare('SELECT data FROM servers WHERE id=?').get(id).data),published:true}),id);
+  const publicView=await (await fetch(host.base+'/api/servers/'+id)).json();assert.equal(publicView.hostAuthorization,undefined);assert.equal(publicView.hostRuntime,undefined);assert(!JSON.stringify(publicView).includes(hash));
+  assert.equal((await post('/api/steam/unpublish',{serverId:id})).status,200);assert.equal((await post('/api/servers/'+id+'/relay')).status,200);
+  assert.equal((await heartbeat(false)).status,200);assert.equal((await post('/api/servers/'+id+'/relay')).status,409);
+  await heartbeat(true);const stored=JSON.parse(db.prepare('SELECT data FROM servers WHERE id=?').get(id).data);stored.hostAuthorization.expiresAt=0;db.prepare('UPDATE servers SET data=? WHERE id=?').run(JSON.stringify(stored),id);
+  assert.equal((await post('/api/servers/'+id+'/relay')).status,401);
+  stored.hostAuthorization.expiresAt=Date.now()+3600000;db.prepare('UPDATE servers SET data=? WHERE id=?').run(JSON.stringify(stored),id);
+  assert.equal((await post('/api/steam/revoke',{serverId:id})).status,200);
+  assert.equal(db.prepare('SELECT revoked FROM agents WHERE server=?').get(id).revoked,1);
+  assert.equal((await post('/api/servers/'+id+'/relay')).status,401);
+ }finally{db.close();await host.stop();}
 });
 test('authenticated Steam-host reports retain identity and rotation while updating the observed public address and expiring to unknown',async()=>{
  const folder=mkdtempSync(join(tmpdir(),'commons-steam-report-')),dbPath=join(folder,'directory.sqlite');
