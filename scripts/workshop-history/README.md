@@ -2,7 +2,15 @@
 
 Read-only metadata helper using SteamKit2 3.5.0, pinned through NuGet. Building requires the .NET 8 SDK. The launcher bundles a self-contained Windows x64 build with runtime 8.0.34; players need no separate SDK/runtime install. It logs on anonymously and asks `PublishedFile.GetChangeHistory` over the Steam client connection. It does not read a signed-in user's credentials, use browser cookies, or modify the game. Steam access decisions still apply.
 
-From the repository root:
+Build the redistributable helper and its required notices independently of the desktop app:
+
+```powershell
+powershell -NoProfile -File scripts/workshop-history/build.ps1
+```
+
+The output is ignored under `dist/workshop-history/`; the Rust packaging script uses it by default. Keep the `licenses/` directory and `HISTORY-NOTICES.txt` in source.
+
+For a direct metadata lookup from the repository root:
 
 ```powershell
 dotnet run --project scripts/workshop-history -- 1773275497 .local/ttt-town-history.json

@@ -34,8 +34,9 @@ Build with a current Rust MSVC toolchain:
 ```powershell
 cargo test --manifest-path launcher/Cargo.toml
 cargo build --release --manifest-path launcher/Cargo.toml
+powershell -NoProfile -File scripts/workshop-history/build.ps1
 py scripts/prepare-tool-sources.py
-py scripts/package-rust-launcher.py --downloader-dir PATH_TO_VERIFIED_DEPOTDOWNLOADER --history-dir PATH_TO_BUILT_HISTORY_BUNDLE
+py scripts/package-rust-launcher.py --downloader-dir PATH_TO_VERIFIED_DEPOTDOWNLOADER
 ```
 
 All game binaries, game runtimes, Workshop packages, credentials, local server logs, and databases are excluded from release bundles. This Windows build is unsigned.
@@ -50,7 +51,7 @@ All game binaries, game runtimes, Workshop packages, credentials, local server l
 | `relay-core/` | TLS-authenticated QUIC transport and standalone Ubuntu relay/host command |
 | `deploy/` | Ubuntu service, HTTPS and environment templates |
 | `scripts/`, `test/` | Reproducible demos, packaging, diagnostics and tests |
-| `installer/windows/` | Historical C# playtest tooling; the current desktop app is Rust |
+| `scripts/workshop-history/` | Small Steam metadata helper and its required license notices |
 
 [Compatibility overview](compatibility.md), [Update 22 map tests](update22-ttt-server.md), and [dated evidence](evidence/) preserve the scope and errors of each test. Older reports describe their original test state and may be superseded by later evidence. A reporting agent, running process, visible server row, map loading and a complete playable round are separate capabilities.
 
@@ -70,4 +71,10 @@ Upload only the Windows app ZIP as a release asset. GitHub already supplies sour
 
 The Windows ZIP root contains `PavlovCommons.exe`, `Tools/`, `WorkshopHistory/` and `Licenses/`. Documentation stays on GitHub; license notices and corresponding tool sources are grouped under `Licenses/`. The package does not include a file-inventory JSON.
 
-Native in-game lobby work is an isolated [development pilot](native-lobby-pilot.md), not a supported player feature. Its loopback coordinator can be checked with `node scripts/native-session-pilot.mjs --check`; the public directory and published Windows app remain unchanged.
+Native in-game lobby hosting uses the [authenticated gateway and worker setup](production-native-lobbies.md). The [isolated developer pilot](native-lobby-pilot.md) remains available for protocol testing with `node scripts/native-session-pilot.mjs --check`. Local tool checks do not establish outside-player gameplay compatibility.
+
+## Repository contents
+
+Keep buildable source, tests, deployment templates, required tool licenses, supported-build manifests and reviewed compatibility evidence in Git. Build products, downloads, game content, databases, local host settings, caches and diagnostic dumps belong in the ignored `dist/`, `.local/`, `data/` or `reports/` folders. Do not ignore whole source or test directories to make the repository look smaller.
+
+The retired C# desktop installer and one-off machine/map setup scripts are available in Git history and the earlier release tags. The current app is `launcher/`; the separate Workshop metadata helper remains under `scripts/workshop-history/`.

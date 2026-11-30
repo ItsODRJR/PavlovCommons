@@ -1,6 +1,6 @@
-# Real Update 28 playtest record
+# Real multiplayer playtest record
 
-Status: **blocked — not executed**. Do not replace blanks with simulator output.
+Template for the next two-machine playtest on Update 22 or Update 28. This is not the current compatibility summary; see [compatibility](compatibility.md). Do not replace blank observations with simulator output.
 
 Record UTC time, tester aliases, two separate machine identifiers, headset/runtime versions, Steam app IDs, installed branch names, exact client/server Steam BuildIDs and depot manifests, server executable hash, Linux version and game startup version. Keep logs private and remove account tokens/passwords before attaching excerpts. Confirm both clients came through authorized Steam access and match the server. Record every exact error verbatim.
 

@@ -15,7 +15,7 @@ The wizard asks for server name, capacity (1–24), region, game port, directory
 
 `download`/`validate` use official anonymous SteamCMD for app 622970, branch `legacy`, then require build 8076883 / depot 622971 / manifest 6227886927471103421 and a Linux ELF binary. A successful official validation is recorded with its binary fingerprint; a missing/changed receipt blocks startup. Existing files or a copied appmanifest alone are not treated as a successful validation. In this WSL development checkout, the Windows Valve SteamCMD EXE is also supported through WSL's Windows-path conversion; ordinary Linux operators should use native SteamCMD.
 
-The original server can still require its own game-server registration key. Its Update 28 provisioning/public registration has not been verified. Keep that key host-local and use only the game's documented configuration. A directory enrollment credential is not a substitute. Exact build and client/session evidence are in `config/legacy-build.json` and `docs/installer-compatibility.md`.
+The original server can still require its own game-server registration key. Its Update 28 provisioning/public registration has not been verified. Keep that key host-local and use only the game's documented configuration. A directory enrollment credential is not a substitute. Exact build and client/session evidence are in `config/legacy-build.json` and [the compatibility report](compatibility.md).
 
 ## Lifecycle and service
 

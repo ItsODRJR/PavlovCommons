@@ -4,7 +4,7 @@ import argparse, hashlib, json, shutil, subprocess, zipfile, re
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--history-dir', default='dist/player-update22-directory-test')
+parser.add_argument('--history-dir', default='dist/workshop-history')
 parser.add_argument('--downloader-dir', required=True)
 parser.add_argument('--third-party-sources', default='.local/third-party-source')
 parser.add_argument('--launcher-exe', default='launcher/target/release/pavlov-commons.exe')

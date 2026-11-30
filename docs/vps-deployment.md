@@ -6,7 +6,7 @@ This deploys the HTTPS directory, operator desk, outbound-agent enrollment API, 
 
 ## Requirements
 
-Use a supported Ubuntu LTS, a maintained Node.js 24 LTS (22.13+ is the API minimum, not a recommendation to install an old patch), Python 3.10+, Git and a current Caddy supporting `request_body` (2.10+). Use official Node and Caddy installation instructions and validate downloaded runtime checksums. Do not deploy the old pinned development Node runtime from `scripts/prepare-linux-node.sh`.
+Use a supported Ubuntu LTS, a maintained Node.js 24 LTS (22.13+ is the API minimum, not a recommendation to install an old patch), Python 3.10+, Git and a current Caddy supporting `request_body` (2.10+). Use official Node and Caddy installation instructions and validate downloaded runtime checksums.
 
 Have a DNS name pointing at the VPS and ports 80/443 reachable. Keep your existing SSH port/session allowed before changing any firewall. Do not expose Node port 3000, diagnostic ports 3107–3112, SQLite, or RCON. No game UDP ports are required on a directory-only VPS. A provider firewall and host firewall are complementary.
 

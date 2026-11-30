@@ -16,7 +16,6 @@ for (const name of [
   "agent",
   "config",
   "hosttools",
-  "installer",
   "scripts",
   "test",
   "docs",

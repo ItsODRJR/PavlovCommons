@@ -1,25 +1,23 @@
-# Single real release test record
+# Release checks
 
-**Latest local result (2026-11-28):** official Steam completed manifest 2934106283677526882 on C:. Both original signed UE4 and EAC installers returned 0. This supersedes the earlier disk-full acquisition blocker below. Supported separate-location Steam launch, headset readiness and player joining remain unverified. See [acquisition evidence](evidence/client-acquisition-2026-11-28.json).
+Run `scripts/release-check.ps1 -RunAutomated` on Windows to check the current Rust launcher, directory, host tools and source audit. Build the Workshop helper separately as described in [development](development.md). Automated checks and simulators do not pass the real multiplayer gates.
 
-Run `.\scripts\release-check.ps1 -RunAutomated` from PowerShell for automated tool checks plus the ordered manual checklist. Use a clean Windows x64 PC, a Steam owner, the matching server on another independently operated machine and a second player on another network. One player must never have subscribed to the selected original map.
+## Real playtest
 
-**First blocked step is #2: completed authenticated acquisition.** The last observed download ended in disk full. Step #3, supported separate-location Steam launch alongside current Pavlov, is independently unverified. Do not edit readiness flags or use a simulation to skip either.
+Use two players on separate machines and include one player who has never installed the selected Workshop item. Keep current Pavlov installations intact.
 
-| # | Action and expected result | Observed result | Status |
-| --- | --- | --- | --- |
-| 1 | Owner signs into official Steam/Steam Guard on the clean PC; tools never see credentials | Previous test used the owner's already signed-in Steam; no new clean PC/account used in this run | blocked for clean-PC release |
-| 2 | Wizard uses a verified acquisition flow for app 555160 / depot 555161 / manifest 2934106283677526882, build 8076838; Steam reports completion and content validates | Prior download failed `(Disk Full) (Not enough disk space)`; no complete authenticated original client verified | failed / release blocker |
-| 3 | Launch legacy through a supported separate-location Steam path; current Pavlov also still launches | Path unverified; wizard refuses side-by-side game installation/import readiness and Launch | blocked |
-| 4 | Official verified UE4/EAC prerequisite steps complete with required consent; headset reaches original lobby | Steam/SteamVR and shared VC++ detected; exact UE4/EAC installation and VR launch unknown. No prerequisite installer executed | blocked |
-| 5 | Second Linux host validates server build 8076883/manifest 6227886927471103421, configures, enrolls and publishes | Real local WSL server validation/native startup and lifecycle tested; independent second host/systemd reboot not tested. Directory integration uses real API with fixture operator identity | partial; second host blocked |
-| 6 | Both players discover/join native server using exact documented tested steps; local and external paths recorded separately | No original player connection. WSL NAT, active VPN route and missing original registration-key verification remain | blocked |
-| 7 | Cold player obtains original Workshop item and dependencies through verified Steam/game flow; both enter same match | Public Steam metadata checked. Host/player file availability and match load remain separate and unverified; record any finite server-side diagnostic in evidence only | blocked |
-| 8 | Change to a second original Workshop map and retain/reconnect both players | Server-only Laser Tag Small 2252266456 → Dust II 1664873782 download/load completed; zero players, no reconnect | blocked for players |
-| 9 | Test a supported gameplay mod/custom mode and dependencies separately | No eligible accessible custom-mode item with a complete original-client test pair established | blocked |
-| 10 | Verified native lobby/listen mode OR same-PC dedicated friends flow passes startup/join/shutdown across networks | Native dedicated startup/shutdown works locally; no joining. Friends flow remains disabled | blocked |
-| 11 | Cancel install, repair incomplete state, remove tools with/without retaining settings; current Pavlov files/settings and Steam launch remain intact | Isolated Windows fixture tests pass cancellation/repair/removal/current-file sentinel preservation. Real current Pavlov dual-launch unavailable on this machine | tool fixtures live-tested; real release blocked |
+1. Install or import the required original Update 22 or 28 build through Steam. Verify launch with SteamVR and a headset. Use the exact builds in [the catalog](game-builds.md).
+2. Enroll a real Linux host, choose its game build and exact map revisions, and publish a listing. Confirm current map, published rotation, reporting, game status and tested join compatibility remain separate.
+3. From the launcher, review the server requirements and choose Prepare & play. Record every manual Steam/sign-in/subscription step. Select the server in Pavlov and verify that both players enter the same match.
+4. Confirm that the cold player obtains the same original Workshop revision through Steam and can interact. A successful download or server-only load is not a player match.
+5. Change to a second Workshop map, verify both players load it, then leave and reconnect. Keep unverified automatic rotation behind its gate.
+6. For temporary lobbies, test a second map/mode and owner departure separately. Verify empty-server cleanup; do not infer native engine host migration from coordinator bookkeeping.
 
-For every real step record UTC timestamp, tester aliases/machine IDs, exact client/server manifests, runtime/headset versions, game log excerpt and exact error. Redact account tokens/keys and private identifiers before sharing. For each original Workshop item record ID, type, Steam availability, dependencies, host acquisition, cold-player path, load and post-change reconnect separately. Do not mark a map loaded in a match merely because it has metadata or a server changes its current-map label.
+## Host and launcher checks
 
-No playable-release pass, external reachability pass or friends-session pass is claimed by the installer preview. Complete each blocked row with real evidence before opening the corresponding gate in code and rebuilding/signing the release.
+- Repeat enrollment on two independently controlled Linux hosts; restart the directory and agent independently without changing listing identity or losing rotations.
+- Rotate and revoke agent credentials; the old/revoked credentials must fail.
+- Test private relay and direct hosting separately with an outside player. A public IP, recent heartbeat or simulated encrypted relay test does not prove internet joining.
+- On a clean Windows machine, verify the chosen launcher location, shortcut, independent game locations, update/rollback and settings recovery. Interrupt and resume a real download when a tester can authorize it in Steam.
+
+For each capability record **live-tested**, **documented only**, **failed** or **blocked**, its exact build/map IDs, test scope and exact error. Redact credentials and private identifiers. Link the dated result from [the evidence index](evidence.md); [compatibility](compatibility.md) summarizes the known limits. Do not promote a local one-player result to a two-player or outside-network pass.
