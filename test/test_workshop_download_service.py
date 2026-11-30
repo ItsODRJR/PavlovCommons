@@ -33,6 +33,13 @@ class Downloads(unittest.TestCase):
         for key in [('other','123','456'),('update22','../123','456'),('update28','123','0'),('update28','123','18446744073709551616')]:
             with self.assertRaises(ValueError):broker.identity(*key)
 
+    def test_newer_format_requires_independent_steam_publication_binding(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p=Path(temp)/'LinuxServer.pak';pak(p)
+            data=bytearray(p.read_bytes());at=data.rfind(struct.pack('<I',0x5a6f12e1));struct.pack_into('<I',data,at+4,11);p.write_bytes(data)
+            with self.assertRaisesRegex(ValueError,'publication verification'):broker.package_hash(p,'123')
+            self.assertEqual(broker.package_hash(p,'123',True),hashlib.sha256(data).hexdigest())
+
     def test_private_scope_exact_transfer_and_hash_mismatch(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);p=root/'LinuxServer.pak';pak(p);digest=hashlib.sha256(p.read_bytes()).hexdigest()

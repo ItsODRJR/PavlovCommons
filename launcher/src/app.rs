@@ -1244,7 +1244,9 @@ impl Launcher {
                         }
                         if let Some(notice)=crate::native_lobbies::last_notice(&self.settings.directory,build){
                             ui.add_space(6.);
+                            let map_failure=notice.starts_with("Lobby failed:")&&(notice.contains("map")||notice.contains("revision")||notice.contains("content"));
                             ui.label(RichText::new(notice).small().color(INK));
+                            if map_failure&&ui.button("Choose a map upload").clicked(){self.choose_build(build);self.open_maps();}
                         }
                     });
             }

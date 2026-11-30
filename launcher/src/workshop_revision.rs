@@ -134,7 +134,9 @@ fn local(
             .exists(),
         "Steam is still downloading this map. Wait for it to finish, then press Start again."
     );
-    let digest = cache.digest(&target.join("WindowsNoEditor.pak"))?;
+    let actual = target.join("WindowsNoEditor.pak");
+    let actual_size = fs::metadata(&actual)?.len();
+    let mut digest = None;
     let mut matches = BTreeSet::new();
     let settings = backend::settings();
     if let Some(map) = maps.iter().find(|m| m.id == id) {
@@ -153,10 +155,23 @@ fn local(
                 folders.push(folder.clone())
             }
             for folder in folders {
+                if fs::metadata(folder.join("WindowsNoEditor.pak"))
+                    .map(|m| m.len())
+                    .ok()
+                    != Some(actual_size)
+                {
+                    continue;
+                }
+                let current = if let Some(value) = &digest {
+                    value
+                } else {
+                    digest = Some(cache.digest(&actual)?);
+                    digest.as_ref().unwrap()
+                };
                 if let Ok(receipt) = backend::load::<Value>(&folder.join("commons-map.json")) {
                     if receipt["item"].as_str() == Some(id)
                         && receipt["content"].as_str() == Some(&version.content_id)
-                        && receipt["files"]["WindowsNoEditor.pak"].as_str() == Some(&digest)
+                        && receipt["files"]["WindowsNoEditor.pak"].as_str() == Some(current)
                     {
                         matches.insert(version.content_id.clone());
                     }

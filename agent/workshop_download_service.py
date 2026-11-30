@@ -11,6 +11,9 @@ import struct
 import subprocess
 import threading
 import time
+import tempfile
+from urllib.request import Request, build_opener, ProxyHandler
+from urllib.parse import urlencode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_PACKAGE = 1024 * 1024 * 1024
@@ -24,7 +27,7 @@ def identity(build, item, manifest):
             raise ValueError('Invalid original item or revision')
     return build, item, manifest
 
-def package_hash(package, item):
+def package_hash(package, item, publication_verified=False):
     """Bind Steam manifest bytes to the requested original map's PAK mount."""
     size = package.stat().st_size
     if not 44 <= size <= MAX_PACKAGE:
@@ -35,13 +38,15 @@ def package_hash(package, item):
         if at < 0 or at + 44 > len(tail):
             raise ValueError('Not an original Unreal PAK')
         version, offset, length = struct.unpack_from('<IQQ', tail, at + 4)
-        if version not in (7, 8) or length > 32 * 1024 * 1024 or offset + length > size - 44:
+        if version < 1 or length > 32 * 1024 * 1024 or offset + length > size - 44:
             raise ValueError('Unsupported or malformed original PAK')
         source.seek(offset); index = source.read(length)
         if hashlib.sha1(index).digest() != tail[at + 24:at + 44]:
             raise ValueError('PAK index integrity failure')
         mount = ('../../../Pavlov/Content/CustomMaps/UGC' + item + '/').encode() + b'\0'
-        if index[:4] != struct.pack('<i', len(mount)) or index[4:4 + len(mount)] != mount or b'.umap\0' not in index:
+        if version>8 and not publication_verified:
+            raise ValueError('Newer PAK index requires Steam publication verification')
+        if version<=8 and (index[:4] != struct.pack('<i', len(mount)) or index[4:4 + len(mount)] != mount or b'.umap\0' not in index):
             raise ValueError('Steam revision is not the requested original map')
         source.seek(0); digest = hashlib.sha256()
         for chunk in iter(lambda: source.read(1024 * 1024), b''): digest.update(chunk)
@@ -70,7 +75,7 @@ class Downloads:
             if receipt.is_file():
                 try:
                     saved = json.loads(receipt.read_text())
-                    if saved['sha256'] == package_hash(folder / 'LinuxServer.pak', key[1]):
+                    if saved['sha256'] == package_hash(folder / 'LinuxServer.pak', key[1],saved.get('publicationVerified') is True):
                         return {'state':'ready', 'sha256':saved['sha256'], 'bytes':(folder / 'LinuxServer.pak').stat().st_size}
                 except (OSError, ValueError, KeyError): pass
             if not start: return {'state':'missing'}
@@ -84,6 +89,25 @@ class Downloads:
             self.jobs[key] = {'state':'downloading'}
             threading.Thread(target=self.download, args=(key,), daemon=True).start()
             return {'state':'downloading'}
+
+    def publication(self,key):
+        # Newer index formats can be tried by the original engine, without
+        # weakening the item/revision binding. Steam, not caller data, binds it.
+        request=Request('https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/',data=urlencode({'itemcount':1,'publishedfileids[0]':key[1]}).encode())
+        with build_opener(ProxyHandler({})).open(request,timeout=8) as response:
+            raw=response.read(1024*1024+1)
+        if len(raw)>1024*1024:raise ValueError('Steam metadata limit')
+        details=json.loads(raw)['response']['publishedfiledetails'][0]
+        if details.get('result')!=1 or str(details.get('consumer_app_id'))!='555160' or details.get('publishedfileid')!=key[1]:return False
+        if details.get('hcontent_file')==key[2]:return True
+        tool=self.config.get('historyTool')
+        if not tool:return False
+        with tempfile.TemporaryDirectory(prefix='history-',dir=self.root) as temp:
+            target=Path(temp)/'history.json'
+            result=subprocess.run([self.config['dotnet'],'--roll-forward','LatestMajor',tool,key[1],str(target)],cwd=self.root,env={'HOME':str(self.root),'DOTNET_CLI_TELEMETRY_OPTOUT':'1','PATH':'/usr/bin:/bin'},stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
+            if result.returncode or not target.is_file() or target.stat().st_size>1024*1024:return False
+            history=json.loads(target.read_text())
+            return history.get('itemId')==key[1] and history.get('complete') is True and any(c.get('manifestId')==key[2] for c in history.get('changes',[]))
 
     def download(self, key):
         folder = self.folder(key)
@@ -100,10 +124,16 @@ class Downloads:
                     raise ValueError('Download deadline or cache quota exceeded')
                 time.sleep(.5)
             if process.returncode: raise ValueError('Steam denied or failed download')
-            digest = package_hash(folder / 'LinuxServer.pak', key[1])
-            (folder / 'receipt.json').write_text(json.dumps({'item':key[1], 'manifestId':key[2], 'sha256':digest}))
+            verified=False
+            try: digest = package_hash(folder / 'LinuxServer.pak', key[1])
+            except ValueError as error:
+                if 'Newer PAK index' not in str(error):raise
+                verified=self.publication(key)
+                if not verified:raise ValueError('Steam could not bind this revision to the requested item')
+                digest=package_hash(folder / 'LinuxServer.pak',key[1],True)
+            (folder / 'receipt.json').write_text(json.dumps({'item':key[1], 'manifestId':key[2], 'sha256':digest,'publicationVerified':verified}))
             answer = {'state':'ready', 'sha256':digest, 'bytes':(folder / 'LinuxServer.pak').stat().st_size}
-        except (OSError, ValueError):
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
             for name in ('LinuxServer.pak', 'receipt.json'): (folder / name).unlink(missing_ok=True)
         finally:
             if process and process.poll() is None:
