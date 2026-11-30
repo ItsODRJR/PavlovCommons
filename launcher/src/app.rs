@@ -112,7 +112,6 @@ pub struct Launcher {
     query: String,
     search_page: u32,
     saved_only: bool,
-    era_only: bool,
     status: String,
     error: bool,
     busy: bool,
@@ -245,7 +244,6 @@ impl Launcher {
             catalog_loading: false,
             catalog_message: String::new(),
             saved_only: false,
-            era_only: true,
             status: "Ready".into(),
             error: false,
             busy: false,
@@ -1345,22 +1343,17 @@ impl Launcher {
             ui.strong("Map version");
             ui.label(RichText::new(b.title()).color(ACCENT));
         });
-        let visible: Vec<_> = map
-            .versions
-            .iter()
-            .filter(|v| !self.era_only || v.timestamp <= b.date())
-            .collect();
         egui::ComboBox::from_id_salt("map-version-picker")
             .width((ui.available_width() - 12.).max(160.))
             .selected_text(
                 self.version
                     .as_ref()
                     .and_then(|id| map.versions.iter().find(|v| &v.content_id == id))
-                    .map(|v| v.date())
+                    .map(|v| v.picker_label())
                     .unwrap_or_else(|| "Choose an upload".into()),
             )
             .show_ui(ui, |ui| {
-                for v in &visible {
+                for v in &map.versions {
                     let suffix = if map.tested(b, v) {
                         " · previously loaded"
                     } else {
@@ -1369,7 +1362,7 @@ impl Launcher {
                     if ui
                         .selectable_label(
                             self.version.as_ref() == Some(&v.content_id),
-                            format!("{}{suffix}", v.date()),
+                            format!("{}{suffix}", v.picker_label()),
                         )
                         .clicked()
                     {
@@ -1377,19 +1370,16 @@ impl Launcher {
                     }
                 }
             });
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.era_only, "Before this build's release");
-            if self.loading_maps.contains(&map.id) {
-                ui.add(egui::Spinner::new().size(12.));
-            }
-        });
-        if visible.is_empty() {
+        ui.label(RichText::new("U22 / U28 are date hints, not compatibility guarantees.").small().color(MUTED))
+            .on_hover_text("Labels use the nearest supported build date. Uploads after Update 28 stay labeled U28, including later legacy updates. All known uploads are shown.");
+        if self.loading_maps.contains(&map.id) {
+            ui.add(egui::Spinner::new().size(12.));
+        }
+        if map.versions.is_empty() {
             ui.label(
-                RichText::new(
-                    "No known upload in this date range. Show all dates to choose another.",
-                )
-                .small()
-                .color(MUTED),
+                RichText::new("No version history available yet. Try Refresh versions.")
+                    .small()
+                    .color(MUTED),
             );
         }
         if let Some(v) = self
