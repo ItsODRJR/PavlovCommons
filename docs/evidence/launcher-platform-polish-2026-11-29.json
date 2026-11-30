@@ -14,8 +14,8 @@
       "issues": []
     },
     "package": "PavlovCommons-0.9.0-windows.zip; app, separate Steam tools and license notices only; no game, Workshop or private data",
-    "managedInstall": "Live-tested: selected per-user folder, version pointer, Desktop and Start Menu shortcuts; bootstrap opened the managed launcher.",
-    "ui": "Live-tested on the Windows app: Play and Settings, current public server listing, current Steam map preview, favorite on/off, exact-map preparation review and Cancel. The default-width server inspector was revised after inspection.",
+    "managedInstall": "Live-tested: per-user folder, version pointer, Desktop and Start Menu shortcuts; bootstrap opened the managed launcher. A second installation preserved the prior version; installed executable matched the final release build.",
+    "ui": "Live-tested on the final Windows build: Play, Settings, real public listing, map preview and side-by-side server inspector at the default 920-pixel window width. Favorite on/off and the exact-map preparation review plus Cancel were checked before the layout-only adjustment.",
     "recovery": "Fixture-tested: damaged JSON recovers the previous valid save; second launcher installation preserves the previous version; rollback restores its pointer; failed installation does not replace it; unsafe/incomplete update archives are rejected.",
     "strictClippy": "Not passing: repository-wide style lints, including untouched modules. Cargo check, release build and tests pass."
   },
