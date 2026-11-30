@@ -12,7 +12,7 @@ You need to own Pavlov on Steam. Playing requires SteamVR and a compatible heads
 
 Open **Manage builds** and choose **Update 28** (recommended) or **Update 22** (classic). Choose **Install**, select a library folder, and confirm. Each build gets its own folder, so both can stay installed on the same or different drives.
 
-Already downloaded a supported build? Choose **Import…** and select its folder. The app checks it before showing it as installed. Select your build from the top-right menu, then choose **Launch game** on the Play page.
+Already downloaded a supported build? Choose **Import…** and select its folder. The app checks it before showing it as installed. On **Play**, choose **Launch Update 28** or **Launch Update 22**. An uninstalled build shows **Install** instead. The top-right menu selects the build used by Maps and Servers.
 
 ## Find maps and older versions
 
@@ -38,7 +38,7 @@ The app defaults to **https://pavlov.itsodrjr.dev** for both supported builds. Y
 
 ## Temporary lobby or persistent server?
 
-Use **Play → Create temporary lobby** to launch the selected build for its in-game Create Lobby menu. Commons checks for an available community worker and opens Steam sign-in if required. Choose a map and mode in Pavlov and press Start. The button does not create a fake server or allocate a worker before the in-game request. Worker capacity and supported maps still apply. Physical hosting location is shown independently of region preference.
+Launch a build from **Play**, then use **Create Lobby** inside Pavlov for a temporary match. Sign in with Steam in launcher **Settings** before launching if the community requires it. Choose the map and mode in-game and press Start. Worker capacity and supported maps still apply. Physical hosting location is shown independently of region preference.
 
 Use **Host** for a persistent server that you manage on your own Linux/WSL host.
 

@@ -1011,6 +1011,9 @@ impl Launcher {
                                 self.install();
                             }
                         }
+                        if installed && ui.button("Folder").clicked() {
+                            let _ = open::that(self.settings.folder(b));
+                        }
                         if installed
                             && ui
                                 .add_enabled(!self.busy, egui::Button::new("Repair"))
@@ -1036,97 +1039,87 @@ impl Launcher {
                 }
             });
     }
-    fn library_actions(&mut self, ctx: &egui::Context) {
-        let b = self.settings.selected;
-        egui::TopBottomPanel::bottom("selected-build-actions")
-            .frame(Self::card())
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(b.title()).strong());
-                    ui.label(
-                        RichText::new(if api::installed(&self.settings, b) {
-                            "Installed"
+    fn library_view(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Play");
+        ui.add_space(10.);
+        ui.horizontal_top(|ui| {
+            for build in Build::ALL {
+                let installed = api::installed(&self.settings, build);
+                let selected = self.settings.selected == build;
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(25, 36, 50))
+                    .stroke(egui::Stroke::new(
+                        1_f32,
+                        if selected {
+                            ACCENT
                         } else {
-                            "Ready to install"
-                        })
-                        .color(MUTED),
-                    );
-                    ui.separator();
-                    ui.add_enabled_ui(!self.busy, |ui| {
-                        if api::installed(&self.settings, b) {
-                            if Self::primary(ui, "Launch game").clicked() {
+                            Color32::from_rgb(47, 65, 84)
+                        },
+                    ))
+                    .inner_margin(12.)
+                    .corner_radius(0)
+                    .show(ui, |ui| {
+                        ui.set_width(210.);
+                        ui.horizontal(|ui| {
+                            let (rect, _) =
+                                ui.allocate_exact_size(Vec2::splat(42.), egui::Sense::hover());
+                            ui.painter().rect_filled(
+                                rect,
+                                0,
+                                if build == Build::Update28 {
+                                    Color32::from_rgb(46, 113, 132)
+                                } else {
+                                    Color32::from_rgb(88, 91, 142)
+                                },
+                            );
+                            ui.painter().text(
+                                rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                if build == Build::Update28 { "28" } else { "22" },
+                                egui::FontId::proportional(23.),
+                                INK,
+                            );
+                            ui.vertical(|ui| {
+                                ui.strong(build.title());
+                                ui.label(
+                                    RichText::new(if installed {
+                                        "Installed"
+                                    } else {
+                                        "Not installed"
+                                    })
+                                    .small()
+                                    .color(MUTED),
+                                );
+                            });
+                        });
+                        ui.add_space(10.);
+                        let title = format!(
+                            "{} {}",
+                            if installed { "Launch" } else { "Install" },
+                            build.title()
+                        );
+                        if ui
+                            .add_enabled(
+                                !self.busy,
+                                egui::Button::new(RichText::new(title).color(PAPER))
+                                    .min_size(Vec2::new(210., 28.))
+                                    .fill(ACCENT)
+                                    .corner_radius(0),
+                            )
+                            .clicked()
+                        {
+                            self.choose_build(build);
+                            if installed {
                                 self.play();
+                            } else {
+                                self.install();
                             }
-                        } else if Self::primary(ui, "Install from Steam").clicked() {
-                            self.install();
                         }
                     });
-                    if ui.button("Manage maps").clicked() {
-                        self.open_maps();
-                    }
-                    if ui.button("Open folder").clicked() {
-                        let p = self.settings.folder(b);
-                        if p.is_dir() {
-                            let _ = open::that(p);
-                        } else {
-                            self.status = "Install this build first.".into();
-                        }
-                    }
-                });
-            });
-    }
-    fn library_view(&mut self, ui: &mut egui::Ui) {
-        let build = self.settings.selected;
-        ui.heading("Ready to play");
-        ui.label(
-            RichText::new(format!(
-                "{} · {}",
-                build.title(),
-                population(&self.servers, build)
-            ))
-            .color(MUTED),
-        );
-        ui.add_space(10.);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                if crate::native_lobbies::has_account(&self.settings.directory) {
-                    "Steam signed in"
-                } else {
-                    "Steam sign-in required for temporary lobbies"
-                },
-            );
-            if ui.small_button("Account").clicked() {
-                self.page = Page::Settings;
             }
         });
-        let maps = self
-            .selections
-            .get(build.key())
-            .map(|m| m.len())
-            .unwrap_or(0);
-        ui.label(format!("{maps} map versions selected for this build"));
-        ui.add_space(14.);
-        ui.horizontal_wrapped(|ui| {
-            if Self::primary(ui, "Browse servers").clicked() {
-                self.page = Page::Servers;
-            }
-            if ui
-                .add_enabled(
-                    !self.busy && api::installed(&self.settings, build),
-                    egui::Button::new("Create temporary lobby"),
-                )
-                .clicked()
-            {
-                self.create_lobby();
-            }
-            if ui.button("Host a persistent server").clicked() {
-                self.page = Page::Host;
-            }
-        });
-        ui.label(RichText::new("Temporary matches use available community workers. Persistent servers run on your own host.").small().color(MUTED));
         if self.retry_action.is_some() && !self.busy {
-            ui.add_space(12.);
-            ui.separator();
+            ui.add_space(14.);
             ui.horizontal_wrapped(|ui| {
                 ui.label("An unfinished task can be resumed.");
                 if ui.button("Resume").clicked() {
@@ -1137,40 +1130,6 @@ impl Launcher {
                     let _ = std::fs::remove_file(api::root().join("pending-action.json"));
                 }
             });
-        }
-        if let Some(notice) = crate::native_lobbies::last_notice(&self.settings.directory, build) {
-            ui.add_space(10.);
-            ui.label(RichText::new(format!("Last lobby response: {notice}")).color(MUTED));
-        }
-        ui.add_space(18.);
-        ui.separator();
-        ui.strong("Recent servers");
-        let recent = self.preferences.recent.clone();
-        let mut any = false;
-        for entry in recent
-            .iter()
-            .filter(|r| r.community == self.settings.directory)
-            .take(5)
-        {
-            any = true;
-            let server = self.servers.iter().find(|v| v.id == entry.id).cloned();
-            ui.horizontal(|ui| {
-                ui.label(&entry.name);
-                ui.label(RichText::new(entry.build.title()).color(MUTED));
-                if let Some(server) = server {
-                    if ui
-                        .add_enabled(!self.busy, egui::Button::new("Prepare & play"))
-                        .clicked()
-                    {
-                        self.prepare_server = Some(server);
-                    }
-                } else {
-                    ui.label(RichText::new("Not currently listed").color(MUTED));
-                }
-            });
-        }
-        if !any {
-            ui.label(RichText::new("Servers you prepare will appear here.").color(MUTED));
         }
     }
     fn stamp(time: Option<i64>) -> String {
@@ -3027,9 +2986,6 @@ impl eframe::App for Launcher {
                         );
                     });
                 });
-        }
-        if self.page == Page::Library {
-            self.library_actions(ctx);
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(PAPER).inner_margin(8.))
