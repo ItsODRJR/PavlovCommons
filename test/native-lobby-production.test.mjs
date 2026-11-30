@@ -21,7 +21,7 @@ for(const build of ['update22','update28'])test(build+' public Steam access, cap
     assert.throws(()=>f.native(owner,'create'),e=>e.status===503);
     assert.throws(()=>f.worker('dispatch'),e=>e.status===503); // Authenticated idle worker, no queue.
     const created=f.native(owner,'create'),id=created.lobbyId;
-    assert.throws(()=>f.native(owner,'create'),e=>e.status===409);
+    assert.throws(()=>f.native(owner,'create'),e=>e.status===429); // Physical capacity applies equally to every account.
     assert.throws(()=>f.native(other,'create'),e=>e.status===429);
     assert.ok(f.native(other,'status',id).native);
     assert.throws(()=>f.native(other,'join',id),e=>e.status===409);
@@ -191,4 +191,21 @@ for (const build of ['update22','update28']) test(build+' preserves map, mode an
       assert.equal(created.selection.mode,mode);
     } finally {f.db.close();}
   }
+});
+
+for(const build of ['update22','update28']) test(build+' one Steam account can create multiple lobbies when workers are free',()=>{
+  const f=fixture(build);
+  try {
+    f.profile.instances.push({...f.profile.instances[0],id:'two',port:19321,workerKey:'d'.repeat(64),providerToken:'e'.repeat(64)});
+    f.restart();
+    assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+    const first=f.native(owner,'create');
+    const second=f.native(owner,'create');
+    assert.notEqual(first.lobbyId,second.lobbyId);
+    assert.equal(f.service.health().active,2);
+    assert.throws(()=>f.native(owner,'create'),e=>e.status===429);
+    assert.throws(()=>f.native(other,'cancel',first.lobbyId),e=>e.status===403);
+    f.native(owner,'cancel',first.lobbyId);
+    assert.ok(f.native(owner,'create').lobbyId);
+  } finally { f.db.close(); }
 });
