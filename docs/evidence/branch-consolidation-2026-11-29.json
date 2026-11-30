@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-29",
+  "target": "main",
+  "includedBranchHeads": {
+    "origin/codex/launcher-platform-polish": "313a96d2970c5e8819ec215bc951d770e897d75f",
+    "origin/codex/native-lobby-pilot": "fd76348947b059ba650ebb322261eab1e131bf99",
+    "origin/codex/private-relay-enrollment": "2bf03c37a94a52e55618a12de46be903c55a52bf",
+    "origin/codex/production-native-lobbies": "612c3e3d0371058b485a2ca8d8e15016cb63228d",
+    "origin/codex/vps-playtest-launcher": "456bee103baa4365ebc8485ed2928737836dd241",
+    "origin/master": "57700da5835212fbca743490e6aef31e19555fc0"
+  },
+  "duplicateHistory": "fd76348 and bd8dc4e have the same stable patch ID. Conflict resolution preserves the newer Steam SDK, recovery, and launcher flows; duplicate history was merged without changing the integration tree.",
+  "checks": {
+    "launcherRust": {
+      "passed": 51
+    },
+    "relayRust": {
+      "passed": 2
+    },
+    "node": {
+      "passed": 72,
+      "skipped": 2
+    },
+    "python": {
+      "passed": 21,
+      "skipped": 5
+    },
+    "windowsReleaseBuild": "passed",
+    "freshCloneTestsAndDirectoryDemo": "passed",
+    "publicAndPrivateRelayTransport": "passed with simulated game/Steam approval and real TLS/QUIC/UDP; restart, unpublish, expiry and revocation checked"
+  },
+  "verificationGates": "No new VR, outside-player match, Workshop gameplay or map-change/reconnect evidence was created. Existing gates stay unchanged.",
+  "releaseTags": "v0.9.1 remains at 313a96d; no existing tag was moved."
+}

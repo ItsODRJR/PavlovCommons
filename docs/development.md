@@ -4,6 +4,12 @@ This guide is for contributors and people maintaining the directory service. Pla
 
 For the central directory, use [Ubuntu VPS deployment](vps-deployment.md) and review [the security policy](../SECURITY.md). Game hosts connecting to an existing community do not need to deploy the directory themselves.
 
+## Source branches
+
+`main` contains the integrated launcher, directory, native lobby and relay work. Start new feature branches from `main`; release tags keep their original commits.
+
+For an existing development or VPS checkout, review any local changes, then use `git fetch origin`, `git switch main` and `git pull --ff-only`. Existing game installations, private configuration and databases must stay outside tracked source. Changing the checkout does not deploy files or restart running services; follow the deployment guide for that step.
+
 ## Run the demo and tests
 
 Node 22.13+ (maintained 24 LTS preferred), Python 3.10+, no npm runtime dependencies:
