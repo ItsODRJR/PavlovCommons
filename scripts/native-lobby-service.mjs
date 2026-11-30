@@ -14,6 +14,9 @@ const validated=nativeInstanceProfile(raw);
 const profile={...validated,allowBroadCapabilities:raw.allowBroadCapabilities===true,instances:validated.instances.map(i=>({...i,...raw.instances.find(r=>r.id===i.id)}))};
 if(raw.allowBroadCapabilities===true&&(!Array.isArray(raw.stockMaps)||!raw.stockMaps.length||raw.stockMaps.length>128||raw.stockMaps.some(m=>typeof m!=='string'||!/^[a-z][a-z0-9_]{0,63}$/.test(m))))throw Error('Broad selection requires the verified build installed-stock-map catalog');
 profile.stockMaps=raw.stockMaps||[];
+profile.onDemandWorkshop=raw.onDemandWorkshop===true;
+profile.workshopRevisions=raw.workshopRevisions||{};
+if(!profile.workshopRevisions||typeof profile.workshopRevisions!=='object'||Array.isArray(profile.workshopRevisions)||Object.keys(profile.workshopRevisions).length>100||Object.entries(profile.workshopRevisions).some(([id,v])=>!/^UGC[1-9][0-9]{0,19}$/.test(id)||BigInt(id.slice(3))>18446744073709551615n||typeof v!=='string'||! /^[1-9][0-9]{0,19}$/.test(v)||BigInt(v)>18446744073709551615n))throw Error('Invalid exact Workshop revision defaults');
 profile.workshopContent=await loadNativeWorkshopContent(profile.build,raw.workshopContent);
 if(!Number.isInteger(raw.clientPort)||!Number.isInteger(raw.workerPort)||raw.clientPort===raw.workerPort||typeof raw.database!=='string'||!isAbsolute(raw.database))throw Error('Invalid private coordinator configuration');
 const gatewayKey=readFileSync(raw.gatewayKeyFile,'utf8').trim();
@@ -36,7 +39,7 @@ function handler(workerIngress=false){return async(req,res)=>{
       for await(const chunk of req){bytes+=chunk.length;if(bytes>32768)fail(413,'Request too large');chunks.push(chunk);}
       let body;try{body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');}catch{fail(400,'Invalid JSON');}
       if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'JSON object required');
-      if(workerIngress)answer=service.worker({path:req.url,method:req.method,body,headers:req.headers,remoteAddress:req.socket.remoteAddress});
+      if(workerIngress)answer=await service.worker({path:req.url,method:req.method,body,headers:req.headers,remoteAddress:req.socket.remoteAddress});
       else if(req.url==='/request')answer=service.request(body);
       else fail(404,'Unknown private route');
     }

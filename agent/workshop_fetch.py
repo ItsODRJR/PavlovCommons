@@ -1,0 +1,62 @@
+"""Private worker client for the isolated, Steam-only content service."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import time
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
+from urllib.error import URLError, HTTPError
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs): return None
+
+def fetch(config, selection, state, still_owned, stopped, now=time.monotonic):
+    build, item, manifest = config['build'], selection['map'], selection['manifestId']
+    if build not in ('update22','update28') or not re.fullmatch(r'UGC[1-9][0-9]{0,19}', item) or not re.fullmatch(r'[1-9][0-9]{0,19}', manifest):
+        raise ValueError('Invalid exact Steam content selection')
+    for value in (item[3:], manifest):
+        if int(value) > 18446744073709551615: raise ValueError('Invalid original content identity')
+    key = Path(config['contentKeyFile']).read_text().strip()
+    if not re.fullmatch('[a-f0-9]{64}', key): raise ValueError('Invalid private content credential')
+    base = 'http://127.0.0.1:6701/v1/' + build + '/' + item[3:] + '/' + manifest
+    opener = build_opener(ProxyHandler({}), NoRedirect())
+    def request(url, start=False):
+        while True:
+            try:
+                return opener.open(Request(url, data=b'' if start else None, headers={'Authorization':'Bearer '+key}), timeout=5)
+            except HTTPError:
+                raise
+            except URLError:
+                if now()-started > 95 or stopped.wait(.5) or not still_owned(): raise
+    started = now()
+    start = started
+    with request(base, True) as response: result = json.loads(response.read(4096))
+    while result['state'] != 'ready':
+        if result['state'] == 'failed' or now() - start > 95 or stopped.wait(1) or not still_owned():
+            raise ValueError('Exact Steam content preparation failed, cancelled, or timed out')
+        with request(base) as response: result = json.loads(response.read(4096))
+        if result['state'] in ('busy','missing'):
+            with request(base, True) as response: result = json.loads(response.read(4096))
+    digest = result.get('sha256','')
+    if not re.fullmatch('[a-f0-9]{64}', digest) or type(result.get('bytes')) is not int or not 44 <= result['bytes'] <= 1024**3:
+        raise ValueError('Invalid Steam content receipt')
+    folder = state / 'workshop' / item / manifest
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    package, temporary = folder / 'LinuxServer.pak', folder / 'download.tmp'
+    if package.exists():
+        check=hashlib.sha256()
+        with package.open('rb') as source:
+            for chunk in iter(lambda:source.read(1024*1024),b''):check.update(chunk)
+        if check.hexdigest()==digest:return package,digest
+    try:
+        with request(base+'/file') as response, temporary.open('wb') as target:
+            total = 0; check = hashlib.sha256()
+            while chunk := response.read(1024*1024):
+                total += len(chunk)
+                if total > result['bytes'] or now() - start > 100 or stopped.is_set(): raise ValueError('Content transfer limit')
+                check.update(chunk); target.write(chunk)
+        if total != result['bytes'] or check.hexdigest() != digest: raise ValueError('Exact Steam content hash mismatch')
+        temporary.chmod(0o400); temporary.replace(package)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return package, digest

@@ -1,0 +1,10 @@
+{
+  "cache": "/var/lib/pavlov-workshop/cache",
+  "dotnet": "/opt/pavlov-content-tools/dotnet/dotnet",
+  "downloader": "/opt/pavlov-content-tools/downloader/DepotDownloader.dll",
+  "filelist": "/etc/pavlov-workshop/linux-files.txt",
+  "keys": {
+    "update22": "/etc/pavlov-workshop/update22.key",
+    "update28": "/etc/pavlov-workshop/update28.key"
+  }
+}

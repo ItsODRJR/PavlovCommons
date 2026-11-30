@@ -15,18 +15,18 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 
 class NoRuntimeRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 def runtime_control(worker, action, payload=None):
-    if action not in ('start', 'stop', 'check', 'fail'):
+    if action not in ('start', 'stop', 'check', 'fail', 'content-ready', 'steam-ready'):
         raise ValueError('Invalid runtime control')
     request = Request(worker['origin'].rstrip('/') + '/_commons/runtime/' + action,
                       data=json.dumps(payload or {}).encode(), headers={'Content-Type': 'application/json', 'ServerKey': worker['key']})
-    with build_opener(NoRuntimeRedirect()).open(request, timeout=2) as response:
+    with build_opener(ProxyHandler({}), NoRuntimeRedirect()).open(request, timeout=2) as response:
         raw = response.read(4097)
         if len(raw) > 4096:
             raise ValueError('Runtime response too large')
@@ -67,7 +67,7 @@ def safe_log_lines(stream, secret):
 def content_failed(line):
     text = line.lower()
     return any(marker in text for marker in (
-        'failed to download workshop', 'workshop download failed',
+        'failed to download workshop', 'workshop download failed', "couldn't download workshop item", 'custom map download failed',
         'failed to download map', 'map download failed',
         'failed to load map', 'travel failure', 'failed to mount pak',
         'could not find map definition', 'failed to find map definition',
@@ -96,11 +96,11 @@ def pinned_cache_handler(packages):
             pass
     return Handler
 
-def start_pinned_cache(config, game):
+def start_pinned_cache(config, game, dynamic=None):
     entries = config.get('workshopContent', {})
     if not isinstance(entries, dict) or len(entries) > 100:
         raise ValueError('Invalid pinned Workshop catalog')
-    if not entries:
+    if not entries and dynamic is None:
         return None
     if config['build'] != 'update28':
         raise ValueError('Update 22 native revision pinning is not verified')
@@ -118,6 +118,7 @@ def start_pinned_cache(config, game):
         if not re.fullmatch(r'[1-9][0-9]{0,19}', receipt.get('manifestId', '')):
             raise ValueError('Exact Steam revision required')
         packages[item] = package
+    if dynamic is not None: packages = dynamic
     class Cache(ThreadingHTTPServer):
         daemon_threads = True
         slots = threading.BoundedSemaphore(4)
@@ -189,7 +190,8 @@ def main():
         signal.signal(sig, lambda *_: stopped.set())
     child = None
     userdir = None
-    cache = start_pinned_cache(config, game)
+    dynamic = {} if config.get('onDemandWorkshop') and config['build']=='update28' else None
+    cache = start_pinned_cache(config, game, dynamic)
     def cleanup(directory):
         if directory and not directory.is_symlink() and directory.resolve().parent == Path(tempfile.gettempdir()).resolve() and directory.name.startswith('commons-' + worker['id'][:12] + '-'):
             shutil.rmtree(directory)
@@ -197,6 +199,25 @@ def main():
         crashes = 0
         while not stopped.is_set():
             game, exe, worker, library = validate(config)
+            selection = None
+            content_digest = None
+            if config.get('production') and config.get('onDemandWorkshop'):
+                selection = runtime_control(worker, 'check').get('selection')
+                if selection:
+                    try:
+                        from workshop_fetch import fetch
+                        def still_owned():
+                            return runtime_control(worker, 'check').get('selection') == selection
+                        package, content_digest = fetch(config, selection, state, still_owned, stopped)
+                        if not still_owned(): raise ValueError('Allocation ended during preparation')
+                        if dynamic is not None:
+                            dynamic.clear(); dynamic[selection['map']] = package
+                    except Exception:
+                        print(json.dumps({'instance':worker['id'],'state':'exact-steam-content-unavailable'}),flush=True)
+                        try: runtime_control(worker, 'fail', {'code':'content_unavailable','id':selection['id']})
+                        except Exception: pass
+                        stopped.wait(2)
+                        continue
             if config.get('production'):
                 # Never launch a replacement process while an old ready response is cached.
                 if runtime_control(worker, 'start').get('accepted') is not True:
@@ -210,6 +231,10 @@ def main():
                 (directory / 'Game.ini').write_text('[/Script/Pavlov.DedicatedServer]\nbEnabled=false\nMaxPlayers=10\nbSecured=true\nbEnableBots=false\n')
                 (directory / 'Engine.ini').write_text('[URL]\nPort=' + str(worker['port']) + '\n')
                 (directory / 'RconSettings.txt').write_text('')
+            if config.get('onDemandWorkshop') and config['build']=='update22':
+                # Valve's original server Workshop initialization needs an
+                # existing writable per-port directory inside PrivateTmp.
+                Path('/tmp/workshop',str(worker['port'])).mkdir(parents=True,exist_ok=True,mode=0o700)
             env = os.environ.copy()
             env.update(SteamAppId='555160', SteamGameId='555160')
             env['LD_LIBRARY_PATH'] = ':'.join(str(p) for p in [library, game, game / 'linux64'] if p)
@@ -228,8 +253,21 @@ def main():
                 os.chmod(path, 0o600)
                 try:
                     for line in safe_log_lines(process.stdout, secret):
+                        if config.get('production') and config.get('onDemandWorkshop') and config['build']=='update22':
+                            if 'Steam Servers Connected' in line or 'Steam Servers Disconnected' in line:
+                                try: runtime_control(worker,'steam-ready',{'connected':'Steam Servers Connected' in line})
+                                except Exception: pass
                         if content_failed(line):
                             content_error.set()
+                        if selection and 'Bringing World /Game/CustomMaps/'+selection['map']+'/' in line and 'up for play' in line:
+                            try:
+                                mounted = Path('/tmp/workshop') / (('cache/'+selection['map']) if config['build']=='update28' else (str(worker['port'])+'/content/555160/'+selection['map'][3:])) / 'LinuxServer.pak'
+                                if content_error.is_set() or original_hash(mounted)!=content_digest:
+                                    raise ValueError('Native Steam downloaded a different revision')
+                                proof={**selection,'sha256':content_digest}
+                                if runtime_control(worker,'content-ready',proof).get('accepted') is not True: raise ValueError('Content proof rejected')
+                            except Exception:
+                                content_error.set()
                         if log.tell() > 8 * 1024 * 1024:
                             log.close()
                             oldest = state / 'server.log.2'

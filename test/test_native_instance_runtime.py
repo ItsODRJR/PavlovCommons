@@ -38,7 +38,7 @@ class NativeRuntimeValidation(unittest.TestCase):
                 runtime.start_pinned_cache({'build':'update22', 'workshopContent':{'UGC123':{}}}, Path(directory))
 
     def test_content_failure_detection_ignores_normal_download_progress(self):
-        for line in ['Downloading map UGC123 failed','Could not find map definition UGC123','Failed to mount pak /tmp/workshop/cache/UGC123/LinuxServer.pak','Workshop download failed','Failed to load map /Game/Maps/missing',"Couldn't find file for package /Game/CustomMaps/UGC123/level"]:
+        for line in ["Couldn't download workshop item 123",'Custom map download failed, opening default game','Downloading map UGC123 failed','Could not find map definition UGC123','Failed to mount pak /tmp/workshop/cache/UGC123/LinuxServer.pak','Workshop download failed','Failed to load map /Game/Maps/missing',"Couldn't find file for package /Game/CustomMaps/UGC123/level"]:
             self.assertTrue(runtime.content_failed(line))
         for line in ['Downloading Workshop content','Map download complete','Failed to load optional UI texture','LogGameState: InProgress']:
             self.assertFalse(runtime.content_failed(line))

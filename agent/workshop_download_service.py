@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Private Steam-only exact-revision downloader. No game or directory credentials."""
+import argparse
+import hashlib
+import hmac
+import json
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MAX_PACKAGE = 1024 * 1024 * 1024
+MAX_CACHE = 8 * MAX_PACKAGE
+
+def identity(build, item, manifest):
+    if build not in ('update22', 'update28'):
+        raise ValueError('Invalid build')
+    for value in (item, manifest):
+        if not isinstance(value, str) or not re.fullmatch(r'[1-9][0-9]{0,19}', value) or int(value) > 18446744073709551615:
+            raise ValueError('Invalid original item or revision')
+    return build, item, manifest
+
+def package_hash(package, item):
+    """Bind Steam manifest bytes to the requested original map's PAK mount."""
+    size = package.stat().st_size
+    if not 44 <= size <= MAX_PACKAGE:
+        raise ValueError('Package size limit')
+    with package.open('rb') as source:
+        source.seek(max(0, size - 256)); tail = source.read()
+        at = tail.rfind(struct.pack('<I', 0x5a6f12e1))
+        if at < 0 or at + 44 > len(tail):
+            raise ValueError('Not an original Unreal PAK')
+        version, offset, length = struct.unpack_from('<IQQ', tail, at + 4)
+        if version not in (7, 8) or length > 32 * 1024 * 1024 or offset + length > size - 44:
+            raise ValueError('Unsupported or malformed original PAK')
+        source.seek(offset); index = source.read(length)
+        if hashlib.sha1(index).digest() != tail[at + 24:at + 44]:
+            raise ValueError('PAK index integrity failure')
+        mount = ('../../../Pavlov/Content/CustomMaps/UGC' + item + '/').encode() + b'\0'
+        if index[:4] != struct.pack('<i', len(mount)) or index[4:4 + len(mount)] != mount or b'.umap\0' not in index:
+            raise ValueError('Steam revision is not the requested original map')
+        source.seek(0); digest = hashlib.sha256()
+        for chunk in iter(lambda: source.read(1024 * 1024), b''): digest.update(chunk)
+        return digest.hexdigest()
+
+class Downloads:
+    def __init__(self, config, now=time.monotonic):
+        self.config, self.now = config, now
+        self.root = Path(config['cache']).resolve()
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.lock, self.jobs = threading.Lock(), {}
+
+    def folder(self, key):
+        return self.root.joinpath(*identity(*key))
+
+    def state(self, key, start=False):
+        key = identity(*key)
+        with self.lock:
+            job = self.jobs.get(key)
+            if job:
+                if job['state'] != 'failed' or self.now() - job['finished'] < 30 or not start:
+                    return {k:v for k,v in job.items() if k != 'finished'}
+                del self.jobs[key]
+            folder = self.folder(key)
+            receipt = folder / 'receipt.json'
+            if receipt.is_file():
+                try:
+                    saved = json.loads(receipt.read_text())
+                    if saved['sha256'] == package_hash(folder / 'LinuxServer.pak', key[1]):
+                        return {'state':'ready', 'sha256':saved['sha256'], 'bytes':(folder / 'LinuxServer.pak').stat().st_size}
+                except (OSError, ValueError, KeyError): pass
+            if not start: return {'state':'missing'}
+            if sum(j['state'] == 'downloading' for j in self.jobs.values()) >= 2:
+                return {'state':'busy'}
+            if len(self.jobs) >= 64:
+                for k in list(self.jobs):
+                    if self.jobs[k]['state'] != 'downloading': del self.jobs[k]
+            if shutil.disk_usage(self.root).free < 4 * MAX_PACKAGE:
+                return {'state':'failed', 'error':'Insufficient content storage'}
+            self.jobs[key] = {'state':'downloading'}
+            threading.Thread(target=self.download, args=(key,), daemon=True).start()
+            return {'state':'downloading'}
+
+    def download(self, key):
+        folder = self.folder(key)
+        process = None
+        answer = {'state':'failed', 'error':'Steam content unavailable, incompatible, or download limit exceeded'}
+        try:
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            # No shell, interactive login, fallback manifest or arbitrary URL.
+            args = ['/usr/bin/prlimit', '--fsize='+str(MAX_PACKAGE)+':'+str(MAX_PACKAGE), '--', self.config['dotnet'], self.config['downloader'], '-app', '555160', '-ugc', key[2], '-loginid', str(int.from_bytes(hashlib.sha256('/'.join(key).encode()).digest()[:4], 'little') & 0x7fffffff), '-filelist', self.config['filelist'], '-dir', str(folder)]
+            process = subprocess.Popen(args, cwd=self.root, env={'HOME':str(self.root), 'DOTNET_CLI_TELEMETRY_OPTOUT':'1', 'PATH':'/usr/bin:/bin'}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            start = self.now()
+            while process.poll() is None:
+                if self.now() - start > 85 or sum(p.stat().st_size for p in self.root.rglob('*') if p.is_file()) > MAX_CACHE:
+                    raise ValueError('Download deadline or cache quota exceeded')
+                time.sleep(.5)
+            if process.returncode: raise ValueError('Steam denied or failed download')
+            digest = package_hash(folder / 'LinuxServer.pak', key[1])
+            (folder / 'receipt.json').write_text(json.dumps({'item':key[1], 'manifestId':key[2], 'sha256':digest}))
+            answer = {'state':'ready', 'sha256':digest, 'bytes':(folder / 'LinuxServer.pak').stat().st_size}
+        except (OSError, ValueError):
+            for name in ('LinuxServer.pak', 'receipt.json'): (folder / name).unlink(missing_ok=True)
+        finally:
+            if process and process.poll() is None:
+                process.kill(); process.wait()
+            with self.lock: self.jobs[key] = {**answer, 'finished':self.now()}
+
+def handler(downloads, keys):
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self): self.answer(True)
+        def do_GET(self): self.answer(False)
+        def answer(self, start):
+            try:
+                match = re.fullmatch(r'/v1/(update22|update28)/([1-9][0-9]{0,19})/([1-9][0-9]{0,19})(/file)?', self.path)
+                if not match: self.send_error(404); return
+                build, item, manifest, file = match.groups(); key = identity(build, item, manifest)
+                if self.client_address[0] != '127.0.0.1' or self.headers.get('Origin') or not re.fullmatch(r'Bearer [a-f0-9]{64}',self.headers.get('Authorization','')) or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + keys[build]):
+                    self.send_error(401); return
+                if self.headers.get('Transfer-Encoding') or int(self.headers.get('Content-Length', '0')) != 0 or (start and file):
+                    self.send_error(400); return
+                state = downloads.state(key, start)
+                if file:
+                    if state['state'] != 'ready': self.send_error(409); return
+                    with (downloads.folder(key) / 'LinuxServer.pak').open('rb') as stream:
+                        self.send_response(200); self.send_header('Content-Length', str(state['bytes'])); self.end_headers(); shutil.copyfileobj(stream, self.wfile)
+                else:
+                    body = json.dumps(state).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body)
+            except (ValueError, OSError):
+                self.send_error(400)
+        def log_message(self, *_): pass
+    return Handler
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    slots = threading.BoundedSemaphore(8)
+    def process_request(self, request, address):
+        if not self.slots.acquire(blocking=False): self.shutdown_request(request); return
+        try: super().process_request(request, address)
+        except Exception: self.slots.release(); raise
+    def process_request_thread(self, request, address):
+        try: super().process_request_thread(request, address)
+        finally: self.slots.release()
+    def get_request(self):
+        sock, address = super().get_request(); sock.settimeout(5); return sock, address
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(); parser.add_argument('--config', required=True); args = parser.parse_args()
+    config = json.loads(Path(args.config).read_text())
+    keys = {build:Path(config['keys'][build]).read_text().strip() for build in ('update22','update28')}
+    if any(not re.fullmatch('[a-f0-9]{64}', key) for key in keys.values()) or keys['update22'] == keys['update28']: raise ValueError('Distinct private content credentials required')
+    Server(('127.0.0.1', 6701), handler(Downloads(config), keys)).serve_forever()

@@ -26,7 +26,7 @@ Use Node 22.13+ and Python 3.10+. Run as a normal user. Obtain the original Linu
    python3 agent/native_instance_runtime.py --config=/path/to/runtime.json
    ```
 
-   The supervisor checks the original executable against the selected build, checks the worker's build and endpoint, runs it with its native `MSURL`/`SERVERKEY` options, and restarts its own worker after a match ends. It never stops unrelated processes, opens RCON, changes firewall rules or downloads/deploys maps. Its private log masks worker and assignment keys. Ctrl+C stops only the worker it created. The coordinator remains running independently.
+   The supervisor checks the original executable against the selected build, checks the worker's build and endpoint, runs it with its native `MSURL`/`SERVERKEY` options, and restarts its own worker after a match ends. It never stops unrelated processes, opens RCON or changes firewall rules. The optional production on-demand path fetches exact Steam revisions through a separate private content service; it is disabled unless explicitly configured. Its private log masks worker and assignment keys. Ctrl+C stops only the worker it created. The coordinator remains running independently.
 
 For Update 28, use `build: update28`, appropriate instance game ports, and separate client/worker service ports (the local default is 3130/3131). Update 22 uses its older URL protocol; Update 28 uses the JSON session protocol. Their queues and credentials are separate. A database cannot be resumed under another game build.
 

@@ -226,3 +226,43 @@ test('original match options reject enum conversion failures instead of defaulti
  }
  for(const change of [{weaponFilter:'Pistols'},{matchType:'Invented'}])assert.throws(()=>nativeClientRequest('update28','POST','/sessions/v1/create',{map:'sand',mode:'DM',region:'America',settings:{...settings,...change}},owner),e=>e.status===400&&/weapon filter/.test(e.message));
 });
+
+for(const build of ['update22','update28'])test(build+' on-demand revision is durable and joining waits for SDK plus owned content proof (simulated worker)',()=>{
+ const f=fixture(build,true);f.profile.onDemandWorkshop=true;
+ const control=(action,body={})=>f.service.worker({path:'/_commons/runtime/'+action,method:'POST',headers:{serverkey:workerKey},body,remoteAddress:'127.0.0.1'});
+ const create=(revision='7518334559939523142')=>f.service.request({steamId:owner,method:'POST',path:build==='update22'?'/v2/server/find/CUSTOM/UGC1411741987/Europe':'/sessions/v1/create',body:build==='update22'?settings:{map:'UGC1411741987',mode:'CUSTOM',region:'Europe',settings},workshopManifestId:revision});
+ try{
+  assert.throws(()=>f.worker('dispatch'));
+  for(const invalid of ['../123','0','18446744073709551616',123])assert.throws(()=>create(invalid),e=>e.status===400);
+  const first=create(),id=first.lobbyId;assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+  assert.equal(control('check').restart,true);control('start');control('steam-ready',{connected:true});f.worker('dispatch');f.worker('report',id);
+  assert.equal(first.selection.workshopManifestId,'7518334559939523142');
+  assert.deepEqual(control('check').selection,{id,map:'UGC1411741987',manifestId:'7518334559939523142'});
+  let state=f.native(owner,'status',id).native;assert.equal(build==='update22'?state.status:state.session.status,build==='update22'?'FULFILLING':'InProgress');
+  assert.throws(()=>f.native(other,'join',id),e=>e.status===409&&/preparing/.test(e.message));
+  assert.throws(()=>control('content-ready',{id,manifestId:'1',sha256:'f'.repeat(64)}),e=>e.status===409);
+  assert.equal(control('content-ready',{id,manifestId:'7518334559939523142',sha256:'f'.repeat(64)}).accepted,true);
+  assert.ok(f.native(other,'join',id).native.connectUrl);
+  f.restart();f.worker('report',id);assert.ok(f.native(other,'join',id).native.connectUrl);
+  control('start');control('steam-ready',{connected:true});f.worker('dispatch');f.worker('report',id);assert.throws(()=>f.native(owner,'join',id),e=>e.status===409);
+  assert.equal(control('fail',{id:'00000000-0000-0000-0000-000000000000',code:'content_unavailable'}).accepted,false);
+  assert.equal(f.service.health().active,1);control('fail',{id,code:'content_unavailable'});
+  assert.throws(()=>f.native(owner,'status',id),e=>e.status===410);assert.equal(f.service.health().active,0);
+  control('start');assert.throws(()=>f.worker('dispatch'));const second=create();assert.throws(()=>f.worker('dispatch'),e=>e.status===503);control('start');control('steam-ready',{connected:true});f.worker('dispatch');f.tick(120001);
+  assert.throws(()=>f.native(owner,'status',second.lobbyId),e=>e.status===410&&/startup timed out/.test(e.message));
+  assert.throws(()=>control('content-ready',{id:second.lobbyId,manifestId:'7518334559939523142',sha256:'f'.repeat(64)}),e=>e.status===409);
+ }finally{f.db.close();}
+});
+
+test('Update 22 private dispatch waits for an observed Steam connection callback (simulated SDK)',async()=>{
+ const f=fixture('update22',true);f.profile.onDemandWorkshop=true;
+ const control=(action,body={})=>f.service.worker({path:'/_commons/runtime/'+action,method:'POST',headers:{serverkey:workerKey},body,remoteAddress:'127.0.0.1'});
+ try{
+  assert.throws(()=>f.worker('dispatch'));
+  const created=f.service.request({steamId:owner,method:'POST',path:'/v2/server/find/CUSTOM/UGC1411741987/America',body:settings,workshopManifestId:'7518334559939523142'});
+  assert.throws(()=>f.worker('dispatch'),e=>e.status===503);control('start');
+  let settled=false;const pending=f.worker('dispatch');pending.then(()=>settled=true);
+  await new Promise(r=>setTimeout(r,20));assert.equal(settled,false);
+  control('steam-ready',{connected:true});assert.equal((await pending).id,created.lobbyId);
+ }finally{f.db.close();}
+});

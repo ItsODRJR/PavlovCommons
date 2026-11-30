@@ -1,0 +1,111 @@
+{
+  "date": "2026-11-30",
+  "sourceBase": "aebff77 (main 216369b, including 8be1dc8)",
+  "scope": "Private authenticated operator RPC; real Steam downloads and unmodified original Linux engines. No player joins or Windows playtest.",
+  "map": {
+    "itemId": "1411741987",
+    "manifestId": "7518334559939523142",
+    "sha256": "a00ebb6b777005ca5c910bd192b3baac288a5332018d56e335918b26bb345542",
+    "nativeMap": "UGC1411741987/NewMap",
+    "mode": "CUSTOM"
+  },
+  "hosting": "America only",
+  "live": {
+    "update22": {
+      "build": "update22",
+      "map": "UGC1411741987",
+      "manifestId": "7518334559939523142",
+      "brokerCold": false,
+      "workerCacheCold": false,
+      "transport": "private authenticated operator RPC, real Steam download and original engine; no player connection",
+      "routing": {
+        "requestedRegion": "Europe",
+        "hostingRegion": "America",
+        "fallback": true,
+        "notice": "Hosted in America instead of Europe; higher latency is possible."
+      },
+      "verifiedSeconds": 76.2,
+      "loadedExactRevision": true,
+      "brokerBytesMatch": true,
+      "joinApiAfterProof": 200,
+      "finalHttp": 410,
+      "failure": null,
+      "seconds": 112.3,
+      "capacityRecovered": true
+    },
+    "update28": {
+      "build": "update28",
+      "map": "UGC1411741987",
+      "manifestId": "7518334559939523142",
+      "brokerCold": true,
+      "workerCacheCold": true,
+      "transport": "private authenticated operator RPC, real Steam download and original engine; no player connection",
+      "routing": {
+        "requestedRegion": "Asia-Pacific",
+        "hostingRegion": "America",
+        "fallback": true,
+        "notice": "Hosted in America instead of Asia-Pacific; higher latency is possible."
+      },
+      "verifiedSeconds": 44.1,
+      "loadedExactRevision": true,
+      "brokerBytesMatch": true,
+      "joinApiAfterProof": 200,
+      "finalHttp": 410,
+      "failure": null,
+      "seconds": 84.2,
+      "capacityRecovered": true
+    },
+    "update22Reuse": {
+      "build": "update22",
+      "map": "UGC1411741987",
+      "manifestId": "7518334559939523142",
+      "brokerCold": false,
+      "workerCacheCold": false,
+      "transport": "private authenticated operator RPC, real Steam download and original engine; no player connection",
+      "routing": {
+        "requestedRegion": "Europe",
+        "hostingRegion": "America",
+        "fallback": true,
+        "notice": "Hosted in America instead of Europe; higher latency is possible."
+      },
+      "verifiedSeconds": 80.2,
+      "loadedExactRevision": true,
+      "brokerBytesMatch": true,
+      "joinApiAfterProof": 200,
+      "finalHttp": 410,
+      "failure": null,
+      "seconds": 116.3,
+      "capacityRecovered": true
+    },
+    "unavailableRevision": {
+      "build": "update22",
+      "map": "UGC1411741987",
+      "requestedManifestId": "1",
+      "case": "unavailable exact Steam revision; no replacement allowed",
+      "transport": "private operator RPC; actual Steam attempt",
+      "http": 410,
+      "failure": "content_unavailable",
+      "contentVerified": false,
+      "seconds": 32.1,
+      "capacityRecovered": true
+    }
+  },
+  "failuresFoundAndFixed": [
+    "SDK dispatch raced supervisor preparation; dispatch now waits for exact-revision preparation.",
+    "Update 22 DownloadItem could run before the Steam Servers Connected callback. Private dispatch now waits for the real callback; readiness still requires a real map load and matching bytes.",
+    "Unavailable exact revision 1 returned HTTP 410/content_unavailable with no replacement and recovered capacity."
+  ],
+  "automated": {
+    "nodePassed": 84,
+    "nodeSkipped": 1,
+    "pythonPassed": 29,
+    "rustLauncherPassed": 56
+  },
+  "remaining": [
+    "Outside-player join/Steam protected-session test",
+    "Matching client Workshop revision test",
+    "Complete TTT/two-player gameplay",
+    "Rotation/reconnect and native lobby leadership",
+    "New Windows development build required for arbitrary selected-revision forwarding; no Windows release published"
+  ]
+}

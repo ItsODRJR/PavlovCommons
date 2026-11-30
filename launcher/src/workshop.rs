@@ -890,6 +890,10 @@ pub fn activate(
     // Cache persistence is optional; it never masks a map error or prevents launch.
     let _ = cache.save(&cache_path);
     if result.is_ok() {
+        save(
+            &root().join(format!("native-workshop-{}.json", build.key())),
+            selection,
+        )?;
         let _ = notice.send("Maps ready. Starting the game…".into());
     }
     result

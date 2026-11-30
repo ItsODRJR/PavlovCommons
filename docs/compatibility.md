@@ -1,5 +1,11 @@
 # Compatibility and local lobby evidence
 
+## On-demand content engine checks — 2026-11-30
+
+Both original Linux engines loaded Workshop `1411741987` / exact manifest `7518334559939523142` (`NewMap`, CUSTOM) through the production on-demand flow. Steam-fetched and actually mounted PAK SHA-256 matched before joining was allowed. Update 28 uses its pinned loopback cache; Update 22 uses the original Steam downloader and rejects any differing native revision. This is engine/content verification without player joins. The requested build, region preference and match options remain separate and unchanged; physical hosting is America. See [on-demand evidence](evidence/native-on-demand-2026-11-30.json).
+
+Unavailable revision testing returned `content_unavailable`/HTTP 410 and recovered capacity. This does not establish outside-player joining, client Workshop parity, TTT gameplay, rotation or reconnect. Earlier native Workshop player gates below remain open.
+
 ## Current native lobby result - 2026-11-29
 
 This section supersedes the dated baseline below. Native lobby hosting remains an isolated developer pilot, separate from the published directory release. Update 28 client manifest 2934106283677526882 and server manifest 6227886927471103421 have real local player joins through native lobby Start in Datacenter/SND and Datacenter/TDM. Update 22 client manifest 5248439082244650066 is installed and fingerprinted; its matching server manifest 7227586504867893056 accepted a native assignment and reported readiness. The original Update 22 client subsequently joined Datacenter at 21:27:12.252 UTC using the native match key, and the tester confirmed it works.

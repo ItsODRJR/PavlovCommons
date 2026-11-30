@@ -492,6 +492,31 @@ pub fn client_route_for(build: Build, method: &str, path: &str) -> bool {
         _ => false,
     }
 }
+fn workshop_revision(
+    build: Build,
+    path: &str,
+    body: &Value,
+    selected: &std::collections::BTreeMap<String, String>,
+) -> Result<Option<String>> {
+    let map = if build == Build::Update28 && path == "/sessions/v1/create" {
+        body["map"].as_str().unwrap_or("")
+    } else if build == Build::Update22 && path.starts_with("/v2/server/find/") {
+        path.split('/')
+            .skip(4)
+            .take(2)
+            .find(|v| v.to_ascii_uppercase().starts_with("UGC"))
+            .unwrap_or("")
+    } else {
+        ""
+    };
+    if !map.to_ascii_uppercase().starts_with("UGC") {
+        return Ok(None);
+    }
+    let id = crate::workshop::item_id(&map[3..])?;
+    let revision=selected.get(&id).context("Choose and prepare this map's exact Steam revision in the updated launcher, then restart the game.")?;
+    crate::workshop::item_id(revision)?;
+    Ok(Some(revision.clone()))
+}
 pub fn forward_for(
     base: &str,
     build: Build,
@@ -522,10 +547,18 @@ pub fn forward_for(
             request_path = pieces.join("/");
         }
     }
+    let selected =
+        backend::load(&backend::root().join(format!("native-workshop-{}.json", build.key())))
+            .unwrap_or_default();
+    let revision = workshop_revision(build, &request_path, &body, &selected)?;
+    let mut envelope = json!({"method":method,"path":request_path,"body":body});
+    if let Some(revision) = revision {
+        envelope["workshopManifestId"] = json!(revision);
+    }
     let result = api(
         base,
         &format!("/api/lobbies/{}/request", build.key()),
-        Some(&json!({"method":method,"path":request_path,"body":body})),
+        Some(&envelope),
         Some(&c.token),
     );
     let v = match result {
@@ -623,5 +656,66 @@ mod tests {
             "POST",
             "/v2/server/find/datacenter/SND/America"
         ));
+    }
+}
+
+#[cfg(test)]
+mod workshop_revision_tests {
+    use super::*;
+    #[test]
+    fn forwards_exact_prepared_revision_only_for_matching_workshop_requests() {
+        let selected =
+            std::collections::BTreeMap::from([("1411741987".into(), "7518334559939523142".into())]);
+        assert_eq!(
+            workshop_revision(
+                Build::Update22,
+                "/v2/server/find/CUSTOM/UGC1411741987/Europe",
+                &json!({}),
+                &selected
+            )
+            .unwrap()
+            .as_deref(),
+            Some("7518334559939523142")
+        );
+        assert_eq!(
+            workshop_revision(
+                Build::Update28,
+                "/sessions/v1/create",
+                &json!({"map":"UGC1411741987"}),
+                &selected
+            )
+            .unwrap()
+            .as_deref(),
+            Some("7518334559939523142")
+        );
+        assert!(
+            workshop_revision(
+                Build::Update28,
+                "/sessions/v1/create",
+                &json!({"map":"UGC999"}),
+                &selected
+            )
+            .is_err()
+        );
+        assert!(
+            workshop_revision(
+                Build::Update28,
+                "/sessions/v1/create",
+                &json!({"map":"sand"}),
+                &selected
+            )
+            .unwrap()
+            .is_none()
+        );
+        assert!(
+            workshop_revision(
+                Build::Update28,
+                "/sessions/v1/status",
+                &json!({}),
+                &selected
+            )
+            .unwrap()
+            .is_none()
+        );
     }
 }
