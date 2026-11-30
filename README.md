@@ -1,3 +1,5 @@
+<p><img src="public/brand/artwork.png" width="180" alt="Pavlov Commons" /></p>
+
 # Pavlov Commons
 
 A community launcher for classic **Pavlov PCVR Update 28** and **Update 22**. Install different builds, browse Workshop maps and older versions, and find community-hosted servers.

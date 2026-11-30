@@ -199,8 +199,13 @@ pub fn install_from(root: &Path, exe: &Path, shortcuts: bool) -> Result<()> {
     );
     let bootstrap = root.join("PavlovCommons.exe");
     plain_path(&bootstrap)?;
-    if !bootstrap.exists() {
-        fs::copy(exe, &bootstrap)?;
+    if !bootstrap.exists() || api::sha256(&bootstrap)? != api::sha256(exe)? {
+        let staged = root.join(format!(".bootstrap-{}", uuid::Uuid::new_v4()));
+        fs::copy(exe, &staged)?;
+        if let Err(error) = fs::rename(&staged, &bootstrap) {
+            let _ = fs::remove_file(&staged);
+            return Err(error).context("Close the launcher and try installing again.");
+        }
     }
     commit(
         root,
@@ -247,8 +252,8 @@ fn create_shortcuts(root: &Path) -> Result<()> {
         }
         for path in paths {
             fs::create_dir_all(path.parent().unwrap())?;
-            let status=api::hidden(std::process::Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command", "$w=New-Object -ComObject WScript.Shell;$s=$w.CreateShortcut($env:COMMONS_SHORTCUT);$s.TargetPath=$env:COMMONS_BOOTSTRAP;$s.Arguments='--launcher-start';$s.WorkingDirectory=$env:COMMONS_ROOT;$s.Save()"])
-    .env("COMMONS_SHORTCUT",path).env("COMMONS_BOOTSTRAP",root.join("PavlovCommons.exe")).env("COMMONS_ROOT",root)).status()?;
+            let status=api::hidden(std::process::Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command", "$w=New-Object -ComObject WScript.Shell;$s=$w.CreateShortcut($env:COMMONS_SHORTCUT);$s.TargetPath=$env:COMMONS_BOOTSTRAP;$s.Arguments='--launcher-start';$s.WorkingDirectory=$env:COMMONS_ROOT;$s.IconLocation=$env:COMMONS_ICON;$s.Save()"])
+    .env("COMMONS_SHORTCUT",path).env("COMMONS_BOOTSTRAP",root.join("PavlovCommons.exe")).env("COMMONS_ROOT",root).env("COMMONS_ICON",current_exe(root)?)).status()?;
             ensure!(
                 status.success(),
                 "The app installed, but Windows could not create its shortcut. Open it from the install folder."

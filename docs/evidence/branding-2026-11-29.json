@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-29",
+  "version": "0.9.1",
+  "artwork": "User-supplied original retained byte-for-byte at public/brand/artwork.png. Icons are size/format conversions only.",
+  "surfaces": [
+    "Windows executable resource",
+    "Windows window/taskbar icon",
+    "Desktop and Start Menu shortcut icon",
+    "Launcher toolbar",
+    "Website header",
+    "Browser favicon",
+    "Apple touch icon",
+    "Web app manifest",
+    "README"
+  ],
+  "checks": {
+    "windowsReleaseBuild": "passed",
+    "managedInstall": "Version 0.9.1 installed, previous version preserved, desktop shortcut points to the new version icon. Double-clicking the root app opens the current managed app.",
+    "nativeUi": "Live checked: new logo and title-bar icon visible in Pavlov Commons 0.9.1.",
+    "iconContainers": "App ICO and favicon ICO have valid multi-size PNG entries and matching dimensions.",
+    "websiteRoutes": "Live local HTTP checks passed for original artwork, favicon, PNG icon, web manifest and homepage. Unlisted brand assets return 404.",
+    "regression": "Five updater tests and two directory security tests passed.",
+    "sourceAudit": "passed"
+  },
+  "deployment": "Source and Windows ZIP prepared; no VPS deployment performed."
+}

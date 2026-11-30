@@ -145,19 +145,17 @@ const server = http.createServer(async (req, res) => {
     if (["POST","PATCH"].includes(method)) rate(ip + ":writes", 180);
     if (["/api/signup","/api/login","/api/enroll"].includes(path)) rate(ip + ":auth", 20);
     if (method === "GET" && !path.startsWith("/api/") && path !== "/v1/servers") {
-      const file =
-        path === "/app.js" || path === "/connection-status.js"
-          ? path.slice(1)
-          : path === "/style.css"
-            ? "style.css"
-            : "index.html";
-      res.writeHead(200, {
-        "Content-Type": file.endsWith(".js")
-          ? "text/javascript"
-          : file.endsWith(".css")
-            ? "text/css"
-            : "text/html",
-      });
+      // Explicit asset routes: never turn a request path into an arbitrary filesystem path.
+      const branded = new Map([
+        ["/favicon.ico", ["brand/favicon.ico", "image/x-icon"]],
+        ["/site.webmanifest", ["site.webmanifest", "application/manifest+json"]],
+        ...["artwork", ...[16,32,48,64,128,180,256,512].map(size=>`icon-${size}`)]
+          .map(name=>[`/brand/${name}.png`, [`brand/${name}.png`, "image/png"]]),
+      ]);
+      const asset=branded.get(path);
+      if(path.startsWith("/brand/")&&!asset){send(404,{error:"Asset not found"});return;}
+      const file=asset?.[0] || (["/app.js","/connection-status.js","/style.css"].includes(path)?path.slice(1):"index.html");
+      res.writeHead(200, {"Content-Type":asset?.[1] || (file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html")});
       res.end(readFileSync(new URL("./public/" + file, import.meta.url)));
       return;
     }

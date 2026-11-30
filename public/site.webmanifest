@@ -1,0 +1,28 @@
+{
+  "name": "Pavlov Commons",
+  "short_name": "Commons",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101714",
+  "theme_color": "#182551",
+  "icons": [
+    {
+      "src": "/brand/icon-128.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-256.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -52,6 +52,19 @@ fn main() -> eframe::Result {
         return Ok(());
     }
 
+    if command.len() == 1 {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(root) = exe.parent() {
+                if updates::read_install(root).is_ok() {
+                    if let Err(e) = updates::start(root) {
+                        eprintln!("{e}");
+                        std::process::exit(1);
+                    }
+                    return Ok(());
+                }
+            }
+        }
+    }
     if command
         .get(1)
         .is_some_and(|v| v == "--steam-workshop-install")
@@ -180,8 +193,17 @@ fn main() -> eframe::Result {
         hosting::service().expect("Host service failed");
         return Ok(());
     }
+    let icon = image::load_from_memory(include_bytes!("../../public/brand/icon-256.png"))
+        .expect("Bundled app icon is invalid")
+        .into_rgba8();
+    let icon = eframe::egui::IconData {
+        width: icon.width(),
+        height: icon.height(),
+        rgba: icon.into_raw(),
+    };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
+            .with_icon(icon)
             .with_inner_size([920.0, 650.0])
             .with_min_inner_size([760.0, 500.0]),
         ..Default::default()

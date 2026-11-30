@@ -29,13 +29,16 @@ a:hover {
   text-decoration: underline;
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
   font-weight: 800;
   letter-spacing: 3px;
 }
 .brand span {
   color: #e8ece7;
   font-size: 12px;
-  margin-left: 20px;
+  margin-left: 0;
   letter-spacing: 2px;
 }
 nav {
@@ -208,3 +211,6 @@ footer {
 .connection-alert--compact { padding: 12px 14px; margin: 14px 0; }
 .connection-alert--compact h3 { font-size: 16px; }
 .connection-alert--compact p { font-size: 14px; }
+
+.brand img { display: block; flex: 0 0 auto; }
+@media (max-width: 540px) { header { flex-wrap: wrap; gap: 12px; } }

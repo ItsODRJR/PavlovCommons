@@ -97,6 +97,7 @@ impl HostEditor {
     }
 }
 pub struct Launcher {
+    brand_logo: egui::TextureHandle,
     settings: Settings,
     page: Page,
     maps: Vec<MapItem>,
@@ -212,7 +213,19 @@ impl Launcher {
         ctx.set_style(style);
         let (send, events) = mpsc::channel();
         let (notice_send, notices) = mpsc::channel();
+        let logo = image::load_from_memory(include_bytes!("../../public/brand/icon-128.png"))
+            .expect("Bundled logo is invalid")
+            .to_rgba8();
+        let brand_logo = ctx.load_texture(
+            "commons-logo",
+            egui::ColorImage::from_rgba_unmultiplied(
+                [logo.width() as usize, logo.height() as usize],
+                logo.as_raw(),
+            ),
+            egui::TextureOptions::LINEAR,
+        );
         let mut app = Self {
+            brand_logo,
             settings: api::settings(),
             page: Page::Library,
             maps: workshop::library(),
@@ -913,6 +926,8 @@ impl Launcher {
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
+                    ui.add(egui::Image::new((self.brand_logo.id(), Vec2::splat(24.))))
+                        .on_hover_text("Pavlov Commons");
                     ui.label(RichText::new("COMMONS").strong().color(ACCENT));
                     ui.separator();
                     for (page, title) in [
