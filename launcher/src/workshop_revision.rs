@@ -1,6 +1,6 @@
 //! Resolve an in-game Workshop selection from actual Steam content, not a launcher whitelist.
 use crate::{backend, file_cache::VerifiedFiles, model::MapItem, workshop};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{bail, ensure, Context, Result};
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -111,6 +111,8 @@ fn local(
                 .then_some((lib, target))
         })
         .collect();
+    let mut seen = BTreeSet::new();
+    installed.retain(|(_, target)| seen.insert(workshop::physical_path_key(target)));
     if installed.len() > 1 {
         let preferred: Vec<_> = installed
             .iter()
@@ -144,13 +146,11 @@ fn local(
             if workshop::item_id(&version.content_id).is_err() {
                 continue;
             }
-            let mut folders = vec![
-                settings
-                    .library
-                    .join("Maps")
-                    .join(id)
-                    .join(&version.content_id),
-            ];
+            let mut folders = vec![settings
+                .library
+                .join("Maps")
+                .join(id)
+                .join(&version.content_id)];
             if let Some(folder) = &version.folder {
                 folders.push(folder.clone())
             }
@@ -256,7 +256,7 @@ mod tests {
         .unwrap();
         fs::write(dir.join("steamapps/workshop/appworkshop_555160.acf"),r#""AppWorkshop" { "WorkshopItemsInstalled" { "123" { "manifest" "456" } } "WorkshopItemDetails" { "123" { "manifest" "999" } } }"#).unwrap();
         let r = local(
-            &[dir.clone()],
+            &[dir.clone(), dir.join(".")],
             "123",
             &[],
             &BTreeMap::new(),
@@ -265,18 +265,40 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(r.manifest, "456");
-        let pending = dir.join("steamapps/workshop/downloads/555160/123");
-        fs::create_dir_all(pending).unwrap();
-        assert!(
-            local(
-                &[dir.clone()],
+        #[cfg(unix)]
+        {
+            let alias = dir.with_extension("alias");
+            std::os::unix::fs::symlink(&dir, &alias).unwrap();
+            let r = local(
+                &[dir.clone(), alias.clone()],
                 "123",
                 &[],
                 &BTreeMap::new(),
-                &mut VerifiedFiles::default()
+                &mut VerifiedFiles::default(),
             )
-            .is_err()
-        );
+            .unwrap()
+            .unwrap();
+            assert_eq!(r.manifest, "456");
+            fs::remove_file(alias).unwrap();
+        }
+        // Truly distinct installations must still fail rather than guess a revision.
+        let other = dir.with_extension("other");
+        let other_target = other.join("steamapps/workshop/content/555160/123");
+        fs::create_dir_all(&other_target).unwrap();
+        fs::write(other_target.join("WindowsNoEditor.pak"), b"other revision").unwrap();
+        assert!(local(&[dir.clone(), other.clone()], "123", &[],
+            &BTreeMap::new(), &mut VerifiedFiles::default()).is_err());
+        fs::remove_dir_all(other).unwrap();
+        let pending = dir.join("steamapps/workshop/downloads/555160/123");
+        fs::create_dir_all(pending).unwrap();
+        assert!(local(
+            &[dir.clone(), dir.join(".")],
+            "123",
+            &[],
+            &BTreeMap::new(),
+            &mut VerifiedFiles::default()
+        )
+        .is_err());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]

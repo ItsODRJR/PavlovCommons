@@ -27,7 +27,14 @@ for package in metadata['packages']:
             target.mkdir(parents=True, exist_ok=True)
             shutil.copy2(file, target / file.name)
 (output / 'THIRD-PARTY.txt').write_text('\n'.join(notices), encoding='utf-8')
-(output / 'START-HERE.txt').write_text('Development client, not a published release.\n\nClose the game and older loopback helper first. Replace only PavlovCommons.exe in your existing complete launcher folder, keeping Tools, WorkshopHistory and Licenses. Your saved settings and map library remain separate.\n\nPrepare the exact map revision for the selected build before launching. The community downloads its own Linux server package through Steam; your PC download does not install it on the community server. The latest lobby progress or failure appears on Play and in Settings. Original Steam ownership/authentication still applies. No game/Workshop content is included.\n', encoding='utf-8')
+(output / 'START-HERE.txt').write_text("""Development client, not a published release.
+
+Close Pavlov and exit the running launcher first. Extract this download into a NEW folder. Copy Tools and WorkshopHistory from your existing complete launcher installation into this folder, keeping their contents unchanged. Run PavlovCommons.exe from this new folder. Do not replace just the root bootstrap EXE in a managed App installation: launcher.json can redirect it to the old version.
+
+Your saved settings and map library remain separate. Verify http://127.0.0.1:3107/_commons/health shows protocol 8 after launching Update 28 through this client.
+
+In-game Workshop selections use the exact installed Steam revision when identifiable. Progress and failures appear on Play and in Settings. The community downloads its own Linux server package through Steam; your PC download does not install it on the community server. Accepting a selection does not prove compatibility. Original Steam ownership/authentication still applies. No game or Workshop content is included.
+""", encoding='utf-8')
 for file in output.rglob('*'):
     if file.is_file() and file.suffix.lower() in ('.pak', '.sqlite', '.vdf', '.acf', '.so'):
         raise ValueError('Game/private content cannot be packaged')

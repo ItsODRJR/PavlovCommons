@@ -1,6 +1,6 @@
 use crate::{backend::*, file_cache::VerifiedFiles, model::*};
-use anyhow::{Context, Result, bail, ensure};
-use serde_json::{Value, json};
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -539,6 +539,27 @@ fn validate_map_using(
     }
     Ok(folder.clone())
 }
+// Compare physical paths without changing the paths passed to Steam/old game APIs.
+pub(crate) fn physical_path_key(path: &std::path::Path) -> String {
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    path_key(&canonical.to_string_lossy(), cfg!(windows))
+}
+fn path_key(path: &str, windows: bool) -> String {
+    if windows {
+        path.replace('\\', "/").trim_end_matches('/').to_lowercase()
+    } else {
+        path.to_owned()
+    }
+}
+#[cfg(test)]
+#[test]
+fn windows_library_keys_ignore_case_and_separators() {
+    assert_eq!(
+        path_key(r"C:\Program Files (x86)\Steam\", true),
+        path_key("c:/program files (x86)/steam", true)
+    );
+    assert_ne!(path_key("/Steam", false), path_key("/steam", false));
+}
 pub fn steam_libraries() -> Vec<PathBuf> {
     let steam = std::env::var_os("PROGRAMFILES(X86)")
         .map(PathBuf::from)
@@ -584,8 +605,8 @@ pub fn steam_libraries() -> Vec<PathBuf> {
             }
         }
     }
-    libs.sort();
-    libs.dedup();
+    let mut seen = std::collections::BTreeSet::new();
+    libs.retain(|path| seen.insert(physical_path_key(path)));
     libs
 }
 
@@ -955,10 +976,14 @@ mod tests {
         let cache_path = f.0.join("cache.json");
         let mut cold = VerifiedFiles::default();
         validate_map_using(&version, |p| cold.digest(p)).unwrap();
-        assert!(
-            install_selected_cached(source, &target, &f.0.join("first-backup"), &mut cold, || {})
-                .unwrap()
-        );
+        assert!(install_selected_cached(
+            source,
+            &target,
+            &f.0.join("first-backup"),
+            &mut cold,
+            || {}
+        )
+        .unwrap());
         cold.save(&cache_path).unwrap();
         let old_time = fs::metadata(target.join("WindowsNoEditor.pak"))
             .unwrap()
@@ -966,16 +991,14 @@ mod tests {
             .unwrap();
         let mut warm = VerifiedFiles::load(&cache_path);
         validate_map_using(&version, |p| warm.digest(p)).unwrap();
-        assert!(
-            !install_selected_cached(
-                source,
-                &target,
-                &f.0.join("unneeded-backup"),
-                &mut warm,
-                || panic!("unchanged maps must not start preparation")
-            )
-            .unwrap()
-        );
+        assert!(!install_selected_cached(
+            source,
+            &target,
+            &f.0.join("unneeded-backup"),
+            &mut warm,
+            || panic!("unchanged maps must not start preparation")
+        )
+        .unwrap());
         assert_eq!(
             warm.reads, 0,
             "warm startup must not rehash the package or metadata"
@@ -1014,16 +1037,14 @@ mod tests {
             .unwrap()
             .set_times(fs::FileTimes::new().set_modified(old_time))
             .unwrap();
-        assert!(
-            install_selected_cached(
-                &source,
-                &target,
-                &f.0.join("steam-backup"),
-                &mut cache,
-                || {}
-            )
-            .unwrap()
-        );
+        assert!(install_selected_cached(
+            &source,
+            &target,
+            &f.0.join("steam-backup"),
+            &mut cache,
+            || {}
+        )
+        .unwrap());
         assert_eq!(fs::read(&pak).unwrap(), b"desired map");
         assert_eq!(
             fs::read(f.0.join("steam-backup/WindowsNoEditor.pak")).unwrap(),
@@ -1131,13 +1152,11 @@ mod tests {
     #[test]
     fn unavailable_or_unrelated_items_do_not_become_maps() {
         assert!(from_record(&json!({"result":9}), "123").is_err());
-        assert!(
-            from_record(
-                &json!({"result":1,"publishedfileid":"123","consumer_app_id":440}),
-                "123"
-            )
-            .is_err()
-        );
+        assert!(from_record(
+            &json!({"result":1,"publishedfileid":"123","consumer_app_id":440}),
+            "123"
+        )
+        .is_err());
         let map = from_record(&json!({"result":1,"publishedfileid":"123","consumer_app_id":555160,"title":"Town","preview_url":"https://images.steamusercontent.com/image/a","time_created":10,"time_updated":20,"description":"[b]A town[/b]","tags":[{"tag":"TTT"}]}), "123").unwrap();
         assert_eq!(map.updated_at, Some(20));
         assert_eq!(map.description, "A town");
