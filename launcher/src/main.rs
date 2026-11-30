@@ -4,6 +4,7 @@ mod automatic_relay;
 mod backend;
 mod bridge;
 mod downloads;
+mod file_cache;
 mod flow;
 mod hosting;
 mod model;

@@ -1,4 +1,4 @@
-use crate::{backend::*, model::*};
+use crate::{backend::*, file_cache::VerifiedFiles, model::*};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -446,11 +446,13 @@ pub fn download_map(
     let id = item_id(&map.id)?;
     let content = item_id(&v.content_id)?;
     let folder = s.library.join("Maps").join(&id).join(&content);
+    let cache_path = root().join("map-file-cache.json");
+    let mut cache = VerifiedFiles::load(&cache_path);
     let cached = MapVersion {
         folder: Some(folder.clone()),
         ..v.clone()
     };
-    if validate_map(&cached).is_ok()
+    if validate_map_using(&cached, |p| cache.digest(p)).is_ok()
         && load::<Value>(&folder.join("commons-map.json"))
             .ok()
             .is_some_and(|r| r["item"] == id)
@@ -459,6 +461,7 @@ pub fn download_map(
         if let Some(version) = result.versions.iter_mut().find(|x| x.content_id == content) {
             version.folder = Some(folder);
         }
+        let _ = cache.save(&cache_path);
         return Ok(result);
     }
     crate::tasks::check()?;
@@ -485,7 +488,7 @@ pub fn download_map(
     for file in ["WindowsNoEditor.pak", "LinuxServer.pak", "metadata.json"] {
         let p = folder.join(file);
         if p.is_file() {
-            hashes.insert(file, sha256(&p)?);
+            hashes.insert(file, cache.digest(&p)?);
         }
     }
     save(
@@ -499,9 +502,16 @@ pub fn download_map(
         .find(|x| x.content_id == content)
         .context("Map version changed; refresh and try again")?;
     current.folder = Some(folder);
+    let _ = cache.save(&cache_path);
     Ok(result)
 }
 pub fn validate_map(v: &MapVersion) -> Result<PathBuf> {
+    validate_map_using(v, sha256)
+}
+fn validate_map_using(
+    v: &MapVersion,
+    mut digest: impl FnMut(&std::path::Path) -> Result<String>,
+) -> Result<PathBuf> {
     let folder = v.folder.as_ref().context("Download this version first.")?;
     let receipt: Value =
         load(&folder.join("commons-map.json")).context("This map needs to be downloaded again.")?;
@@ -523,7 +533,7 @@ pub fn validate_map(v: &MapVersion) -> Result<PathBuf> {
             "Unexpected map file"
         );
         ensure!(
-            sha256(&folder.join(name))? == hash.as_str().unwrap_or(""),
+            digest(&folder.join(name))? == hash.as_str().unwrap_or(""),
             "This map download needs repair. Download it again."
         );
     }
@@ -579,7 +589,16 @@ pub fn steam_libraries() -> Vec<PathBuf> {
     libs
 }
 
+#[cfg(test)]
 fn selected_source(settings: &Settings, map: &MapItem, content: &str) -> Result<PathBuf> {
+    selected_source_cached(settings, map, content, &mut VerifiedFiles::default())
+}
+fn selected_source_cached(
+    settings: &Settings,
+    map: &MapItem,
+    content: &str,
+    cache: &mut VerifiedFiles,
+) -> Result<PathBuf> {
     let id = item_id(&map.id)?;
     let content = item_id(content)?;
     let version = map
@@ -597,7 +616,7 @@ fn selected_source(settings: &Settings, map: &MapItem, content: &str) -> Result<
             folder: Some(folder.clone()),
             ..version.clone()
         };
-        if let Ok(source) = validate_map(&candidate) {
+        if let Ok(source) = validate_map_using(&candidate, |p| cache.digest(p)) {
             let receipt: Value = load(&source.join("commons-map.json"))?;
             if receipt["item"].as_str() == Some(&id)
                 && receipt["files"]["WindowsNoEditor.pak"].as_str().is_some()
@@ -626,36 +645,53 @@ fn installed_target(libraries: &[PathBuf], id: &str) -> Option<PathBuf> {
                 })
         })
 }
+#[cfg(test)]
 fn install_selected(
     source: &std::path::Path,
     target: &std::path::Path,
     backup: &std::path::Path,
 ) -> Result<()> {
-    // Stage complete verified files before replacing anything. A failed copy leaves
-    // the current Steam files intact; a failed commit restores this map's files.
+    install_selected_cached(source, target, backup, &mut VerifiedFiles::default(), || {})
+        .map(|_| ())
+}
+fn install_selected_cached(
+    source: &std::path::Path,
+    target: &std::path::Path,
+    backup: &std::path::Path,
+    cache: &mut VerifiedFiles,
+    on_copy: impl FnOnce(),
+) -> Result<bool> {
+    let mut changed = Vec::new();
+    for file in ["WindowsNoEditor.pak", "metadata.json"] {
+        let from = source.join(file);
+        let dest = target.join(file);
+        if !from.is_file() {
+            continue;
+        }
+        let expected = cache.digest(&from)?;
+        if dest.is_file() && cache.digest(&dest)? == expected {
+            continue;
+        }
+        changed.push((file, expected));
+    }
+    // The normal warm launch does not create staging folders, copies or backups.
+    if changed.is_empty() {
+        return Ok(false);
+    }
+    on_copy();
     let stage = target.join(format!(".commons-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&stage)?;
     let result = (|| -> Result<()> {
-        let mut changed = Vec::new();
-        for file in ["WindowsNoEditor.pak", "metadata.json"] {
-            let from = source.join(file);
-            let dest = target.join(file);
-            if !from.is_file() || (dest.is_file() && sha256(&from)? == sha256(&dest)?) {
-                continue;
-            }
-            fs::copy(&from, stage.join(file))?;
+        for (file, expected) in &changed {
+            fs::copy(source.join(file), stage.join(file))?;
             ensure!(
-                sha256(&from)? == sha256(&stage.join(file))?,
-                "The map could not be prepared. Try again."
+                sha256(&stage.join(file))? == *expected,
+                "The map changed or could not be prepared. Try again."
             );
-            changed.push(file);
-        }
-        if changed.is_empty() {
-            return Ok(());
         }
         fs::create_dir_all(backup)?;
         let mut committed = Vec::new();
-        for file in changed {
+        for &(file, _) in &changed {
             let dest = target.join(file);
             let previous = backup.join(file);
             let existed = dest.is_file();
@@ -694,7 +730,11 @@ fn install_selected(
         Ok(())
     })();
     let _ = fs::remove_dir_all(&stage);
-    result
+    result?;
+    for (file, _) in changed {
+        cache.digest(&target.join(file))?;
+    }
+    Ok(true)
 }
 fn install_through_steam(
     settings: &Settings,
@@ -803,36 +843,56 @@ pub fn activate(
     selection: &BTreeMap<String, String>,
     notice: &Sender<String>,
 ) -> Result<()> {
-    // Validate every requested revision before modifying any installed map.
-    let mut plans = Vec::new();
-    for (id, content) in selection {
-        crate::tasks::check()?;
-        item_id(id)?;
-        let map = maps
-            .iter()
-            .find(|m| &m.id == id)
-            .context("A selected map is missing from your library")?;
-        plans.push((map, selected_source(settings, map, content)?));
+    let cache_path = root().join("map-file-cache.json");
+    let mut cache = VerifiedFiles::load(&cache_path);
+    let result = (|| -> Result<()> {
+        // Validate every requested revision before modifying any installed map.
+        let libraries = steam_libraries();
+        if !selection.is_empty() {
+            let _ = notice.send("Checking selected maps…".into());
+        }
+        let mut plans = Vec::new();
+        for (id, content) in selection {
+            crate::tasks::check()?;
+            item_id(id)?;
+            let map = maps
+                .iter()
+                .find(|m| &m.id == id)
+                .context("A selected map is missing from your library")?;
+            plans.push((
+                map,
+                selected_source_cached(settings, map, content, &mut cache)?,
+            ));
+        }
+        let mut ready = Vec::new();
+        for (map, source) in plans {
+            let target = if let Some(target) = installed_target(&libraries, &map.id) {
+                target
+            } else {
+                install_through_steam(settings, build, map, notice)?
+            };
+            ready.push((map, source, target));
+        }
+        for (map, source, target) in ready {
+            crate::tasks::check()?;
+            let backup = root()
+                .join("MapBackups")
+                .join(&map.id)
+                .join(uuid::Uuid::new_v4().to_string());
+            if install_selected_cached(&source, &target, &backup, &mut cache, || {
+                let _ = notice.send(format!("Preparing {} for {}…", map.title, build.title()));
+            })? {
+                let _ = notice.send(format!("Prepared {} for {}.", map.title, build.title()));
+            }
+        }
+        Ok(())
+    })();
+    // Cache persistence is optional; it never masks a map error or prevents launch.
+    let _ = cache.save(&cache_path);
+    if result.is_ok() {
+        let _ = notice.send("Maps ready. Starting the game…".into());
     }
-    let mut ready = Vec::new();
-    for (map, source) in plans {
-        let target = if let Some(target) = installed_target(&steam_libraries(), &map.id) {
-            target
-        } else {
-            install_through_steam(settings, build, map, notice)?
-        };
-        ready.push((map, source, target));
-    }
-    for (map, source, target) in ready {
-        crate::tasks::check()?;
-        let _ = notice.send(format!("Preparing {} for {}…", map.title, build.title()));
-        let backup = root()
-            .join("MapBackups")
-            .join(&map.id)
-            .join(uuid::Uuid::new_v4().to_string());
-        install_selected(&source, &target, &backup)?;
-    }
-    Ok(())
+    result
 }
 
 #[cfg(test)]
@@ -879,6 +939,106 @@ mod tests {
                 let _ = fs::remove_dir_all(&self.0);
             }
         }
+    }
+    #[test]
+    fn repeated_preparation_after_restart_reads_no_package_bytes_or_creates_backups() {
+        let f = MapFixture::new();
+        let version = f.revision("123", "456", &vec![7u8; 8 * 1024 * 1024]);
+        let source = version.folder.as_ref().unwrap();
+        let target = f.0.join("installed");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("WindowsNoEditor.pak"), b"Steam version").unwrap();
+        let cache_path = f.0.join("cache.json");
+        let mut cold = VerifiedFiles::default();
+        validate_map_using(&version, |p| cold.digest(p)).unwrap();
+        assert!(
+            install_selected_cached(source, &target, &f.0.join("first-backup"), &mut cold, || {})
+                .unwrap()
+        );
+        cold.save(&cache_path).unwrap();
+        let old_time = fs::metadata(target.join("WindowsNoEditor.pak"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        let mut warm = VerifiedFiles::load(&cache_path);
+        validate_map_using(&version, |p| warm.digest(p)).unwrap();
+        assert!(
+            !install_selected_cached(
+                source,
+                &target,
+                &f.0.join("unneeded-backup"),
+                &mut warm,
+                || panic!("unchanged maps must not start preparation")
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            warm.reads, 0,
+            "warm startup must not rehash the package or metadata"
+        );
+        assert_eq!(
+            fs::metadata(target.join("WindowsNoEditor.pak"))
+                .unwrap()
+                .modified()
+                .unwrap(),
+            old_time
+        );
+        assert!(!f.0.join("unneeded-backup").exists());
+        assert!(!fs::read_dir(&target).unwrap().any(|e| {
+            e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".commons-")
+        }));
+    }
+    #[test]
+    fn changed_steam_content_is_restored_and_damaged_sources_do_not_overwrite_it() {
+        let f = MapFixture::new();
+        let version = f.revision("123", "456", b"desired map");
+        let source = version.folder.clone().unwrap();
+        let target = f.0.join("installed");
+        fs::create_dir(&target).unwrap();
+        let mut cache = VerifiedFiles::default();
+        install_selected_cached(&source, &target, &f.0.join("first"), &mut cache, || {}).unwrap();
+        let pak = target.join("WindowsNoEditor.pak");
+        let old_time = fs::metadata(&pak).unwrap().modified().unwrap();
+        std::thread::sleep(Duration::from_millis(30));
+        fs::write(&pak, b"steam newer").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&pak)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(old_time))
+            .unwrap();
+        assert!(
+            install_selected_cached(
+                &source,
+                &target,
+                &f.0.join("steam-backup"),
+                &mut cache,
+                || {}
+            )
+            .unwrap()
+        );
+        assert_eq!(fs::read(&pak).unwrap(), b"desired map");
+        assert_eq!(
+            fs::read(f.0.join("steam-backup/WindowsNoEditor.pak")).unwrap(),
+            b"steam newer"
+        );
+        let map = MapItem {
+            id: "123".into(),
+            title: "Town".into(),
+            versions: vec![version],
+            ..Default::default()
+        };
+        let settings = Settings {
+            library: f.0.clone(),
+            ..Default::default()
+        };
+        selected_source_cached(&settings, &map, "456", &mut cache).unwrap();
+        fs::write(source.join("WindowsNoEditor.pak"), b"damaged source").unwrap();
+        assert!(selected_source_cached(&settings, &map, "456", &mut cache).is_err());
+        assert_eq!(fs::read(&pak).unwrap(), b"desired map");
     }
     #[test]
     fn moved_library_recovers_only_the_exact_selected_item_and_revision() {
