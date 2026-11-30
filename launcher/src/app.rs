@@ -119,7 +119,6 @@ pub struct Launcher {
     console_host: Option<String>,
     publish_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     lobby_signin_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
-    lobby_invite: String,
     console_text: String,
     last_console: Instant,
     total_pages: Option<u32>,
@@ -223,7 +222,6 @@ impl Launcher {
             console_host: None,
             publish_cancel: None,
             lobby_signin_cancel: None,
-            lobby_invite: String::new(),
             console_text: String::new(),
             last_console: Instant::now(),
             total_pages: None,
@@ -2162,76 +2160,104 @@ impl Launcher {
                 self.settings.directory = DEFAULT_COMMUNITY.into();
             }
             ui.add_space(12.);
-            ui.strong("Native lobbies");
-            ui.label("Use a development launcher with native lobby support. Existing releases do not support this flow.");
-            ui.label("Hosting is in America. Europe and Asia-Pacific preferences can fall back to America with higher latency. Selection acceptance does not verify a map or mode.");
-            for build in Build::ALL {
-                let mut region=crate::native_lobbies::region_preference(&self.settings.directory,build);
-                let previous=region.clone();
-                ui.horizontal(|ui| {
-                    ui.label(format!("{} region preference",build.title()));
-                    egui::ComboBox::from_id_salt(format!("native-region-{}",build.key())).selected_text(&region).show_ui(ui,|ui| {
-                        for value in crate::native_lobbies::REGION_CHOICES { ui.selectable_value(&mut region,value.to_string(),value); }
-                    });
-                });
-                if region!=previous { if let Err(error)=crate::native_lobbies::save_region_preference(&self.settings.directory,build,&region) { self.status=error.to_string(); } }
-                if let Some(notice)=crate::native_lobbies::last_notice(&self.settings.directory,build) { ui.label(notice); }
-                ui.horizontal(|ui| {
-                    ui.label(build.title());
-                    let signed_in=crate::native_lobbies::has_authorization(&self.settings.directory,build);
-                    ui.label(if signed_in {"Authorized"} else {"Not signed in"});
-                    if ui.add_enabled(!self.busy,egui::Button::new("Sign in with Steam")).clicked() {
-                        let community=self.settings.directory.clone();let cancel=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                        self.lobby_signin_cancel=Some(cancel.clone());
-                        self.job("Opening Steam sign-in…",move |notice| {
-                            crate::native_lobbies::sign_in(&community,build,&notice,&cancel)?;
-                            Ok(Event::Done("Native lobby authorization saved. Launch the matching game build.".into()))
-                        });
-                    }
-                    if ui.add_enabled(!self.busy&&signed_in,egui::Button::new("Sign out")).clicked() {
-                        let community=self.settings.directory.clone();self.job("Revoking lobby authorization…",move |_| {
-                            crate::native_lobbies::sign_out(&community,build)?;Ok(Event::Done("Native lobby authorization revoked.".into()))
-                        });
-                    }
-                    if ui.add_enabled(!self.busy&&signed_in,egui::Button::new("Copy lobby invite")).clicked() {
-                        let community=self.settings.directory.clone();let context=self.ctx.clone();self.job("Creating a one-use lobby invitation…",move |_| {
-                            context.copy_text(crate::native_lobbies::invite(&community,build)?);
-                            Ok(Event::Done("One-use invitation copied. Share it privately; it expires in 10 minutes.".into()))
-                        });
-                    }
-                });
-            }
-            ui.add(egui::TextEdit::singleline(&mut self.lobby_invite).password(true).hint_text("Paste a lobby invitation"));
+            ui.strong("Steam");
+            let build = self.settings.selected;
+            let signed_in = crate::native_lobbies::has_account(&self.settings.directory);
             ui.horizontal(|ui| {
-                for build in Build::ALL {
-                    if ui.add_enabled(!self.busy,egui::Button::new(format!("Join invitation · {}",build.title()))).clicked() {
-                        let community=self.settings.directory.clone();let invitation=std::mem::take(&mut self.lobby_invite);
-                        self.job("Accepting lobby invitation…",move |_| {
-                            crate::native_lobbies::redeem(&community,build,&invitation)?;
-                            Ok(Event::Done("Invitation accepted. Join the owner's matching native game lobby.".into()))
-                        });
-                    }
+                ui.label(if signed_in {
+                    "Signed in"
+                } else {
+                    "Sign in to play with your community."
+                });
+                if !signed_in
+                    && ui
+                        .add_enabled(!self.busy, egui::Button::new("Sign in with Steam"))
+                        .clicked()
+                {
+                    let community = self.settings.directory.clone();
+                    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    self.lobby_signin_cancel = Some(cancel.clone());
+                    self.job("Opening Steam sign-in…", move |notice| {
+                        crate::native_lobbies::sign_in(&community, build, &notice, &cancel)?;
+                        Ok(Event::Done("Signed in. Choose a build and play.".into()))
+                    });
+                }
+                if signed_in
+                    && ui
+                        .add_enabled(!self.busy, egui::Button::new("Sign out"))
+                        .clicked()
+                {
+                    let community = self.settings.directory.clone();
+                    self.job("Signing out…", move |_| {
+                        crate::native_lobbies::sign_out_account(&community)?;
+                        Ok(Event::Done("Signed out.".into()))
+                    });
                 }
             });
             if self.busy {
-                if let Some(cancel)=&self.lobby_signin_cancel {
-                    if ui.button("Cancel lobby sign-in").clicked(){cancel.store(true,std::sync::atomic::Ordering::Relaxed);}
+                if let Some(cancel) = &self.lobby_signin_cancel {
+                    if ui.button("Cancel sign-in").clicked() {
+                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
                 }
             }
-            ui.add_space(12.);
-            ui.strong("Steam downloads");
-            let remembered = api::load::<String>(&api::root().join("steam-account.json")).unwrap_or_default();
-            if !remembered.is_empty() { ui.label(format!("Remembered account: {remembered}")); }
             ui.horizontal(|ui| {
-                ui.label("Steam account");
-                ui.add(egui::TextEdit::singleline(&mut self.settings.steam_username).desired_width(200.).hint_text("Automatic after first sign-in"));
+                ui.label("Preferred region");
+                let mut region =
+                    crate::native_lobbies::region_preference(&self.settings.directory, build);
+                let before = region.clone();
+                egui::ComboBox::from_id_salt("account-region")
+                    .selected_text(&region)
+                    .show_ui(ui, |ui| {
+                        for value in crate::native_lobbies::REGION_CHOICES {
+                            ui.selectable_value(&mut region, value.into(), value);
+                        }
+                    });
+                if region != before {
+                    if let Err(error) = crate::native_lobbies::save_region_preference(
+                        &self.settings.directory,
+                        build,
+                        &region,
+                    ) {
+                        self.error = true;
+                        self.status = error.to_string();
+                    }
+                }
             });
-            ui.label(RichText::new("Steam keeps the session on this PC. Steam may ask you to sign in again when it expires.").small().color(MUTED));
-            if ui.button("Download log").clicked() {
-                let path = api::root().join("download.log");
-                if path.is_file() { let _ = open::that(path); }
-                else { self.status = "No download log yet.".into(); }
+            if let Some(notice) =
+                crate::native_lobbies::last_notice(&self.settings.directory, build)
+            {
+                ui.label(RichText::new(notice).small().color(MUTED));
             }
+            ui.add_space(12.);
+            ui.collapsing("Download options", |ui| {
+                let remembered = api::load::<String>(&api::root().join("steam-account.json"))
+                    .unwrap_or_default();
+                if !remembered.is_empty() {
+                    ui.label(format!("Steam download account: {remembered}"));
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Steam account");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.settings.steam_username)
+                            .desired_width(200.)
+                            .hint_text("Detected automatically"),
+                    );
+                });
+                ui.label(
+                    RichText::new("Steam may request Steam Guard when downloading games.")
+                        .small()
+                        .color(MUTED),
+                );
+                if ui.button("Open download log").clicked() {
+                    let path = api::root().join("download.log");
+                    if path.is_file() {
+                        let _ = open::that(path);
+                    } else {
+                        self.status = "No download log yet.".into();
+                    }
+                }
+            });
             ui.add_space(16.);
             if ui.button("Choose library folder").clicked() {
                 if let Some(p) = rfd::FileDialog::new().pick_folder() {

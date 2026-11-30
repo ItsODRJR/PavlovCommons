@@ -198,13 +198,74 @@ fn load(base: &str, build: Build) -> Result<Credential> {
             && c.build == build.key()
             && valid_secret(&c.token)
             && c.expires_at > chrono::Utc::now().timestamp_millis(),
-        "Sign in with Steam again for this community and build."
+        "Sign in with Steam again to reconnect your account."
     );
     Ok(c)
 }
 pub fn has_authorization(base: &str, build: Build) -> bool {
     load(base, build).is_ok()
 }
+pub fn has_account(base: &str) -> bool {
+    Build::ALL
+        .into_iter()
+        .any(|build| has_authorization(base, build))
+}
+fn authorize_build(base: &str, build: Build) -> Result<Credential> {
+    if let Ok(c) = load(base, build) {
+        return Ok(c);
+    }
+    let existing = Build::ALL
+        .into_iter()
+        .find_map(|other| load(base, other).ok())
+        .context("Sign in with Steam in Settings to play with your community.")?;
+    let v = api(
+        base,
+        &format!("/api/lobbies/{}/authorize-build", existing.build),
+        Some(&json!({"build":build.key()})),
+        Some(&existing.token),
+    )
+    .context("Your community needs an update to reuse Steam sign-in between builds.")?;
+    let c = Credential {
+        community: existing.community,
+        build: build.key().into(),
+        token: v["token"]
+            .as_str()
+            .context("Community sign-in response missing.")?
+            .into(),
+        expires_at: v["expiresAt"]
+            .as_i64()
+            .context("Community sign-in expiry missing.")?,
+    };
+    ensure!(
+        v["build"] == build.key()
+            && valid_secret(&c.token)
+            && c.expires_at <= existing.expires_at
+            && c.expires_at > chrono::Utc::now().timestamp_millis(),
+        "Community returned an invalid sign-in authorization."
+    );
+    store(&c, build)?;
+    Ok(c)
+}
+pub fn prepare_account(base: &str, build: Build) -> Result<()> {
+    authorize_build(base, build)?;
+    Ok(())
+}
+pub fn sign_out_account(base: &str) -> Result<()> {
+    let mut failures = Vec::new();
+    for build in Build::ALL {
+        if has_authorization(base, build) {
+            if let Err(e) = sign_out(base, build) {
+                failures.push(e.to_string());
+            }
+        }
+    }
+    ensure!(
+        failures.is_empty(),
+        "Could not finish signing out. Check your connection and try again."
+    );
+    Ok(())
+}
+
 fn api(base: &str, path: &str, body: Option<&Value>, token: Option<&str>) -> Result<Value> {
     let u = origin(base)?;
     ensure!(
@@ -344,10 +405,7 @@ pub fn sign_in(
         "Community returned an unexpected sign-in link."
     );
     open::that(browser.as_str())?;
-    let _ = notice.send(format!(
-        "Sign in with Steam in your browser, then authorize {} lobby requests.",
-        build.title()
-    ));
+    let _ = notice.send("Sign in with Steam in your browser, then connect your launcher.".into());
     let deadline = Instant::now() + Duration::from_secs(600);
     while Instant::now() < deadline {
         if cancel.load(Ordering::Relaxed) {
@@ -446,7 +504,7 @@ pub fn forward_for(
         "Unsupported native client operation."
     );
     ensure!(body.len() <= 24576, "Native request too large.");
-    let c = load(base, build).context("Sign in with Steam for this build in Settings.")?;
+    let c = authorize_build(base, build)?;
     let mut body: Value = if body.is_empty() {
         json!({})
     } else {
@@ -495,38 +553,7 @@ pub fn forward_for(
     }
     Ok((200, serde_json::to_vec(native)?))
 }
-pub fn invite(base: &str, build: Build) -> Result<String> {
-    let c = load(base, build)?;
-    let last = directory()?.join(format!(
-        "last-{}-{}.json",
-        format!("{:x}", Sha256::digest(c.community.as_bytes())),
-        build.key()
-    ));
-    let id: Value = backend::load(&last).context("Create a native lobby in the game first.")?;
-    let v = api(
-        base,
-        &format!("/api/lobbies/{}/invite", build.key()),
-        Some(&json!({"sessionId":id["id"]})),
-        Some(&c.token),
-    )?;
-    let invite = v["invite"].as_str().context("Lobby invitation missing.")?;
-    ensure!(valid_secret(invite), "Invalid lobby invitation.");
-    Ok(invite.into())
-}
-pub fn redeem(base: &str, build: Build, invite: &str) -> Result<()> {
-    ensure!(
-        valid_secret(invite.trim()),
-        "Paste a valid lobby invitation."
-    );
-    let c = load(base, build)?;
-    api(
-        base,
-        &format!("/api/lobbies/{}/redeem", build.key()),
-        Some(&json!({"invite":invite.trim()})),
-        Some(&c.token),
-    )?;
-    Ok(())
-}
+
 #[cfg(test)]
 mod tests {
     use super::*;

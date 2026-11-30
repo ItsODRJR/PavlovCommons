@@ -32,14 +32,25 @@ test('device auth requires Steam, browser binding, explicit approval and one-tim
   }
   try{
     const token=await authorize('update22');
+    assert.equal((await call('/api/lobbies/update22/invite',{}, {authorization:'Bearer '+token})).status,404);
+    assert.equal((await call('/api/lobbies/update22/redeem',{}, {authorization:'Bearer '+token})).status,404);
     const settings={bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'};
     const create={method:'POST',path:'/v2/server/find/datacenter/SND/America',body:settings};
-    assert.equal((await call('/api/lobbies/update22/request',create,{authorization:'Bearer '+token})).status,403);
+    assert.equal((await call('/api/lobbies/update22/request',create,{})).status,401);
     assert.equal(calls.length,0);
-    configs.creatorSteamIds.push(steam);
     assert.equal((await call('/api/lobbies/update22/request',create,{authorization:'Bearer '+token})).status,200);
     assert.equal(db.prepare('SELECT 1 FROM native_access_tokens WHERE token=?').get(token),undefined);
     assert.equal((await call('/api/lobbies/update28/request',{method:'POST',path:'/sessions/v1/status',body:{id:'12345678-1234-1234-1234-123456789012'}},{authorization:'Bearer '+token})).status,401);
+    assert.equal((await call('/api/lobbies/update22/authorize-build',{build:'update28'})).status,401);
+    assert.equal((await call('/api/lobbies/update22/authorize-build',{build:'update28',steamId:'76561198000000001'},{authorization:'Bearer '+token})).status,400);
+    assert.equal((await call('/api/lobbies/update22/authorize-build',{build:'update22'},{authorization:'Bearer '+token})).status,400);
+    const exchanged=await call('/api/lobbies/update22/authorize-build',{build:'update28'},{authorization:'Bearer '+token});
+    assert.equal(exchanged.status,200);assert.equal(exchanged.value.build,'update28');
+    assert.equal(exchanged.value.expiresAt,db.prepare("SELECT expires FROM native_access_tokens WHERE build='update22'").get().expires);
+    assert.equal(db.prepare('SELECT 1 FROM native_access_tokens WHERE token=?').get(exchanged.value.token),undefined);
+    assert.equal((await call('/api/lobbies/update22/logout',{}, {authorization:'Bearer '+exchanged.value.token})).status,401);
+    deny=true;assert.equal((await call('/api/lobbies/update22/authorize-build',{build:'update28'},{authorization:'Bearer '+token})).status,401);deny=false;
+    assert.equal((await call('/api/lobbies/update28/logout',{}, {authorization:'Bearer '+exchanged.value.token})).status,200);
     assert.equal((await call('/api/lobbies/update22/request',{method:'GET',path:'/v1/server/query/America/19320/'+'a'.repeat(64),body:{}},{authorization:'Bearer '+token})).status,404);
     assert.equal((await call('/api/lobbies/update22/request',{method:'GET',path:'/v1/server/find/status/12345678-1234-1234-1234-123456789012',body:{}},{authorization:'Bearer '+token})).status,200);
     assert.ok(calls[0].options.headers.Authorization==='Bearer '+'a'.repeat(64));

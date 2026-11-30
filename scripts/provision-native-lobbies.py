@@ -57,7 +57,7 @@ def main():
     account('pavlov-directory')
     directory('/etc/pavlov-native',0o755);directory('/etc/pavlov-native-workers',0o755)
     directory('/etc/pavlov-native-gateway',0o755);directory('/srv/pavlov-native',0o755)
-    gateway={'creatorSteamIds':[],'allowAnyCreator':False}
+    gateway={}
     for build,client,worker,game in [('update22',4140,4141,19320),('update28',4130,4131,19328)]:
         coord='pavlov-native-'+build;runtime='pavlov-worker-'+build
         account(coord);account(runtime)

@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-29",
+  "scope": "Automated control-plane tests only; no new engine or headset playtest",
+  "implemented": [
+    "Single visible launcher Steam sign-in; separate build-scoped tokens issued from the same verified identity",
+    "No invitation or creator-allowlist requirement for authenticated temporary lobby creation/join",
+    "Recorded control passes to another admitted participant after observed owner leave; match allocation remains alive",
+    "Only authenticated original-worker population reports drive empty-lobby cleanup",
+    "15-second continuous zero-player grace after a reported player; 120-second initial connection window",
+    "Unknown population stays unknown; independent persistent directory listings unaffected",
+    "Region preferences route to actual America capacity without claiming another physical host"
+  ],
+  "verification": {
+    "nodeFullSuite": "66 passed, 2 environment skips before final extra initial-empty-window test",
+    "nativeLifecycleSuite": "14 passed including initial-empty-window and occupied long-running lease tests",
+    "rustClient": "37 tests passed; release build prepared",
+    "pythonRuntime": "3 tests passed"
+  },
+  "notLiveTested": [
+    "Single-account reuse against the deployed VPS: gateway update is not deployed from this environment",
+    "Normal two-player native Steam lobby discovery and joining without Commons invitations",
+    "Actual native Steam lobby leadership after creator exits or crashes",
+    "Last-player departure and subsequent server reuse on a real worker",
+    "Native 10-player capacity and complete Workshop rounds"
+  ],
+  "identityLimit": "In-game SteamID strings alone are not authentication. Supported native Steam-ticket validation is not implemented; launcher Steam browser verification remains required."
+}

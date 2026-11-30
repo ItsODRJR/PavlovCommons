@@ -5,9 +5,9 @@ This branch adds a production client transport to the isolated native-lobby work
 ## Players
 
 1. Install a development launcher built from this branch and the matching original Steam-owned Update 22 or Update 28 client. Keep Steam/SteamVR and the original authentication components intact.
-2. Save the community HTTPS address in **Settings**. Under **Native lobbies**, sign in with Steam for the selected build and authorize the launcher in the browser.
+2. Save the community HTTPS address in **Settings**. Use the single **Steam → Sign in with Steam** control and connect the launcher in your browser. An updated community gateway reuses the verified account when switching builds while issuing separate build-scoped tokens.
 3. Ask the operator for pilot creator access, then choose a map, mode and region preference in the matching game. Start testing with stock maps. Settings also offers a per-build region preference override. This deployment hosts in **America**; Europe and Asia-Pacific preferences fall back there and may have higher latency. The latest request's actual hosting region or failure appears in Settings.
-4. For a second tester, the owner chooses **Copy lobby invite** in Settings. The tester signs in for the same build, pastes the one-use invitation, then joins the owner's matching native game lobby. Invitations expire after ten minutes. Keep invitations private.
+4. Other signed-in players join through the game's normal lobby browser. No Commons invitation code or creator approval is required. Actual native discovery, Steam lobby leadership and two-player reconnect behavior still require live testing.
 
 Close an older loopback helper before starting the development launcher; this revision requires helper protocol 5 and never kills unrelated listeners. Build the Windows development launcher from this branch's latest commit; the unchanged version label alone does not identify these changes. Update 22's assigned match key is included automatically in the native connection URL. No pilot configuration or worker key belongs on a player's PC.
 
@@ -34,7 +34,7 @@ sudo systemctl restart pavlov-directory
 
 Eligibility first requires an authenticated original SDK query; the private supervisor then confirms that its owned process remains alive. Eligibility does not mean a map or match is ready. For original builds that do not repeat idle queries, the supervisor reserves a compatible waiting allocation and restarts only its own idle process to collect it. Clients must still wait for the actual SDK readiness report. The original `MAXTRIES` string parser requires a numeric suffix without `=`; the runtime uses this syntax without modifying the executable.
 
-Initially, only verified SteamIDs listed in the private gateway configuration's `creatorSteamIds` array may create lobbies. Other Steam-authenticated players need a one-use invitation to join. Restart the directory after changing this list; existing tokens retain their identities. This prevents arbitrary Steam accounts from consuming the two pilot slots. `allowAnyCreator: true` is a deliberate later operator choice, not a default, and still does not prove Steam game ownership.
+Any verified, non-blocked Steam account may create or join a lobby, within the available worker capacity and request limits. Legacy creator allowlist and invitation settings no longer gate access. This verifies Steam identity, not Pavlov ownership; game ownership/authentication remains with Steam and the original client.
 
 ### Original game content and activation
 
@@ -95,7 +95,7 @@ Preserve existing SSH ports and other services. Never open RCON, databases, priv
 
 Steam OpenID provides a verified SteamID, **not proof of Pavlov ownership or a successful protected game session**. It requires a browser-bound, short-lived device flow and explicit browser approval. The device proof can be consumed once. Server-side tokens are hashed, expire after 24 hours, and are scoped to one game build. Logout revokes a token; blocked SteamIDs are checked on each request. Windows stores launcher tokens with current-user DPAPI; Unix uses private directories/files. Download-tool logins and QR tokens are not identity proof.
 
-Each lobby is owned by its verified Steam profile. Status, full details and join require ownership or a redeemed invitation; only the owner may cancel or create invitations. Membership is capped at eight. Native player-supplied IDs are not trusted as authentication; Update 22's join ID must match Steam sign-in. Public clients cannot request worker dispatch/report or arbitrary upstream URLs. Queue capacity, per-profile creation, per-IP/per-profile calls, Steam verification, body sizes, response sizes, and upstream concurrency are bounded.
+Any signed-in Steam profile can read an active lobby and request to join it. Only its owner can cancel a waiting allocation. Once running, cancellation means that participant leaves; recorded coordinator control passes to the earliest remaining admitted participant. This is control-plane bookkeeping, not proof that native Steam leadership transferred, and it does not move the dedicated game process between player PCs. Update 22's player ID must still match the verified launcher sign-in. Worker APIs, credentials, quotas, input validation and body limits stay protected.
 
 Worker/provider/gateway keys are separate, private, and build-specific. Coordinator databases and backups are not readable by workers. Workers do not inherit the directory environment or Steam Web API key. The original native SDK necessarily uses its own worker key in its process arguments; privileged host administrators remain trusted. Logs mask worker and assignment keys and rotate at approximately 8 MiB per file, three files per worker. This does not make an already-compromised VPS trustworthy.
 
@@ -118,3 +118,17 @@ Before an outside playtest, record these separately for **both** builds:
 - Complete PvP play, then compatible Workshop changes/reconnects and lobby-owner transfer as separate gates.
 
 Automated provider/worker fixtures verify control-plane behavior only. They do not prove UDP delivery, Steam ownership/authentication compatibility, raw game-port isolation, Workshop availability, a full TTT round, or an outside two-player match. Update 22 requires the assigned match key; do not invent a keyless join. Update 28's measured original connection behavior remains unchanged and needs its own protected-session and outside-player tests.
+
+## Single client sign-in
+
+The client now shows one Steam account control. Deploy this branch's `lib/native-lobby-gateway.mjs` and `public/app.js` together with the directory update before testing a switch between builds. `/api/lobbies/config` advertises `accountAuthorization: true`. One valid player token can request a separate token for another configured build through `/api/lobbies/<source-build>/authorize-build`; identity is taken only from the validated token, its expiry is inherited, blocking and quotas still apply, and ordinary lobby routes continue to reject tokens for another build. Disabled workers remain disabled. No worker credentials or Steam download sessions are shared by this exchange.
+
+Existing single-build sign-ins continue working with an older gateway, but switching builds requires the new endpoint. The Windows client must be rebuilt too. Steam may still require its own Steam Guard verification for game downloads; OpenID sign-in cannot replace download ownership authentication.
+
+## Temporary match lifecycle
+
+The original server config requests 10 player slots. Native game enforcement and the visible slot count need a live check. Steam lobby membership and leader handoff stay native; the platform does not emulate Steam identities or host migration. A missed leave callback cannot terminate a match while the original worker reports players present.
+
+Authenticated worker population reports drive cleanup. After a match has reported players, a continuous reported zero closes its allocation after 15 seconds, allowing a brief reconnect/travel gap. A newly ready match that keeps reporting zero has a two-minute initial join window. Missing counts remain unknown and never trigger zero-player cleanup. Fresh positive worker counts renew the allocation lease, so an occupied match does not hit the original fixed two-hour allocation timeout. The owned supervisor recycles an ended worker for the next match. This policy applies only to temporary native allocations; independently published persistent community servers retain their existing lifecycle.
+
+Current live-test blocker: two separate Steam accounts/machines must verify normal public game lobby discovery, joining without a Commons code, creator departure, native leadership handoff and final-player departure. Settings and simulated worker reports do not establish 1:1 original-game behavior. The remote gateway update must be deployed before the new client can exercise public membership and cross-build account reuse. In-game SteamID strings alone are not accepted as identity proof; supported Steam-ticket verification is not implemented, so one launcher Steam browser sign-in is required.

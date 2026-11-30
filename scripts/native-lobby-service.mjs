@@ -2,7 +2,7 @@
 import http from 'node:http';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,mkdirSync,chmodSync} from 'node:fs';
-import {dirname,resolve} from 'node:path';
+import {dirname,resolve,isAbsolute} from 'node:path';
 import {nativeInstanceProfile} from '../lib/native-instance-profiles.mjs';
 import {createNativeLobbyService,equalLobbySecret} from '../lib/native-lobby-service.mjs';
 import {lobbySecret,lobbyError as fail} from '../lib/native-lobby-protocol.mjs';
@@ -15,7 +15,7 @@ const profile={...validated,allowBroadCapabilities:raw.allowBroadCapabilities===
 if(raw.allowBroadCapabilities===true&&(!Array.isArray(raw.stockMaps)||!raw.stockMaps.length||raw.stockMaps.length>128||raw.stockMaps.some(m=>typeof m!=='string'||!/^[a-z][a-z0-9_]{0,63}$/.test(m))))throw Error('Broad selection requires the verified build installed-stock-map catalog');
 profile.stockMaps=raw.stockMaps||[];
 profile.workshopContent=await loadNativeWorkshopContent(profile.build,raw.workshopContent);
-if(!Number.isInteger(raw.clientPort)||!Number.isInteger(raw.workerPort)||raw.clientPort===raw.workerPort||typeof raw.database!=='string'||!raw.database.startsWith('/'))throw Error('Invalid private coordinator configuration');
+if(!Number.isInteger(raw.clientPort)||!Number.isInteger(raw.workerPort)||raw.clientPort===raw.workerPort||typeof raw.database!=='string'||!isAbsolute(raw.database))throw Error('Invalid private coordinator configuration');
 const gatewayKey=readFileSync(raw.gatewayKeyFile,'utf8').trim();
 if(!lobbySecret.test(gatewayKey))throw Error('Invalid private gateway credential');
 if([raw.pilotKey,...profile.instances.flatMap(i=>[i.providerToken,i.workerKey])].includes(gatewayKey))throw Error('Gateway credential must be separate from worker and dispatch credentials');
@@ -38,8 +38,6 @@ function handler(workerIngress=false){return async(req,res)=>{
       if(!body||typeof body!=='object'||Array.isArray(body))fail(400,'JSON object required');
       if(workerIngress)answer=service.worker({path:req.url,method:req.method,body,headers:req.headers,remoteAddress:req.socket.remoteAddress});
       else if(req.url==='/request')answer=service.request(body);
-      else if(req.url==='/invite')answer=service.invite(body);
-      else if(req.url==='/redeem')answer=service.redeem(body);
       else fail(404,'Unknown private route');
     }
   }catch(error){

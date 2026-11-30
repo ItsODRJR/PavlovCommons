@@ -41,7 +41,7 @@ for(const build of ['update22','update28'])test(build+' private HTTP denies unau
     assert.equal((await rpc('/request',native('create'))).status,503);
     const idle=await report('dispatch');assert.equal(idle.status,200);assert.equal(idle.body.result,'NoSession');
     const created=await rpc('/request',native('create'));assert.equal(created.status,200);const id=created.body.lobbyId;
-    assert.equal((await rpc('/request',{...native('status',id),steamId:'76561198000000001'})).status,403);
+    assert.equal((await rpc('/request',{...native('status',id),steamId:'76561198000000001'})).status,200);
     assert.equal((await report('dispatch')).status,200);assert.equal((await report('report',id)).status,200);
     const before=await rpc('/request',native('join',id));assert.equal(before.status,200);
     await stop();await start();

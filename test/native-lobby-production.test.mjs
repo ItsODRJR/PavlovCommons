@@ -16,20 +16,19 @@ function fixture(build='update28',broad=false){
   const worker=(action,id)=>service.worker({remoteAddress:'127.0.0.1',method:build==='update22'?'GET':'POST',headers:{serverkey:workerKey},path:build==='update22'?(action==='dispatch'?`/v1/server/query/America/19320/${workerKey}`:`/v1/server/ready/${id}/${workerKey}`):'/sessions/v1/server/'+action,body:action==='dispatch'?{region:'America',port:19320}:{id,status:'Fullfilled',progress:1}});
   return {db,profile,get service(){return service;},native,worker,tick:ms=>time+=ms,restart(){service=createNativeLobbyService({db,profile,pilotKey,now:()=>time});}};
 }
-for(const build of ['update22','update28'])test(build+' production authorization, invites, capacity, restart, expiry and reuse (simulated worker)',()=>{
+for(const build of ['update22','update28'])test(build+' public Steam access, capacity, restart, expiry and reuse (simulated worker)',()=>{
   const f=fixture(build);try{
     assert.throws(()=>f.native(owner,'create'),e=>e.status===503);
     assert.throws(()=>f.worker('dispatch'),e=>e.status===503); // Authenticated idle worker, no queue.
     const created=f.native(owner,'create'),id=created.lobbyId;
     assert.throws(()=>f.native(owner,'create'),e=>e.status===409);
     assert.throws(()=>f.native(other,'create'),e=>e.status===429);
-    for(const action of ['status','join','cancel'])assert.throws(()=>f.native(other,action,id),e=>e.status===403);
+    assert.ok(f.native(other,'status',id).native);
+    assert.throws(()=>f.native(other,'join',id),e=>e.status===409);
+    assert.throws(()=>f.native(other,'cancel',id),e=>e.status===403);
     assert.throws(()=>f.native(owner,'join',id),e=>e.status===409);
     const assignment=f.worker('dispatch');assert.equal(assignment.session?.id||assignment.id,id);
     f.worker('report',id);
-    const invitation=f.service.invite({steamId:owner,sessionId:id});
-    assert.equal(f.service.redeem({steamId:other,invite:invitation.invite}).lobbyId,id);
-    assert.throws(()=>f.service.redeem({steamId:third,invite:invitation.invite}),e=>e.status===401);
     assert.throws(()=>f.native(other,'cancel',id),e=>e.status===403);
     const connected=f.native(other,'join',id).native.connectUrl;
     assert.ok(connected.startsWith('open 8.8.8.8:19320'));
@@ -48,7 +47,7 @@ for(const build of ['update22','update28'])test(build+' production authorization
     const joined=f.native(third,'join',second.lobbyId).native.connectUrl;
     assert.ok(joined.startsWith('open 8.8.8.8:19320'));
     if(build==='update22')assert.notEqual(joined,connected);
-    assert.throws(()=>f.native(other,'join',second.lobbyId),e=>e.status===403);
+    assert.ok(f.native(other,'join',second.lobbyId).native.connectUrl);
   }finally{f.db.close();}
 });
 for(const build of ['update22','update28'])test(build+' broad selection preserves original IDs, separates preferences from America dispatch and recovers after failures (simulated SDK)',()=>{
@@ -128,4 +127,48 @@ test('owned worker process restarts invalidate readiness and expired allocations
     control('start');assert.equal(control('check').restart,false);
     assert.equal(f.service.health().availableWorkers,0);
   }finally{f.db.close();}
+});
+
+for(const build of ['update22','update28'])test(build+' creator leave transfers control without stopping players; trusted zero closes empty lobby after grace',()=>{
+ const f=fixture(build);
+ const population=(id,count)=>f.service.worker({remoteAddress:'127.0.0.1',method:build==='update22'?'GET':'POST',headers:{serverkey:workerKey},path:build==='update22'?`/v1/server/report/${id}/${workerKey}/America/datacenter/Datacenter/SND/${count}`:'/sessions/v1/server/report',body:{id,playerCount:count}});
+ try{
+  assert.throws(()=>f.worker('dispatch'));const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);
+  f.native(owner,'join',id);f.native(other,'join',id);population(id,2);
+  f.native(owner,'cancel',id);f.native(owner,'cancel',id);
+  assert.equal(f.db.prepare("SELECT steam FROM lobby_members WHERE session=? AND role='owner'").get(id).steam,other);
+  population(id,1);assert.ok(f.native(other,'status',id).native);
+  population(id,0);f.tick(10000);assert.equal(f.service.health().active,1);
+  population(id,1);f.tick(10000);assert.equal(f.service.health().active,1);
+  population(id,0);f.tick(15001);assert.equal(f.service.health().active,0);
+  assert.throws(()=>f.native(other,'status',id),e=>e.status===410&&/no players/.test(e.message));
+  assert.equal(f.service.worker({path:'/_commons/runtime/check',method:'POST',headers:{serverkey:workerKey},body:{},remoteAddress:'127.0.0.1'}).restart,true);
+ }finally{f.db.close();}
+});
+for(const build of ['update22','update28'])test(build+' unknown population never becomes zero and does not close an occupied-but-unmeasured match',()=>{
+ const f=fixture(build);try{
+  assert.throws(()=>f.worker('dispatch'));const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);
+  for(let n=0;n<14;n++){f.tick(10000);f.worker('report',id);}
+  assert.equal(f.service.health().active,1);
+  assert.equal(f.db.prepare('SELECT players FROM lobby_population WHERE session=?').get(id).players,null);
+ }finally{f.db.close();}
+});
+
+test('new empty temporary lobby allows initial joins before closing, without affecting persistent listings',()=>{
+ const f=fixture();try{
+  assert.throws(()=>f.worker('dispatch'));const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);
+  const report=()=>f.service.worker({remoteAddress:'127.0.0.1',method:'POST',headers:{serverkey:workerKey},path:'/sessions/v1/server/report',body:{id,playerCount:0}});
+  for(let n=0;n<11;n++){f.tick(10000);report();}
+  assert.equal(f.service.health().active,1);f.tick(10001);assert.equal(f.service.health().active,0);
+ }finally{f.db.close();}
+});
+
+test('fresh positive worker population renews a long-running temporary match',()=>{
+ const f=fixture();try{
+  assert.throws(()=>f.worker('dispatch'));const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);
+  for(let n=0;n<365;n++){
+   f.tick(20000);f.service.worker({remoteAddress:'127.0.0.1',method:'POST',headers:{serverkey:workerKey},path:'/sessions/v1/server/report',body:{id,playerCount:1}});
+  }
+  assert.equal(f.service.health().active,1);
+ }finally{f.db.close();}
 });

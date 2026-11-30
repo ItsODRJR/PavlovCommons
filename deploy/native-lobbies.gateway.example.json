@@ -1,6 +1,4 @@
 {
-  "creatorSteamIds": [],
-  "allowAnyCreator": false,
   "update22": {
     "origin": "http://127.0.0.1:4140",
     "keyFile": "/etc/pavlov-native-gateway/update22.key"

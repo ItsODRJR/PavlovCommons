@@ -135,7 +135,7 @@ def main():
             userdir = Path(tempfile.mkdtemp(prefix='commons-' + worker['id'][:12] + '-'))
             for directory in [userdir / 'Saved/Config/LinuxServer', userdir / 'Pavlov/Saved/Config/LinuxServer']:
                 directory.mkdir(parents=True)
-                (directory / 'Game.ini').write_text('[/Script/Pavlov.DedicatedServer]\nbEnabled=false\nbSecured=true\nbEnableBots=false\n')
+                (directory / 'Game.ini').write_text('[/Script/Pavlov.DedicatedServer]\nbEnabled=false\nMaxPlayers=10\nbSecured=true\nbEnableBots=false\n')
                 (directory / 'Engine.ini').write_text('[URL]\nPort=' + str(worker['port']) + '\n')
                 (directory / 'RconSettings.txt').write_text('')
             env = os.environ.copy()
