@@ -21,6 +21,7 @@ mod telemetry;
 mod udp_relay;
 mod updates;
 mod workshop;
+mod workshop_revision;
 
 fn main() -> eframe::Result {
     let command: Vec<String> = std::env::args().collect();

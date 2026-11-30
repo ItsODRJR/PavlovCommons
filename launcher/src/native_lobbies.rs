@@ -502,12 +502,7 @@ pub fn client_route_for(build: Build, method: &str, path: &str) -> bool {
         _ => false,
     }
 }
-fn workshop_revision(
-    build: Build,
-    path: &str,
-    body: &Value,
-    selected: &std::collections::BTreeMap<String, String>,
-) -> Result<Option<String>> {
+fn workshop_item(build: Build, path: &str, body: &Value) -> Result<Option<String>> {
     let map = if build == Build::Update28 && path == "/sessions/v1/create" {
         body["map"].as_str().unwrap_or("")
     } else if build == Build::Update22 && path.starts_with("/v2/server/find/") {
@@ -523,9 +518,7 @@ fn workshop_revision(
         return Ok(None);
     }
     let id = crate::workshop::item_id(&map[3..])?;
-    let revision=selected.get(&id).context("Choose and prepare this map's exact Steam revision in the updated launcher, then restart the game.")?;
-    crate::workshop::item_id(revision)?;
-    Ok(Some(revision.clone()))
+    Ok(Some(id))
 }
 pub fn forward_for(
     base: &str,
@@ -573,10 +566,20 @@ fn forward_request(
     let selected =
         backend::load(&backend::root().join(format!("native-workshop-{}.json", build.key())))
             .unwrap_or_default();
-    let revision = workshop_revision(build, &request_path, &body, &selected)?;
+    let revision = if let Some(id) = workshop_item(build, &request_path, &body)? {
+        Some(crate::workshop_revision::resolve(&id, &selected)?)
+    } else {
+        None
+    };
+    let revision_notice = revision
+        .as_ref()
+        .map(|r| format!("{}: revision {}.", r.source, r.manifest));
+    if let Some(message) = &revision_notice {
+        let _ = save_notice(base, build, message);
+    }
     let mut envelope = json!({"method":method,"path":request_path,"body":body});
     if let Some(revision) = revision {
-        envelope["workshopManifestId"] = json!(revision);
+        envelope["workshopManifestId"] = json!(revision.manifest);
     }
     let result = api(
         base,
@@ -596,6 +599,10 @@ fn forward_request(
             .as_str()
             .map(|m| format!("{m} {notice}"))
             .unwrap_or_else(|| notice.to_owned());
+        let message = revision_notice
+            .as_ref()
+            .map(|r| format!("{message} {r}"))
+            .unwrap_or(message);
         let _ = save_notice(base, build, &message);
     }
     let native = v.get("native").context("Native response missing.")?;
@@ -690,56 +697,32 @@ mod tests {
 mod workshop_revision_tests {
     use super::*;
     #[test]
-    fn forwards_exact_prepared_revision_only_for_matching_workshop_requests() {
-        let selected =
-            std::collections::BTreeMap::from([("1411741987".into(), "7518334559939523142".into())]);
+    fn forwards_any_ingame_workshop_id_without_a_launcher_selection_lock() {
         assert_eq!(
-            workshop_revision(
+            workshop_item(
                 Build::Update22,
-                "/v2/server/find/CUSTOM/UGC1411741987/Europe",
-                &json!({}),
-                &selected
+                "/v2/server/find/CUSTOM/UGC2711689367/Europe",
+                &json!({})
             )
             .unwrap()
             .as_deref(),
-            Some("7518334559939523142")
+            Some("2711689367")
         );
         assert_eq!(
-            workshop_revision(
+            workshop_item(
                 Build::Update28,
                 "/sessions/v1/create",
-                &json!({"map":"UGC1411741987"}),
-                &selected
+                &json!({"map":"UGC999"})
             )
             .unwrap()
             .as_deref(),
-            Some("7518334559939523142")
+            Some("999")
         );
         assert!(
-            workshop_revision(
+            workshop_item(
                 Build::Update28,
                 "/sessions/v1/create",
-                &json!({"map":"UGC999"}),
-                &selected
-            )
-            .is_err()
-        );
-        assert!(
-            workshop_revision(
-                Build::Update28,
-                "/sessions/v1/create",
-                &json!({"map":"sand"}),
-                &selected
-            )
-            .unwrap()
-            .is_none()
-        );
-        assert!(
-            workshop_revision(
-                Build::Update28,
-                "/sessions/v1/status",
-                &json!({}),
-                &selected
+                &json!({"map":"bunker"})
             )
             .unwrap()
             .is_none()
