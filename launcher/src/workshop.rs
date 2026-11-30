@@ -680,6 +680,101 @@ fn install_selected(
     let _ = fs::remove_dir_all(&stage);
     result
 }
+fn install_through_steam(
+    settings: &Settings,
+    build: Build,
+    map: &MapItem,
+    notice: &Sender<String>,
+) -> Result<PathBuf> {
+    let jobs = root().join("WorkshopJobs");
+    fs::create_dir_all(&jobs)?;
+    let output = jobs.join(format!("{}.json", uuid::Uuid::new_v4()));
+    let folder = settings.folder(build);
+    let _ = notice.send(format!("Installing {} through Steam…", map.title));
+    let mut child = hidden(
+        Command::new(std::env::current_exe()?)
+            .arg("--steam-workshop-install")
+            .arg(build.key())
+            .arg(&folder)
+            .arg(item_id(&map.id)?)
+            .arg(&output)
+            .current_dir(folder.join("Pavlov/Binaries/Win64"))
+            .env("SteamAppId", "555160")
+            .env("SteamGameId", "555160")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null()),
+    )
+    .spawn()
+    .context("Could not start Steam map setup.")?;
+    let start = Instant::now();
+    let mut previous = String::new();
+    let result = (|| -> Result<PathBuf> {
+        loop {
+            let status: Value = load(&output).unwrap_or(Value::Null);
+            let message = match status["state"].as_str() {
+                Some("subscribing") => format!("Subscribing to {} in Steam…", map.title),
+                Some("downloading") => {
+                    let total = status["total"].as_u64().unwrap_or(0);
+                    if total > 0 {
+                        format!(
+                            "Installing {} through Steam… {}%",
+                            map.title,
+                            status["downloaded"]
+                                .as_u64()
+                                .unwrap_or(0)
+                                .saturating_mul(100)
+                                .checked_div(total)
+                                .unwrap_or(0)
+                                .min(100)
+                        )
+                    } else {
+                        format!("Steam is preparing {}…", map.title)
+                    }
+                }
+                _ => String::new(),
+            };
+            if !message.is_empty() && message != previous {
+                let _ = notice.send(message.clone());
+                previous = message;
+            }
+            if let Some(exit) = child.try_wait()? {
+                // Read after exit too, so the final atomic result cannot be missed.
+                let final_status: Value = load(&output).unwrap_or(Value::Null);
+                ensure!(
+                    exit.success(),
+                    "{}",
+                    final_status["message"].as_str().unwrap_or(
+                        "Steam map setup stopped unexpectedly. Check Steam and try again."
+                    )
+                );
+                ensure!(
+                    final_status["state"] == "installed",
+                    "Steam did not finish installing this map."
+                );
+                let folder = PathBuf::from(
+                    final_status["folder"]
+                        .as_str()
+                        .context("Steam did not return an install folder.")?,
+                );
+                ensure!(
+                    folder.is_absolute() && folder.is_dir(),
+                    "Steam's map folder is unavailable."
+                );
+                return Ok(folder);
+            }
+            if start.elapsed() > Duration::from_secs(650) {
+                let _ = child.kill();
+                let _ = child.wait();
+                bail!("Steam's map setup timed out. Check its download queue and try Play again.");
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    })();
+    let _ = fs::remove_file(output);
+    result
+}
+
 pub fn activate(
     settings: &Settings,
     build: Build,
@@ -699,21 +794,11 @@ pub fn activate(
     }
     let mut ready = Vec::new();
     for (map, source) in plans {
-        let mut target = installed_target(&steam_libraries(), &map.id);
-        if target.is_none() {
-            let _ = notice.send(format!("Steam needs to install {} once. Click Subscribe in Steam; setup will continue automatically.", map.title));
-            open::that(format!("steam://url/CommunityFilePage/{}", item_id(&map.id)?))
-                .context("Could not open this map in Steam. Open its Steam page and subscribe, then try Play again.")?;
-            let start = Instant::now();
-            while start.elapsed() < Duration::from_secs(180) {
-                std::thread::sleep(Duration::from_secs(1));
-                target = installed_target(&steam_libraries(), &map.id);
-                if target.is_some() {
-                    break;
-                }
-            }
-        }
-        let target = target.with_context(|| format!("Steam hasn't finished installing {}. Subscribe on its Steam page and let the download finish, then choose Play.", map.title))?;
+        let target = if let Some(target) = installed_target(&steam_libraries(), &map.id) {
+            target
+        } else {
+            install_through_steam(settings, build, map, notice)?
+        };
         ready.push((map, source, target));
     }
     for (map, source, target) in ready {

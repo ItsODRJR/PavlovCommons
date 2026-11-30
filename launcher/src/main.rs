@@ -12,16 +12,57 @@ mod native_session_pilot;
 mod publishing;
 #[cfg(any(test, feature = "developer-tools"))]
 mod session_probe;
+mod steam_workshop;
 mod telemetry;
 mod udp_relay;
 mod workshop;
 
 fn main() -> eframe::Result {
-    if std::env::args().any(|v| v=="--native-lobby-check") {
-        let origin=std::env::args().last().unwrap_or_default();
+    let command: Vec<String> = std::env::args().collect();
+    if command
+        .get(1)
+        .is_some_and(|v| v == "--steam-workshop-install")
+    {
+        let attempt = (|| -> anyhow::Result<()> {
+            anyhow::ensure!(command.len() == 6, "Invalid Steam Workshop setup command");
+            let build = match command[2].as_str() {
+                "update22" => model::Build::Update22,
+                "update28" => model::Build::Update28,
+                _ => anyhow::bail!("Unsupported game build"),
+            };
+            steam_workshop::run(
+                build,
+                std::path::Path::new(&command[3]),
+                &command[4],
+                std::path::Path::new(&command[5]),
+            )
+        })();
+        if let Err(error) = attempt {
+            if command.len() == 6 {
+                let out = std::path::Path::new(&command[5]);
+                if out.parent() == Some(backend::root().join("WorkshopJobs").as_path()) {
+                    let _ = backend::save(
+                        out,
+                        &serde_json::json!({"state":"failed","message":error.to_string()}),
+                    );
+                }
+            }
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+
+    if std::env::args().any(|v| v == "--native-lobby-check") {
+        let origin = std::env::args().last().unwrap_or_default();
         match native_lobbies::check_community(&origin) {
-            Ok(v)=>println!("Native lobby HTTPS protocol: {}; region: {}",v["protocol"],v["region"]),
-            Err(_)=>{eprintln!("Native lobby HTTPS verification failed");std::process::exit(1);}
+            Ok(v) => println!(
+                "Native lobby HTTPS protocol: {}; region: {}",
+                v["protocol"], v["region"]
+            ),
+            Err(_) => {
+                eprintln!("Native lobby HTTPS verification failed");
+                std::process::exit(1);
+            }
         }
         return Ok(());
     }

@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-29",
+  "itemId": "1866011155",
+  "title": "Prisonbreak Minecart",
+  "clientBuild": "Update 22",
+  "clientManifest": "5248439082244650066",
+  "originalSteamSdkSha256": "f1eb582e607a1e43cdb1654bfb7cb29ad46f6728b3fb89a14f7727e0e8daab69",
+  "interface": "STEAMUGC_INTERFACE_VERSION013",
+  "result": "live-tested: DownloadItem completed successfully; Steam returned and registered the installed folder",
+  "callback": {
+    "name": "DownloadItemResult_t",
+    "appId": 555160,
+    "result": 1
+  },
+  "downloadBytes": 92883104,
+  "files": [
+    {
+      "name": "LinuxServer.pak",
+      "bytes": 53573799
+    },
+    {
+      "name": "metadata.json",
+      "bytes": 11
+    },
+    {
+      "name": "WindowsNoEditor.pak",
+      "bytes": 351519156
+    }
+  ],
+  "limits": [
+    "The user had already subscribed to this item. Automatic SubscribeItem is implemented but a new subscription was not live-tested.",
+    "This confirms Steam installation only. Applying the selected historical revision and loading it in-game require their own checks.",
+    "No SDK files, game files, anti-cheat components or Steam manifests were patched or redistributed."
+  ],
+  "documentation": "https://partner.steamgames.com/doc/api/ISteamUGC"
+}
