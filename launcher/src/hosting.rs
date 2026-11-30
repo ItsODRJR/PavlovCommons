@@ -65,7 +65,7 @@ pub fn create(
         mode: if rotation.is_empty() {
             "DM".into()
         } else {
-            "CUSTOM".into()
+            "TDM".into()
         },
         rotation,
         connection: ConnectionMode::Relay,
@@ -897,6 +897,7 @@ mod tests {
             vec![a.clone(), b.clone()],
         )
         .unwrap();
+        assert_eq!(old.mode, "TDM");
         sync_rotation(&old).unwrap();
         let paks = old.folder.join("Game/Pavlov/Content/Paks");
         fs::write(paks.join("pakchunk0-LinuxServer.pak"), "base game").unwrap();
@@ -1053,7 +1054,7 @@ mod tests {
         modern.build = Build::Update28;
         let modern_text = configuration(&modern);
         assert!(modern_text.contains("bEnabled=true"));
-        assert!(modern_text.contains("MapRotation=(MapId=\"UGC123\", GameMode=\"CUSTOM\")"));
+        assert!(modern_text.contains("MapRotation=(MapId=\"UGC123\", GameMode=\"TDM\")"));
         assert!(!text.contains("Password"));
         assert!(text.contains("bSecured=true"));
         assert!(supported_rotation(&h).is_ok());

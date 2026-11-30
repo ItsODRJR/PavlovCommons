@@ -64,7 +64,7 @@ impl HostEditor {
                 17822
             },
             capacity: 8,
-            mode: "CUSTOM".into(),
+            mode: "TDM".into(),
             connection: ConnectionMode::Relay,
             rotation: vec![],
             picker: false,
@@ -90,9 +90,6 @@ impl HostEditor {
             self.rotation[index] = map;
         } else {
             self.rotation.push(map);
-        }
-        if self.rotation.len() == 1 {
-            self.mode = "CUSTOM".into();
         }
         self.picker = false;
     }
@@ -2372,13 +2369,13 @@ impl Launcher {
                     ui.label("Game mode");
                     egui::ComboBox::from_id_salt("host-mode")
                         .selected_text(if draft.mode == "CUSTOM" {
-                            "Map default"
+                            "Custom game mode"
                         } else {
                             &draft.mode
                         })
                         .show_ui(ui, |ui| {
                             for (value, label) in [
-                                ("CUSTOM", "Map default"),
+                                ("CUSTOM", "Custom game mode"),
                                 ("DM", "Deathmatch"),
                                 ("TDM", "Team deathmatch"),
                                 ("SND", "Search and destroy"),
@@ -3134,5 +3131,31 @@ impl eframe::App for Launcher {
                         Page::Settings => self.settings_view(ui),
                     });
             });
+    }
+}
+
+#[cfg(test)]
+mod host_mode_tests {
+    use super::*;
+    #[test]
+    fn selecting_a_workshop_map_preserves_the_chosen_game_mode() {
+        let mut draft = HostEditor::new(Build::Update22);
+        assert_eq!(draft.mode, "TDM");
+        let map = HostMap {
+            id: "123".into(),
+            title: "Office".into(),
+            content_id: "456".into(),
+            folder: PathBuf::from("map"),
+        };
+        draft.add(map.clone());
+        assert_eq!(draft.mode, "TDM");
+        draft.rotation.clear();
+        draft.mode = "SND".into();
+        draft.add(map.clone());
+        assert_eq!(draft.mode, "SND");
+        draft.rotation.clear();
+        draft.mode = "CUSTOM".into();
+        draft.add(map);
+        assert_eq!(draft.mode, "CUSTOM");
     }
 }
