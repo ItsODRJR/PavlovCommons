@@ -297,7 +297,7 @@ pub struct Host {
 }
 impl Host {
     pub fn is_published(&self) -> bool {
-        self.listing_url.is_some() && self.listing_published.unwrap_or(true)
+        self.listing_url.is_some() && self.listing_published.unwrap_or(false)
     }
 }
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -340,7 +340,8 @@ mod tests {
     #[test]
     fn publication_state_survives_restart_without_losing_listing_identity() {
         let mut h:Host=serde_json::from_value(serde_json::json!({"id":"saved","name":"Saved server","build":"Update22","folder":"saved","port":17828,"capacity":8,"mode":"CUSTOM","rotation":[],"listing_url":"https://community.example/servers/stable"})).unwrap();
-        assert!(h.is_published());
+        // A remembered URL alone is not proof of a published listing.
+        assert!(!h.is_published());
         h.listing_published = Some(false);
         let restored: Host = serde_json::from_value(serde_json::to_value(&h).unwrap()).unwrap();
         assert!(!restored.is_published());
@@ -349,6 +350,26 @@ mod tests {
         assert!(h.is_published());
         h.listing_url = None;
         assert!(!h.is_published());
+    }
+    #[test]
+    fn new_relay_servers_stay_unpublished_across_restart() {
+        for build in Build::ALL {
+            let host = crate::hosting::create(
+                &Settings::default(),
+                "Private server",
+                build,
+                17828,
+                10,
+                vec![],
+            )
+            .unwrap();
+            let restored: Host =
+                serde_json::from_value(serde_json::to_value(host).unwrap()).unwrap();
+            assert_eq!(restored.connection, ConnectionMode::Relay);
+            assert_eq!(restored.listing_published, Some(false));
+            assert!(!restored.is_published());
+            assert!(restored.listing_url.is_none());
+        }
     }
     #[test]
     fn simple_status_never_promotes_unknown_or_stale_reports() {
