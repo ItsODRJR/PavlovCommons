@@ -12,10 +12,10 @@ use std::{
 };
 
 pub fn hosts() -> Vec<Host> {
-    load(&root().join("hosts.json")).unwrap_or_default()
+    load_recoverable(&root().join("hosts.json")).unwrap_or_default()
 }
 pub fn store(hosts: &[Host]) -> Result<()> {
-    save(&root().join("hosts.json"), &hosts)
+    save_recoverable(&root().join("hosts.json"), &hosts)
 }
 pub fn create(
     s: &Settings,

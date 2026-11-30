@@ -53,8 +53,32 @@ pub fn save<T: Serialize>(p: &Path, v: &T) -> Result<()> {
     }
     Ok(())
 }
+/// Keep one last valid configuration, without copying authentication stores.
+pub fn save_recoverable<T: Serialize>(p: &Path, v: &T) -> Result<()> {
+    let next = serde_json::to_value(v)?;
+    if let Ok(previous) = load::<Value>(p) {
+        if previous == next {
+            return Ok(());
+        }
+        save(&p.with_extension("backup.json"), &previous)?;
+    }
+    save(p, v)
+}
+pub fn load_recoverable<T: DeserializeOwned>(p: &Path) -> Result<T> {
+    match load(p) {
+        Ok(value) => Ok(value),
+        Err(primary) => {
+            let backup = p.with_extension("backup.json");
+            let raw: Value = load(&backup).map_err(|_| primary)?;
+            let value = serde_json::from_value(raw.clone())?;
+            // Recover the working file too; an unrelated future save cannot replace the good backup with corrupt data.
+            save(p, &raw)?;
+            Ok(value)
+        }
+    }
+}
 pub fn settings() -> Settings {
-    if let Ok(mut s) = load::<Settings>(&root().join("settings.json")) {
+    if let Ok(mut s) = load_recoverable::<Settings>(&root().join("settings.json")) {
         if s.migrate_default_community() {
             let _ = save(&root().join("settings.json"), &s);
         }
@@ -83,7 +107,7 @@ pub fn http() -> Result<reqwest::blocking::Client> {
     Ok(reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(25))
         .redirect(reqwest::redirect::Policy::none())
-        .user_agent("PavlovCommons/0.4 community launcher")
+        .user_agent(concat!("PavlovCommons/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
 pub fn url(value: &str) -> Result<reqwest::Url> {
@@ -402,6 +426,10 @@ pub fn check_install_location(s: &Settings, build: Build, destination: &Path) ->
     Ok(())
 }
 pub fn install_build(s: &Settings, b: Build, notice: &Sender<String>) -> Result<PathBuf> {
+    ensure!(
+        !running("Pavlov-Win64-Shipping.exe") && !running("Pavlov-Community-Probe-b1c818da.exe"),
+        "Close Pavlov before installing or repairing a build."
+    );
     let destination = s.folder(b);
     check_install_location(s, b, &destination)?;
     download(
@@ -607,6 +635,7 @@ pub fn launch(
         );
         exe = target;
     }
+    crate::tasks::check()?;
     open::that("steam://rungameid/250820")?;
     Command::new(exe)
         .current_dir(bin(&folder))
@@ -650,6 +679,7 @@ pub fn servers(s: &Settings) -> Result<Vec<Server>> {
                             id: m["id"].as_str()?.into(),
                             title: m["title"].as_str()?.into(),
                             mode: m["mode"].as_str().unwrap_or("Unknown").into(),
+                            content_id: m["contentId"].as_str().map(String::from),
                         })
                     })
                     .collect(),
@@ -658,6 +688,12 @@ pub fn servers(s: &Settings) -> Result<Vec<Server>> {
                     .as_str()
                     .filter(|id| id.len() == 17 && id.bytes().all(|c| c.is_ascii_digit()))
                     .map(String::from),
+                connection_mode: r["connectionMode"].as_str().unwrap_or("direct").into(),
+                reachability: r["reachability"]["status"]
+                    .as_str()
+                    .unwrap_or("unverified")
+                    .into(),
+                join_status: r["join"]["status"].as_str().unwrap_or("unverified").into(),
                 name: r["name"].as_str().unwrap_or("Community server").into(),
                 build: r["requiredBuild"]
                     .as_str()
@@ -818,5 +854,17 @@ mod tests {
         assert!(url("http://example.com").is_err());
         assert!(url("https://user:secret@example.com").is_err());
         assert!(url("http://127.0.0.1:3111").is_ok());
+    }
+    #[test]
+    fn recoverable_settings_keep_the_last_valid_save() {
+        let dir = std::env::temp_dir().join(format!("commons-settings-{}", uuid::Uuid::new_v4()));
+        let p = dir.join("settings.json");
+        save_recoverable(&p, &json!({"build":"22"})).unwrap();
+        save_recoverable(&p, &json!({"build":"28"})).unwrap();
+        fs::write(&p, b"interrupted json {").unwrap();
+        let recovered: Value = load_recoverable(&p).unwrap();
+        assert_eq!(recovered["build"], "22");
+        assert_eq!(load::<Value>(&p).unwrap(), recovered);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

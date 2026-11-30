@@ -8,9 +8,9 @@ A community launcher for classic **Pavlov PCVR Update 28** and **Update 22**. In
 
 [**Download the Windows app**](https://github.com/ItsODRJR/PavlovCommons/releases)
 
-1. Extract the entire ZIP and open **PavlovCommons.exe**. Keep the included folders beside it.
+1. Extract the entire ZIP and open **PavlovCommons.exe**. Choose **Install launcher** for a permanent shortcut, or keep it portable.
 2. Choose Update 28 (recommended) or Update 22 (classic), then install or select your existing build.
-3. Browse maps and servers for that build. Pavlov Commons is selected as the default community.
+3. Choose a server and **Prepare & play**, or browse maps for that build. Pavlov Commons is the default community.
 
 You need to own Pavlov on Steam and have SteamVR and a compatible headset. The Windows app is currently unsigned. Games and maps download through Steam.
 

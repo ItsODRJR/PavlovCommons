@@ -24,7 +24,8 @@ enum Event {
     Installed(Build, PathBuf),
     Maps(workshop::SearchPage),
     Map(MapItem),
-    Servers(Vec<Server>),
+    Servers(String, Vec<Server>),
+    ServersError(String, String),
     Done(String),
     Error(String),
     MapMetadata(MapItem),
@@ -32,6 +33,10 @@ enum Event {
     MapFailure(String, String),
     Preview(String, egui::ColorImage),
     PreviewFailure(String),
+    Prepared(Box<crate::flow::Prepared>),
+    LauncherInstalled(PathBuf),
+    Release(Option<crate::updates::Release>, String),
+    UpdateReady,
 }
 #[derive(Clone)]
 struct HostEditor {
@@ -127,6 +132,7 @@ pub struct Launcher {
     previews: BTreeMap<String, egui::TextureHandle>,
     preview_requested: BTreeSet<String>,
     preview_errors: BTreeSet<String>,
+    server_error: Option<String>,
     server_filter: String,
     server_all_builds: bool,
     server_online_only: bool,
@@ -135,6 +141,18 @@ pub struct Launcher {
     install_build: Option<Build>,
     install_path: PathBuf,
     install_error: Option<String>,
+    cancel_task: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    retry_action: Option<crate::flow::Action>,
+    prepare_server: Option<Server>,
+    preferences: crate::flow::Preferences,
+    favorites_only: bool,
+    launcher_install_dialog: bool,
+    launcher_path: PathBuf,
+    update_release: Option<crate::updates::Release>,
+    update_message: String,
+    checking_updates: bool,
+    update_ready: bool,
+    server_metadata_requested: BTreeSet<String>,
 }
 impl Launcher {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -201,7 +219,8 @@ impl Launcher {
             results: vec![],
             selected_map: None,
             version: None,
-            selections: api::load(&api::root().join("selections.json")).unwrap_or_default(),
+            selections: api::load_recoverable(&api::root().join("selections.json"))
+                .unwrap_or_default(),
             servers: vec![],
             hosts: hosting::hosts(),
             query: String::new(),
@@ -230,6 +249,7 @@ impl Launcher {
             previews: BTreeMap::new(),
             preview_requested: BTreeSet::new(),
             preview_errors: BTreeSet::new(),
+            server_error: None,
             server_filter: String::new(),
             server_all_builds: false,
             server_online_only: false,
@@ -238,22 +258,56 @@ impl Launcher {
             install_build: None,
             install_path: PathBuf::new(),
             install_error: None,
+            cancel_task: None,
+            retry_action: api::load(&api::root().join("pending-action.json")).ok(),
+            prepare_server: None,
+            preferences: api::load_recoverable(&api::root().join("preferences.json"))
+                .unwrap_or_default(),
+            favorites_only: false,
+            launcher_install_dialog: !api::settings().install_prompt_seen
+                && api::settings().managed_root.is_none(),
+            launcher_path: crate::updates::default_root(),
+            update_release: None,
+            update_message: String::new(),
+            checking_updates: false,
+            update_ready: false,
+            server_metadata_requested: BTreeSet::new(),
         };
         app.refresh_servers();
+        app.check_updates();
         app
     }
     fn persist(&self) {
-        let _ = api::save(&api::root().join("settings.json"), &self.settings);
-        let _ = api::save(&api::root().join("maps.json"), &self.maps);
-        let _ = api::save(&api::root().join("selections.json"), &self.selections);
+        let _ = api::save_recoverable(&api::root().join("preferences.json"), &self.preferences);
+        let _ = api::save_recoverable(&api::root().join("settings.json"), &self.settings);
+        let _ = api::save_recoverable(&api::root().join("maps.json"), &self.maps);
+        let _ = api::save_recoverable(&api::root().join("selections.json"), &self.selections);
     }
     fn job<F>(&mut self, message: &str, f: F)
+    where
+        F: FnOnce(Sender<String>) -> anyhow::Result<Event> + Send + 'static,
+    {
+        self.start_job(None, message, f);
+    }
+    fn action_job<F>(&mut self, action: crate::flow::Action, message: &str, f: F)
+    where
+        F: FnOnce(Sender<String>) -> anyhow::Result<Event> + Send + 'static,
+    {
+        self.start_job(Some(action), message, f);
+    }
+    fn start_job<F>(&mut self, action: Option<crate::flow::Action>, message: &str, f: F)
     where
         F: FnOnce(Sender<String>) -> anyhow::Result<Event> + Send + 'static,
     {
         if self.busy {
             return;
         }
+        self.retry_action = action.clone();
+        if let Some(action) = action {
+            let _ = api::save(&api::root().join("pending-action.json"), &action);
+        }
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.cancel_task = Some(cancel.clone());
         self.busy = true;
         self.error = false;
         self.status = message.into();
@@ -261,6 +315,7 @@ impl Launcher {
         let notices = self.notice_send.clone();
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
+            crate::tasks::attach(cancel);
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(notices)));
             let e = match result {
                 Ok(Ok(e)) => e,
@@ -279,10 +334,12 @@ impl Launcher {
         let tx = self.send.clone();
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
-            if let Ok(servers) = api::servers(&s) {
-                let _ = tx.send(Event::Servers(servers));
-                ctx.request_repaint();
-            }
+            let result = match api::servers(&s) {
+                Ok(servers) => Event::Servers(s.directory, servers),
+                Err(e) => Event::ServersError(s.directory, e.to_string()),
+            };
+            let _ = tx.send(result);
+            ctx.request_repaint();
         });
     }
     fn receive(&mut self) {
@@ -292,16 +349,53 @@ impl Launcher {
         while let Ok(e) = self.events.try_recv() {
             if !matches!(
                 &e,
-                Event::Servers(_)
+                Event::Servers(_, _)
+                    | Event::ServersError(_, _)
                     | Event::MapMetadata(_)
                     | Event::MapHistory(_)
                     | Event::MapFailure(_, _)
                     | Event::Preview(_, _)
                     | Event::PreviewFailure(_)
+                    | Event::Release(_, _)
             ) {
                 self.busy = false;
+                self.cancel_task = None;
+                if !matches!(&e, Event::Error(_)) {
+                    self.retry_action = None;
+                    let _ = std::fs::remove_file(api::root().join("pending-action.json"));
+                }
             }
             match e {
+                Event::Prepared(result) => {
+                    self.settings.selected = result.build;
+                    self.maps = result.maps;
+                    self.preferences.remember(
+                        &self.settings.directory,
+                        &result.server,
+                        result.build,
+                    );
+                    self.status = format!(
+                        "Game ready for {}. In Pavlov, open Community Servers and select it.",
+                        result.server.name
+                    );
+                    self.page = Page::Library;
+                }
+                Event::LauncherInstalled(root) => {
+                    self.settings.managed_root = Some(root);
+                    self.settings.install_prompt_seen = true;
+                    self.status =
+                        "Launcher installed. Use the Pavlov Commons shortcut from now on.".into();
+                }
+                Event::Release(release, message) => {
+                    self.checking_updates = false;
+                    self.update_release = release;
+                    self.update_message = message;
+                    continue;
+                }
+                Event::UpdateReady => {
+                    self.update_ready = true;
+                    self.status = "Update ready. Restart the launcher when ready.".into();
+                }
                 Event::Installed(b, p) => {
                     self.settings.folders.insert(b.key().into(), p);
                     self.status = format!("{} is ready. Choose Play when you are.", b.title());
@@ -405,7 +499,17 @@ impl Launcher {
                     self.preview_errors.insert(url);
                     continue;
                 }
-                Event::Servers(s) => {
+                Event::ServersError(community, message) => {
+                    if community == self.settings.directory {
+                        self.server_error = Some(message);
+                    }
+                    continue;
+                }
+                Event::Servers(community, s) => {
+                    if community != self.settings.directory {
+                        continue;
+                    }
+                    self.server_error = None;
                     self.servers = s;
                     // Reconcile legacy profiles and externally unpublished listings
                     // with the successful public directory snapshot, not URL presence.
@@ -432,6 +536,7 @@ impl Launcher {
                     self.hosts = hosting::hosts();
                 }
                 Event::Error(s) => {
+                    self.maps = workshop::library();
                     self.publish_cancel = None;
                     self.lobby_signin_cancel = None;
                     self.error = true;
@@ -504,18 +609,24 @@ impl Launcher {
             self.settings
                 .folders
                 .insert(build.key().into(), self.install_path.clone());
-            if let Err(error) = api::save(&api::root().join("settings.json"), &self.settings) {
+            if let Err(error) =
+                api::save_recoverable(&api::root().join("settings.json"), &self.settings)
+            {
                 self.install_error = Some(format!("Could not save this location: {error}"));
                 return;
             }
             self.install_build = None;
             let settings = self.settings.clone();
-            self.job("Preparing your installation…", move |notice| {
-                Ok(Event::Installed(
-                    build,
-                    api::install_build(&settings, build, &notice)?,
-                ))
-            });
+            self.action_job(
+                crate::flow::Action::Install(build),
+                "Preparing your installation…",
+                move |notice| {
+                    Ok(Event::Installed(
+                        build,
+                        api::install_build(&settings, build, &notice)?,
+                    ))
+                },
+            );
         }
     }
     fn play(&mut self) {
@@ -523,12 +634,162 @@ impl Launcher {
         let b = s.selected;
         let maps = self.maps.clone();
         let selection = self.selections.get(b.key()).cloned().unwrap_or_default();
-        self.job("Getting your game ready…", move |notice| {
-            api::launch(&s, b, &maps, &selection, &notice)?;
-            Ok(Event::Done(
-                "Game launched. Open Play Online and enable Community Servers.".into(),
-            ))
+        self.action_job(
+            crate::flow::Action::Play(b),
+            "Getting your game ready…",
+            move |notice| {
+                api::launch(&s, b, &maps, &selection, &notice)?;
+                Ok(Event::Done(
+                    "Game launched. Open Play Online and enable Community Servers.".into(),
+                ))
+            },
+        );
+    }
+    fn check_updates(&mut self) {
+        if self.checking_updates {
+            return;
+        }
+        self.checking_updates = true;
+        let tx = self.send.clone();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let (release, message) = match crate::updates::check() {
+                Ok(Some(r)) => {
+                    let m = format!("Version {} is available.", r.version);
+                    (Some(r), m)
+                }
+                Ok(None) => (None, "No newer published release is available.".into()),
+                Err(e) => (None, format!("Could not check for updates: {e}")),
+            };
+            let _ = tx.send(Event::Release(release, message));
+            ctx.request_repaint();
         });
+    }
+    fn retry(&mut self) {
+        if let Some(action) = self.retry_action.clone() {
+            match action {
+                crate::flow::Action::Play(b) => {
+                    self.settings.selected = b;
+                    self.play();
+                }
+                crate::flow::Action::Install(b) | crate::flow::Action::Repair(b) => {
+                    self.repair(b);
+                }
+                crate::flow::Action::Prepare(server) => {
+                    self.prepare_server = Some(server);
+                }
+                crate::flow::Action::Map(m, v) => {
+                    let settings = self.settings.clone();
+                    let target = m.clone();
+                    let version = v.clone();
+                    self.action_job(
+                        crate::flow::Action::Map(m, v),
+                        "Resuming map download…",
+                        move |notice| {
+                            Ok(Event::Map(workshop::download_map(
+                                &settings, &target, &version, &notice,
+                            )?))
+                        },
+                    );
+                }
+                crate::flow::Action::Lobby(b) => {
+                    self.settings.selected = b;
+                    self.create_lobby();
+                }
+            }
+        }
+    }
+    fn begin_prepare(&mut self, server: Server) {
+        let settings = self.settings.clone();
+        let target = server.clone();
+        self.action_job(
+            crate::flow::Action::Prepare(server),
+            "Checking server requirements…",
+            move |notice| {
+                Ok(Event::Prepared(Box::new(crate::flow::prepare(
+                    &settings, &target, &notice,
+                )?)))
+            },
+        );
+    }
+    fn repair(&mut self, b: Build) {
+        let settings = self.settings.clone();
+        self.action_job(
+            crate::flow::Action::Repair(b),
+            "Repairing game files through Steam…",
+            move |notice| {
+                Ok(Event::Installed(
+                    b,
+                    api::install_build(&settings, b, &notice)?,
+                ))
+            },
+        );
+    }
+    fn create_lobby(&mut self) {
+        let settings = self.settings.clone();
+        let build = settings.selected;
+        let maps = self.maps.clone();
+        let selection = self
+            .selections
+            .get(build.key())
+            .cloned()
+            .unwrap_or_default();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.lobby_signin_cancel = Some(cancel.clone());
+        self.action_job(crate::flow::Action::Lobby(build),"Preparing a temporary lobby…",move|notice|{
+            let config=crate::native_lobbies::check_community(&settings.directory)?;
+            anyhow::ensure!(config["builds"][build.key()]["availableWorkers"].as_u64().unwrap_or(0)>0,"No temporary server is available for this build. Try a community server or another build.");
+            if !crate::native_lobbies::has_account(&settings.directory){crate::native_lobbies::sign_in(&settings.directory,build,&notice,&cancel)?;}
+            crate::tasks::check()?;api::launch(&settings,build,&maps,&selection,&notice)?;
+            Ok(Event::Done("In Pavlov, choose Create Lobby, select a map and mode, then Start. The match uses an available community worker.".into()))
+        });
+    }
+    fn workflow_dialogs(&mut self, ctx: &egui::Context) {
+        if self.launcher_install_dialog {
+            let mut install = false;
+            let mut portable = false;
+            egui::Modal::new(egui::Id::new("install-launcher")).show(ctx,|ui|{
+                ui.set_width(410.);ui.heading("Install Pavlov Commons");ui.label("Keep one shortcut and update the launcher here. Your game builds, maps and settings are kept.");
+                ui.horizontal_wrapped(|ui|{ui.label(self.launcher_path.display().to_string());if ui.button("Choose folder…").clicked(){if let Some(folder)=rfd::FileDialog::new().pick_folder(){self.launcher_path=folder.join("PavlovCommons");}}});
+                ui.horizontal(|ui|{if ui.add_enabled(!self.busy,egui::Button::new("Install launcher")).clicked(){install=true;}
+                if ui.button("Keep portable").clicked(){portable=true;}});
+            });
+            if portable {
+                self.settings.install_prompt_seen = true;
+                self.launcher_install_dialog = false;
+                self.persist();
+            }
+            if install {
+                let root = self.launcher_path.clone();
+                self.launcher_install_dialog = false;
+                self.job("Installing the launcher…", move |notice| {
+                    crate::updates::install_current(&root, &notice)?;
+                    Ok(Event::LauncherInstalled(root))
+                });
+            }
+        }
+        if let Some(server) = self.prepare_server.clone() {
+            let mut start = false;
+            let mut close = false;
+            egui::Modal::new(egui::Id::new("prepare-server")).show(ctx,|ui|{
+                ui.set_width(420.);ui.heading(&server.name);
+                match crate::flow::plan(&server){Ok(plan)=>{
+                    ui.label(format!("{} · {} required Workshop {}",plan.build.title(),plan.maps.len(),if plan.maps.len()==1{"map"}else{"maps"}));
+                    if !api::installed(&self.settings,plan.build){ui.label("The required game build will be installed through Steam.");}
+                    for map in &plan.maps{ui.label(format!("{} — host-selected revision",map.title));}
+                    ui.label("Maps are prepared exactly as listed by the host. Compatibility is not automatically verified.");
+                    ui.label("After launch, select this server in Pavlov's Community Servers tab.");
+                    if ui.add_enabled(!self.busy&&server.online&&server.fresh(),egui::Button::new("Prepare & play")).clicked(){start=true;}
+                },Err(e)=>{ui.label(e.to_string());}}
+                if ui.button("Cancel").clicked(){close=true;}
+            });
+            if close || start {
+                self.prepare_server = None;
+            }
+            if start {
+                self.begin_prepare(server);
+            }
+        }
     }
     fn cache_map(&mut self, map: MapItem) {
         self.ensure_preview(&map);
@@ -735,6 +996,13 @@ impl Launcher {
                                 self.install();
                             }
                         }
+                        if installed
+                            && ui
+                                .add_enabled(!self.busy, egui::Button::new("Repair"))
+                                .clicked()
+                        {
+                            self.repair(b);
+                        }
                         if ui
                             .add_enabled(!self.busy, egui::Button::new("Import…"))
                             .clicked()
@@ -793,82 +1061,101 @@ impl Launcher {
             });
     }
     fn library_view(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.strong("Game library");
+        let build = self.settings.selected;
+        ui.heading("Ready to play");
+        ui.label(
+            RichText::new(format!(
+                "{} · {}",
+                build.title(),
+                population(&self.servers, build)
+            ))
+            .color(MUTED),
+        );
+        ui.add_space(10.);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                if crate::native_lobbies::has_account(&self.settings.directory) {
+                    "Steam signed in"
+                } else {
+                    "Steam sign-in required for temporary lobbies"
+                },
+            );
+            if ui.small_button("Account").clicked() {
+                self.page = Page::Settings;
+            }
         });
-        ui.add_space(8.);
-        for b in Build::ALL {
-            let selected = self.settings.selected == b;
-            let (rect, response) =
-                ui.allocate_exact_size(Vec2::new(ui.available_width(), 58.), egui::Sense::click());
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, b.title())
-            });
-            if selected {
-                ui.painter()
-                    .rect_filled(rect, 0, Color32::from_rgb(34, 61, 79));
-            } else if response.hovered() {
-                ui.painter()
-                    .rect_filled(rect, 0, Color32::from_rgb(29, 43, 58));
+        let maps = self
+            .selections
+            .get(build.key())
+            .map(|m| m.len())
+            .unwrap_or(0);
+        ui.label(format!("{maps} map versions selected for this build"));
+        ui.add_space(14.);
+        ui.horizontal_wrapped(|ui| {
+            if Self::primary(ui, "Browse servers").clicked() {
+                self.page = Page::Servers;
             }
-            ui.painter().line_segment(
-                [rect.left_bottom(), rect.right_bottom()],
-                egui::Stroke::new(1_f32, Color32::from_rgb(45, 59, 76)),
-            );
-            let icon =
-                egui::Rect::from_min_size(rect.left_top() + Vec2::new(10., 11.), Vec2::splat(36.));
-            ui.painter().rect_filled(
-                icon,
-                1,
-                if b == Build::Update28 {
-                    Color32::from_rgb(46, 113, 132)
-                } else {
-                    Color32::from_rgb(88, 91, 142)
-                },
-            );
-            ui.painter().text(
-                icon.center(),
-                egui::Align2::CENTER_CENTER,
-                if b == Build::Update28 { "28" } else { "22" },
-                egui::FontId::proportional(20.),
-                INK,
-            );
-            ui.painter().text(
-                rect.left_top() + Vec2::new(58., 18.),
-                egui::Align2::LEFT_CENTER,
-                b.title(),
-                egui::FontId::proportional(14.),
-                INK,
-            );
-            ui.painter().text(
-                rect.left_top() + Vec2::new(58., 39.),
-                egui::Align2::LEFT_CENTER,
-                b.subtitle(),
-                egui::FontId::proportional(11.),
-                MUTED,
-            );
-            ui.painter().text(
-                rect.right_center() - Vec2::new(12., 0.),
-                egui::Align2::RIGHT_CENTER,
-                if api::installed(&self.settings, b) {
-                    "Installed"
-                } else {
-                    "Available from Steam"
-                },
-                egui::FontId::proportional(12.),
-                MUTED,
-            );
-            if response.clicked() {
-                self.choose_build(b);
+            if ui
+                .add_enabled(
+                    !self.busy && api::installed(&self.settings, build),
+                    egui::Button::new("Create temporary lobby"),
+                )
+                .clicked()
+            {
+                self.create_lobby();
             }
-            if response.double_clicked() && !self.busy {
-                self.choose_build(b);
-                if api::installed(&self.settings, b) {
-                    self.play();
-                } else {
-                    self.install();
+            if ui.button("Host a persistent server").clicked() {
+                self.page = Page::Host;
+            }
+        });
+        ui.label(RichText::new("Temporary matches use available community workers. Persistent servers run on your own host.").small().color(MUTED));
+        if self.retry_action.is_some() && !self.busy {
+            ui.add_space(12.);
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label("An unfinished task can be resumed.");
+                if ui.button("Resume").clicked() {
+                    self.retry();
                 }
-            }
+                if ui.button("Dismiss").clicked() {
+                    self.retry_action = None;
+                    let _ = std::fs::remove_file(api::root().join("pending-action.json"));
+                }
+            });
+        }
+        if let Some(notice) = crate::native_lobbies::last_notice(&self.settings.directory, build) {
+            ui.add_space(10.);
+            ui.label(RichText::new(format!("Last lobby response: {notice}")).color(MUTED));
+        }
+        ui.add_space(18.);
+        ui.separator();
+        ui.strong("Recent servers");
+        let recent = self.preferences.recent.clone();
+        let mut any = false;
+        for entry in recent
+            .iter()
+            .filter(|r| r.community == self.settings.directory)
+            .take(5)
+        {
+            any = true;
+            let server = self.servers.iter().find(|v| v.id == entry.id).cloned();
+            ui.horizontal(|ui| {
+                ui.label(&entry.name);
+                ui.label(RichText::new(entry.build.title()).color(MUTED));
+                if let Some(server) = server {
+                    if ui
+                        .add_enabled(!self.busy, egui::Button::new("Prepare & play"))
+                        .clicked()
+                    {
+                        self.prepare_server = Some(server);
+                    }
+                } else {
+                    ui.label(RichText::new("Not currently listed").color(MUTED));
+                }
+            });
+        }
+        if !any {
+            ui.label(RichText::new("Servers you prepare will appear here.").color(MUTED));
         }
     }
     fn stamp(time: Option<i64>) -> String {
@@ -1054,9 +1341,11 @@ impl Launcher {
             {
                 let s = self.settings.clone();
                 let m = map.clone();
-                self.job("Downloading map…", move |n| {
-                    Ok(Event::Map(workshop::download_map(&s, &m, &v, &n)?))
-                });
+                self.action_job(
+                    crate::flow::Action::Map(m.clone(), v.clone()),
+                    "Downloading map…",
+                    move |n| Ok(Event::Map(workshop::download_map(&s, &m, &v, &n)?)),
+                );
             }
         }
         if self.host_editor.is_some() {
@@ -1339,14 +1628,89 @@ impl Launcher {
             })
             .unwrap_or_else(|| "Not reported".into())
     }
+    fn map_name(s: &Server) -> &str {
+        let current = s.current_map.as_deref().unwrap_or("Not reported");
+        let id = current.strip_prefix("UGC").unwrap_or(current);
+        s.rotation
+            .iter()
+            .find(|m| m.id == id && !m.title.is_empty())
+            .map(|m| m.title.as_str())
+            .unwrap_or(current)
+    }
+    fn server_map_preview(&mut self, ui: &mut egui::Ui, s: &Server) {
+        let id = s
+            .current_map
+            .as_deref()
+            .and_then(|v| v.strip_prefix("UGC"))
+            .or_else(|| s.rotation.first().map(|m| m.id.as_str()));
+        let Some(id) = id else {
+            return;
+        };
+        if let Some(map) = self
+            .maps
+            .iter()
+            .find(|m| m.id == id)
+            .cloned()
+            .filter(|m| m.preview_url.is_some())
+        {
+            self.ensure_preview(&map);
+            if let Some(texture) = map.preview_url.as_ref().and_then(|u| self.previews.get(u)) {
+                ui.add(
+                    egui::Image::new((texture.id(), texture.size_vec2()))
+                        .max_size(Vec2::new(ui.available_width(), 150.)),
+                );
+                ui.label(
+                    RichText::new("Current Steam preview; older revisions may differ.")
+                        .small()
+                        .color(MUTED),
+                );
+            }
+        } else if self.server_metadata_requested.insert(id.to_owned()) {
+            let id = id.to_owned();
+            let tx = self.send.clone();
+            let ctx = self.ctx.clone();
+            std::thread::spawn(move || {
+                if let Ok(map) = workshop::metadata(&id) {
+                    let _ = tx.send(Event::MapMetadata(map));
+                    ctx.request_repaint();
+                }
+            });
+        }
+    }
     fn server_details(&mut self, ui: &mut egui::Ui, s: &Server) {
         ui.label(RichText::new(&s.name).size(17.).strong());
         ui.add_space(8.);
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    !self.busy && s.fresh() && s.online,
+                    egui::Button::new("Prepare & play"),
+                )
+                .clicked()
+            {
+                self.prepare_server = Some(s.clone());
+            }
+            let favorite = self.preferences.favorite(&self.settings.directory, &s.id);
+            if ui
+                .button(if favorite {
+                    "Remove favorite"
+                } else {
+                    "Favorite"
+                })
+                .clicked()
+            {
+                self.preferences.toggle(&self.settings.directory, &s.id);
+                self.persist();
+            }
+        });
+        self.server_map_preview(ui, s);
         ui.label(RichText::new("How to join").small().color(ACCENT));
         if let Some(instructions) = &s.join_instructions {
             ui.label(instructions);
         } else {
-            ui.label("No join instructions yet.");
+            ui.label(
+                "Join method unverified. Preparing files does not confirm an outside connection.",
+            );
         }
         ui.horizontal(|ui| {
             if ui.button("Server page").clicked() {
@@ -1376,7 +1740,43 @@ impl Launcher {
             });
         }
         Self::pair(ui, "Game build", &Self::server_game(s));
-        Self::pair(ui, "Status", s.status_label());
+        Self::pair(ui, "Game status", s.status_label());
+        Self::pair(
+            ui,
+            "Host reporting",
+            if s.fresh() {
+                "Recent report"
+            } else {
+                "No recent report"
+            },
+        );
+        Self::pair(
+            ui,
+            "Connection",
+            if s.connection_mode.is_empty() {
+                "Not reported"
+            } else {
+                &s.connection_mode
+            },
+        );
+        Self::pair(
+            ui,
+            "Outside reachability",
+            if s.reachability.is_empty() {
+                "Not tested"
+            } else {
+                &s.reachability
+            },
+        );
+        Self::pair(
+            ui,
+            "Join compatibility",
+            if s.join_status.is_empty() {
+                "Unverified"
+            } else {
+                &s.join_status
+            },
+        );
         Self::pair(
             ui,
             "Players",
@@ -1420,11 +1820,7 @@ impl Launcher {
                 },
             );
         });
-        Self::pair(
-            ui,
-            "Current map",
-            s.current_map.as_deref().unwrap_or("Not reported"),
-        );
+        Self::pair(ui, "Current map", Self::map_name(s));
         ui.add_space(10.);
         ui.separator();
         ui.label(RichText::new("Map rotation").small().color(ACCENT));
@@ -1454,6 +1850,17 @@ impl Launcher {
         }
     }
     fn servers_view(&mut self, ui: &mut egui::Ui) {
+        if let Some(error) = self.server_error.clone() {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(
+                    Color32::from_rgb(240, 170, 100),
+                    format!("Directory unavailable: {error}"),
+                );
+                if ui.button("Try again").clicked() {
+                    self.refresh_servers();
+                }
+            });
+        }
         ui.horizontal(|ui| {
             ui.label(RichText::new("Community servers").size(17.).strong());
             if !self.server_all_builds {
@@ -1481,6 +1888,7 @@ impl Launcher {
             );
             ui.checkbox(&mut self.server_all_builds, "All builds");
             ui.checkbox(&mut self.server_online_only, "Online only");
+            ui.checkbox(&mut self.favorites_only, "Favorites");
             egui::ComboBox::from_id_salt("server-order")
                 .width(85.)
                 .selected_text(["Name", "Players", "Status"][self.server_sort as usize])
@@ -1497,6 +1905,8 @@ impl Launcher {
             .filter(|s| {
                 (self.server_all_builds || s.matches(self.settings.selected))
                     && (!self.server_online_only || (s.fresh() && s.online))
+                    && (!self.favorites_only
+                        || self.preferences.favorite(&self.settings.directory, &s.id))
                     && (query.is_empty()
                         || s.name.to_lowercase().contains(&query)
                         || s.current_map
@@ -1562,11 +1972,11 @@ impl Launcher {
             }
             return;
         }
-        let wide = ui.available_width() > 1180.;
+        let wide = ui.available_width() > 860.;
         let height =
             (ui.ctx().viewport_rect().bottom() - ui.cursor().top() - 38.).clamp(230., 1200.);
         let width = ui.available_width();
-        let detail_width = if wide { 330. } else { 0. };
+        let detail_width = if wide { 300. } else { 0. };
         let table_width = if wide {
             width - detail_width - 15.
         } else {
@@ -1616,17 +2026,26 @@ impl Launcher {
                                 row.set_selected(Some(&s.id) == self.selected_server.as_ref());
                                 row.col(|ui| {
                                     ui.add(
-                                        egui::Label::new(RichText::new(&s.name).strong())
-                                            .truncate(),
-                                    );
-                                });
-                                row.col(|ui| {
-                                    ui.add(
                                         egui::Label::new(
-                                            s.current_map.as_deref().unwrap_or("Not reported"),
+                                            RichText::new(format!(
+                                                "{}{}",
+                                                if self
+                                                    .preferences
+                                                    .favorite(&self.settings.directory, &s.id)
+                                                {
+                                                    "* "
+                                                } else {
+                                                    ""
+                                                },
+                                                s.name
+                                            ))
+                                            .strong(),
                                         )
                                         .truncate(),
                                     );
+                                });
+                                row.col(|ui| {
+                                    ui.add(egui::Label::new(Self::map_name(s)).truncate());
                                 });
                                 row.col(|ui| {
                                     ui.label(
@@ -2185,6 +2604,98 @@ impl Launcher {
     fn settings_view(&mut self, ui: &mut egui::Ui) {
         Self::title(ui, "Settings", "");
         Self::card().show(ui, |ui| {
+            ui.strong(format!("Launcher {}", env!("CARGO_PKG_VERSION")));
+            if let Some(root) = self.settings.managed_root.clone() {
+                ui.label(
+                    RichText::new(root.display().to_string())
+                        .small()
+                        .color(MUTED),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Open launcher folder").clicked() {
+                        let _ = open::that(&root);
+                    }
+                    if crate::updates::read_install(&root)
+                        .ok()
+                        .is_some_and(|i| i.previous.is_some())
+                        && ui
+                            .add_enabled(!self.busy, egui::Button::new("Restore previous version"))
+                            .clicked()
+                    {
+                        match crate::updates::rollback(&root) {
+                            Ok(()) => {
+                                self.update_ready = true;
+                                self.status =
+                                    "Previous version restored. Restart the launcher when ready."
+                                        .into();
+                            }
+                            Err(e) => {
+                                self.error = true;
+                                self.status = e.to_string();
+                            }
+                        }
+                    }
+                });
+            } else if ui
+                .add_enabled(
+                    !self.busy,
+                    egui::Button::new("Install launcher & shortcut…"),
+                )
+                .clicked()
+            {
+                self.launcher_install_dialog = true;
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        !self.checking_updates,
+                        egui::Button::new("Check for updates"),
+                    )
+                    .clicked()
+                {
+                    self.check_updates();
+                }
+                if self.checking_updates {
+                    ui.spinner();
+                } else {
+                    ui.label(&self.update_message);
+                }
+            });
+            if let (Some(release), Some(root)) = (
+                self.update_release.clone(),
+                self.settings.managed_root.clone(),
+            ) {
+                if !self.update_ready
+                    && ui
+                        .add_enabled(
+                            !self.busy,
+                            egui::Button::new(format!("Install update {}", release.version)),
+                        )
+                        .clicked()
+                {
+                    self.job("Downloading launcher update…", move |notice| {
+                        crate::updates::apply(&root, &release, &notice)?;
+                        Ok(Event::UpdateReady)
+                    });
+                }
+            }
+            if self.update_ready
+                && ui
+                    .add_enabled(!self.busy, egui::Button::new("Restart launcher"))
+                    .clicked()
+            {
+                if let Some(root) = &self.settings.managed_root {
+                    match crate::updates::start(root) {
+                        Ok(()) => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
+                        Err(e) => {
+                            self.error = true;
+                            self.status = e.to_string();
+                        }
+                    }
+                }
+            }
+            ui.add_space(12.);
+            ui.separator();
             ui.label(RichText::new("Community").strong());
             ui.add(egui::TextEdit::singleline(&mut self.settings.directory).desired_width(340.));
 
@@ -2336,6 +2847,7 @@ impl eframe::App for Launcher {
         ctx.request_repaint_after(Duration::from_millis(250));
         self.toolbar(ctx);
         self.install_dialog(ctx);
+        self.workflow_dialogs(ctx);
         if let Some(id) = self.console_host.clone() {
             if let Some(host) = self.hosts.iter().find(|h| h.id == id) {
                 if self.last_console.elapsed() >= Duration::from_secs(1) {
@@ -2440,6 +2952,27 @@ impl eframe::App for Launcher {
                     ui.horizontal(|ui| {
                         if self.busy {
                             ui.add(egui::Spinner::new().size(12.));
+                        }
+                        if self.busy && ui.small_button("Cancel").clicked() {
+                            for cancel in [
+                                &self.cancel_task,
+                                &self.lobby_signin_cancel,
+                                &self.publish_cancel,
+                            ]
+                            .into_iter()
+                            .flatten()
+                            {
+                                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            self.status =
+                                "Cancelling… downloaded files are kept for resume.".into();
+                        }
+                        if !self.busy
+                            && self.error
+                            && self.retry_action.is_some()
+                            && ui.small_button("Retry").clicked()
+                        {
+                            self.retry();
                         }
                         if let Some(cancel) = &self.publish_cancel {
                             if ui.small_button("Cancel publishing").clicked() {

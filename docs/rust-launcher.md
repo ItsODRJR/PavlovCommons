@@ -4,7 +4,7 @@ Pavlov Commons is a very new project. Expect bugs and changes while the communit
 
 ## Get started
 
-Download the Windows ZIP from [Releases](https://github.com/ItsODRJR/PavlovCommons/releases), extract the whole archive, and open **PavlovCommons.exe**. Keep the included folders beside the app. The app is currently unsigned.
+Download the Windows ZIP from [Releases](https://github.com/ItsODRJR/PavlovCommons/releases), extract the whole archive, and open **PavlovCommons.exe**. On first opening, choose **Install launcher**, select its location, and use the **Pavlov Commons** shortcut afterward. Or choose **Keep portable** and keep the included folders beside the app. Game builds and maps stay in their own library locations. The app is currently unsigned.
 
 You need to own Pavlov on Steam. Playing requires SteamVR and a compatible headset. Complete any Steam sign-in or Steam Guard steps in the download tool's window; the launcher does not store your Steam password.
 
@@ -24,6 +24,10 @@ Map choices are saved separately for each game build. Press Play and Commons fin
 
 ## Find servers
 
+Select a server and choose **Prepare & play**. Review the build and map requirements. Commons checks the listing again, installs or repairs the required game build through Steam, downloads the host's exact published map revisions, prepares those files, and launches the game. Then select the named server in Pavlov's **Community Servers** tab. An automatic direct-join command has not been verified and is not used. If the host hasn't published exact Workshop revisions, preparation stops with an explanation.
+
+Your saved map selections for each build are preserved. Server preparation applies only that server's required map revisions for this launch. Favorited servers remain favorites when their address changes. The Play page keeps recent prepared servers; preparing files does not count as a verified join.
+
 Open **Servers** and select a listing to see its game build, map, player count and connection details. Players and servers need matching game builds and map revisions.
 
 **Unknown** means the host has not supplied that information; it does not mean zero players. **Unavailable** means there is no recent status update. Select a server to see when it last updated and expand Server details if you need its address or server version.
@@ -31,6 +35,18 @@ Open **Servers** and select a listing to see its game build, map, player count a
 ## Choose your community
 
 The app defaults to **https://pavlov.itsodrjr.dev** for both supported builds. You do not need to enter separate game-connection addresses or ports. To use another community, enter its HTTPS address in **Settings** and choose **Save settings**. Ask in [Discord](https://discord.gg/MkKGgjwZpj) if you need help finding a test server.
+
+## Temporary lobby or persistent server?
+
+Use **Play → Create temporary lobby** to launch the selected build for its in-game Create Lobby menu. Commons checks for an available community worker and opens Steam sign-in if required. Choose a map and mode in Pavlov and press Start. The button does not create a fake server or allocate a worker before the in-game request. Worker capacity and supported maps still apply. Physical hosting location is shown independently of region preference.
+
+Use **Host** for a persistent server that you manage on your own Linux/WSL host.
+
+## Updates and recovery
+
+**Settings → Check for updates** finds newer stable Windows packages from the official project release page. Managed installations can install the update and restart from the same shortcut. The previous launcher version remains available through **Restore previous version**. Games, maps and Steam sign-in stores are outside the app's version folders. Updates are verified internally; no checksum copying is needed.
+
+Use **Cancel** to stop an active download or preparation task. Completed map downloads and partial Steam downloads are kept. Use **Retry** after an error or **Resume** on Play after restarting the app. Steam can still request fresh authorization when a session expires. **Manage builds → Repair** downloads missing or changed original files through Steam and verifies them. Configuration files keep one previous valid save and recover it if the working JSON is damaged. Preparing maps backs up the previously installed revision before replacement.
 
 ## Host a server
 

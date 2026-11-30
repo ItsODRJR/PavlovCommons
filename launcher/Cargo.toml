@@ -1,6 +1,6 @@
 [package]
 name = "pavlov-commons"
-version = "0.8.0"
+version = "0.9.0"
 license = "MIT"
 edition = "2024"
 description = "A community launcher for original Pavlov PCVR builds"
@@ -10,6 +10,7 @@ default = []
 developer-tools = []
 
 [dependencies]
+semver = "=1.0.28"
 commons-relay = { path = "../relay-core" }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
 anyhow = "1"

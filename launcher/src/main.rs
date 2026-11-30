@@ -4,6 +4,7 @@ mod automatic_relay;
 mod backend;
 mod bridge;
 mod downloads;
+mod flow;
 mod hosting;
 mod model;
 mod native_lobbies;
@@ -13,12 +14,44 @@ mod publishing;
 #[cfg(any(test, feature = "developer-tools"))]
 mod session_probe;
 mod steam_workshop;
+mod tasks;
 mod telemetry;
 mod udp_relay;
+mod updates;
 mod workshop;
 
 fn main() -> eframe::Result {
     let command: Vec<String> = std::env::args().collect();
+    if command.get(1).is_some_and(|v| v == "--install-launcher") {
+        let attempt = (|| -> anyhow::Result<()> {
+            anyhow::ensure!(command.len() == 3, "Choose a launcher install folder.");
+            let root = std::path::PathBuf::from(&command[2]);
+            updates::install_from(&root, &std::env::current_exe()?, true)?;
+            let mut settings = backend::settings();
+            settings.managed_root = Some(root);
+            settings.install_prompt_seen = true;
+            backend::save_recoverable(&backend::root().join("settings.json"), &settings)?;
+            Ok(())
+        })();
+        if let Err(e) = attempt {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if command.get(1).is_some_and(|v| v == "--launcher-start") {
+        let root = std::env::current_exe()
+            .expect("Launcher location missing")
+            .parent()
+            .unwrap()
+            .to_owned();
+        if let Err(error) = updates::start(&root) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+
     if command
         .get(1)
         .is_some_and(|v| v == "--steam-workshop-install")
@@ -154,7 +187,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "Pavlov Commons",
+        concat!("Pavlov Commons ", env!("CARGO_PKG_VERSION")),
         options,
         Box::new(|cc| Ok(Box::new(app::Launcher::new(cc)))),
     )

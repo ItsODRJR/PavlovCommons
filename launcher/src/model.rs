@@ -78,6 +78,8 @@ pub struct Settings {
     pub steam_username: String,
     pub downloader: Option<PathBuf>,
     pub history_helper: Option<PathBuf>,
+    pub managed_root: Option<PathBuf>,
+    pub install_prompt_seen: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -91,6 +93,8 @@ impl Default for Settings {
             steam_username: String::new(),
             downloader: None,
             history_helper: None,
+            managed_root: None,
+            install_prompt_seen: false,
         }
     }
 }
@@ -218,12 +222,20 @@ pub struct Server {
     pub region: String,
     #[serde(default)]
     pub rotation: Vec<ServerMap>,
+    #[serde(default)]
+    pub connection_mode: String,
+    #[serde(default)]
+    pub reachability: String,
+    #[serde(default)]
+    pub join_status: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ServerMap {
     pub id: String,
     pub title: String,
     pub mode: String,
+    #[serde(default)]
+    pub content_id: Option<String>,
 }
 impl Server {
     pub fn status_label(&self) -> &'static str {
@@ -237,10 +249,11 @@ impl Server {
     }
 
     pub fn matches(&self, b: Build) -> bool {
-        self.build
-            .to_lowercase()
-            .contains(&b.title().to_lowercase())
-            || self.build == b.key()
+        let value = self.build.trim().to_lowercase();
+        value == b.key()
+            || value == b.title().to_lowercase()
+            || value == format!("original pcvr {}", b.title().to_lowercase())
+            || (b == Build::Update28 && value == "original pcvr update 28 hotfix 2")
     }
     pub fn fresh(&self) -> bool {
         self.reporting

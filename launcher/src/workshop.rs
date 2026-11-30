@@ -50,7 +50,7 @@ pub fn page(id: &str) -> Result<String> {
     ))
 }
 pub fn library() -> Vec<MapItem> {
-    if let Ok(maps) = load(&root().join("maps.json")) {
+    if let Ok(maps) = load_recoverable(&root().join("maps.json")) {
         return maps;
     }
     let old: Vec<Value> =
@@ -446,6 +446,22 @@ pub fn download_map(
     let id = item_id(&map.id)?;
     let content = item_id(&v.content_id)?;
     let folder = s.library.join("Maps").join(&id).join(&content);
+    let cached = MapVersion {
+        folder: Some(folder.clone()),
+        ..v.clone()
+    };
+    if validate_map(&cached).is_ok()
+        && load::<Value>(&folder.join("commons-map.json"))
+            .ok()
+            .is_some_and(|r| r["item"] == id)
+    {
+        let mut result = map.clone();
+        if let Some(version) = result.versions.iter_mut().find(|x| x.content_id == content) {
+            version.folder = Some(folder);
+        }
+        return Ok(result);
+    }
+    crate::tasks::check()?;
     download(
         s,
         vec![
@@ -711,6 +727,11 @@ fn install_through_steam(
     let mut previous = String::new();
     let result = (|| -> Result<PathBuf> {
         loop {
+            if crate::tasks::cancelled() {
+                let _ = child.kill();
+                let _ = child.wait();
+                crate::tasks::check()?;
+            }
             let status: Value = load(&output).unwrap_or(Value::Null);
             let message = match status["state"].as_str() {
                 Some("subscribing") => format!("Subscribing to {} in Steam…", map.title),
@@ -785,6 +806,7 @@ pub fn activate(
     // Validate every requested revision before modifying any installed map.
     let mut plans = Vec::new();
     for (id, content) in selection {
+        crate::tasks::check()?;
         item_id(id)?;
         let map = maps
             .iter()
@@ -802,6 +824,7 @@ pub fn activate(
         ready.push((map, source, target));
     }
     for (map, source, target) in ready {
+        crate::tasks::check()?;
         let _ = notice.send(format!("Preparing {} for {}…", map.title, build.title()));
         let backup = root()
             .join("MapBackups")

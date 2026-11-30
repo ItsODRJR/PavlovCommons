@@ -1,16 +1,20 @@
 """Package the Rust desktop app and redistributable tools, never games or maps."""
 from pathlib import Path
-import argparse, hashlib, json, shutil, subprocess, zipfile
+import argparse, hashlib, json, shutil, subprocess, zipfile, re
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--history-dir', default='dist/player-update22-directory-test')
 parser.add_argument('--downloader-dir', required=True)
 parser.add_argument('--third-party-sources', default='.local/third-party-source')
+parser.add_argument('--launcher-exe', default='launcher/target/release/pavlov-commons.exe')
+parser.add_argument('--output-dir', default='dist')
 args = parser.parse_args()
-out = ROOT / 'dist' / 'PavlovCommons-0.8.0-windows'
+version = re.search(r'^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"', (ROOT/'launcher/Cargo.toml').read_text(encoding='utf-8'), re.M).group(1)
+output_root = (ROOT / args.output_dir).resolve()
+out = output_root / f'PavlovCommons-{version}-windows'
 out.mkdir(parents=True, exist_ok=True)
-exe = ROOT / 'launcher/target/release/pavlov-commons.exe'
+exe = (ROOT / args.launcher_exe).resolve()
 if not exe.is_file():
     raise SystemExit('Build the Rust launcher in release mode first.')
 target = out / 'PavlovCommons.exe'
@@ -86,7 +90,7 @@ for p in files:
         raise ValueError('Game or private content must not be included.')
     if p.suffix.lower() == '.dll' and p.name != 'SteamKit2.dll':
         raise ValueError('Unexpected DLL.')
-archive = ROOT / 'dist/PavlovCommons-0.8.0-rust-windows.zip'
+archive = output_root / f'PavlovCommons-{version}-windows.zip'
 with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, strict_timestamps=False) as z:
     for p in sorted(out.rglob('*')):
         if p.is_file():

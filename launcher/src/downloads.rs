@@ -97,7 +97,15 @@ pub fn run(
     )?;
     let mut command = Command::new(std::env::current_exe()?);
     command.arg("--steam-download").arg(&job);
-    hidden(&mut command).status()?;
+    crate::tasks::check()?;
+    let mut worker = hidden(&mut command).spawn()?;
+    while worker.try_wait()?.is_none() {
+        if crate::tasks::cancelled() {
+            fs::write(job.with_extension("cancel"), b"cancel")?;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    crate::tasks::check()?;
     let result_path = job.with_extension("result.json");
     let result = load::<Outcome>(&result_path);
     let _ = fs::remove_file(&job);
@@ -129,14 +137,14 @@ pub fn worker() -> Result<()> {
         "Invalid download job"
     );
     let request: Request = load(&path)?;
-    let result = execute(&request).unwrap_or_else(|e| Outcome {
+    let result = execute(&request, &path.with_extension("cancel")).unwrap_or_else(|e| Outcome {
         success: false,
         message: e.to_string(),
         account: None,
     });
     save(&path.with_extension("result.json"), &result)
 }
-fn execute(request: &Request) -> Result<Outcome> {
+fn execute(request: &Request, cancel: &Path) -> Result<Outcome> {
     #[cfg(windows)]
     {
         #[link(name = "kernel32")]
@@ -211,7 +219,16 @@ fn execute(request: &Request) -> Result<Outcome> {
             }
         }));
     }
-    let exit = child.wait()?;
+    let exit = loop {
+        if let Some(exit) = child.try_wait()? {
+            break exit;
+        }
+        if cancel.exists() {
+            let _ = child.kill();
+            break child.wait()?;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    };
     for reader in readers {
         let _ = reader.join();
     }
@@ -229,7 +246,7 @@ fn execute(request: &Request) -> Result<Outcome> {
                 .unwrap_or_else(|| "unknown".into())
         )
     };
-    if !success {
+    if !success && !cancel.exists() {
         if let Some(console) = output.lock().unwrap().as_mut() {
             let _ = writeln!(
                 console,
