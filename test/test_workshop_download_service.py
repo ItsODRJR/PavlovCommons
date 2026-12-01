@@ -23,6 +23,17 @@ def pak(path, item='123'):
     path.write_bytes(index+struct.pack('<IIQQ',0x5a6f12e1,7,0,len(index))+hashlib.sha1(index).digest())
 
 class Downloads(unittest.TestCase):
+    def test_only_real_bounded_monotonic_byte_counters_are_kept(self):
+        with tempfile.TemporaryDirectory() as temp:
+            d=broker.Downloads({'cache':temp});key=('update28','123','456');d.jobs[key]={'state':'downloading'}
+            for line in ['50% fake file', 'COMMONS_PROGRESS {"downloaded":true,"total":100}', 'COMMONS_PROGRESS {"downloaded":101,"total":100}', 'COMMONS_PROGRESS {"downloaded":1,"total":0}']:
+                d.progress(key,line)
+            self.assertNotIn('downloaded',d.jobs[key])
+            d.progress(key,'COMMONS_PROGRESS {"downloaded":64,"total":100}')
+            self.assertEqual(d.state(key),{'state':'downloading','downloaded':64,'total':100})
+            d.progress(key,'COMMONS_PROGRESS {"downloaded":20,"total":100}')
+            self.assertEqual(d.jobs[key]['downloaded'],64)
+            d.jobs[key]={'state':'ready'};d.progress(key,'COMMONS_PROGRESS {"downloaded":100,"total":100}');self.assertEqual(d.jobs[key],{'state':'ready'})
     def test_ids_and_steam_map_mount_are_bound_to_exact_package(self):
         with tempfile.TemporaryDirectory() as temp:
             p=Path(temp)/'LinuxServer.pak';pak(p)

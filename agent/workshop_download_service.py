@@ -62,6 +62,16 @@ class Downloads:
     def folder(self, key):
         return self.root.joinpath(*identity(*key))
 
+    def progress(self, key, line):
+        if not line.startswith('COMMONS_PROGRESS ') or len(line)>4096:return
+        try:
+            value=json.loads(line[len('COMMONS_PROGRESS '):]);done,total=value['downloaded'],value['total']
+            if type(done) is not int or type(total) is not int or not 0<=done<=total<=MAX_PACKAGE or total==0:return
+        except (ValueError,KeyError,TypeError):return
+        with self.lock:
+            job=self.jobs.get(key)
+            if job and job['state']=='downloading' and done>=job.get('downloaded',0):job.update(downloaded=done,total=total)
+
     def state(self, key, start=False):
         key = identity(*key)
         with self.lock:
@@ -116,14 +126,20 @@ class Downloads:
         try:
             folder.mkdir(parents=True, exist_ok=True, mode=0o700)
             # No shell, interactive login, fallback manifest or arbitrary URL.
-            args = ['/usr/bin/prlimit', '--fsize='+str(MAX_PACKAGE)+':'+str(MAX_PACKAGE), '--', self.config['dotnet'], self.config['downloader'], '-app', '555160', '-ugc', key[2], '-loginid', str(int.from_bytes(hashlib.sha256('/'.join(key).encode()).digest()[:4], 'little') & 0x7fffffff), '-filelist', self.config['filelist'], '-dir', str(folder)]
-            process = subprocess.Popen(args, cwd=self.root, env={'HOME':str(self.root), 'DOTNET_CLI_TELEMETRY_OPTOUT':'1', 'PATH':'/usr/bin:/bin'}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            args = ['/usr/bin/prlimit', '--fsize='+str(MAX_PACKAGE)+':'+str(MAX_PACKAGE), '--', self.config['dotnet'], self.config.get('progressDownloader',self.config['downloader']), '-app', '555160', '-ugc', key[2], '-loginid', str(int.from_bytes(hashlib.sha256('/'.join(key).encode()).digest()[:4], 'little') & 0x7fffffff), '-filelist', self.config['filelist'], '-dir', str(folder)]
+            process = subprocess.Popen(args, cwd=self.root, env={'HOME':str(self.root), 'DOTNET_CLI_TELEMETRY_OPTOUT':'1', 'COMMONS_BYTE_PROGRESS':'1', 'PATH':'/usr/bin:/bin'}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,encoding='utf-8',errors='replace')
+            def consume():
+                # Drain bounded lines, retain only validated byte counts. Never
+                # retain Steam account output, arbitrary paths, or console logs.
+                for line in iter(lambda:process.stdout.readline(4097),''):self.progress(key,line)
+            reader=threading.Thread(target=consume,daemon=True);reader.start()
             start = self.now()
             while process.poll() is None:
                 if self.now() - start > 85 or sum(p.stat().st_size for p in self.root.rglob('*') if p.is_file()) > MAX_CACHE:
                     raise ValueError('Download deadline or cache quota exceeded')
                 time.sleep(.5)
             if process.returncode: raise ValueError('Steam denied or failed download')
+            reader.join(timeout=1)
             verified=False
             try: digest = package_hash(folder / 'LinuxServer.pak', key[1])
             except ValueError as error:

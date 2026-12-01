@@ -10,7 +10,7 @@ from urllib.error import URLError, HTTPError
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs): return None
 
-def fetch(config, selection, state, still_owned, stopped, now=time.monotonic):
+def fetch(config, selection, state, still_owned, stopped, now=time.monotonic, progress=None):
     build, item, manifest = config['build'], selection['map'], selection['manifestId']
     if build not in ('update22','update28') or not re.fullmatch(r'UGC[1-9][0-9]{0,19}', item) or not re.fullmatch(r'[1-9][0-9]{0,19}', manifest):
         raise ValueError('Invalid exact Steam content selection')
@@ -32,6 +32,8 @@ def fetch(config, selection, state, still_owned, stopped, now=time.monotonic):
     start = started
     with request(base, True) as response: result = json.loads(response.read(4096))
     while result['state'] != 'ready':
+        if progress and type(result.get('downloaded')) is int and type(result.get('total')) is int and 0<=result['downloaded']<=result['total']<=1024**3 and result['total']>0:
+            progress('downloading',result['downloaded'],result['total'])
         if result['state'] == 'failed' or now() - start > 95 or stopped.wait(1) or not still_owned():
             raise ValueError('Exact Steam content preparation failed, cancelled, or timed out')
         with request(base) as response: result = json.loads(response.read(4096))
@@ -40,6 +42,7 @@ def fetch(config, selection, state, still_owned, stopped, now=time.monotonic):
     digest = result.get('sha256','')
     if not re.fullmatch('[a-f0-9]{64}', digest) or type(result.get('bytes')) is not int or not 44 <= result['bytes'] <= 1024**3:
         raise ValueError('Invalid Steam content receipt')
+    if progress:progress('verifying',result['bytes'],result['bytes'])
     folder = state / 'workshop' / item / manifest
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     package, temporary = folder / 'LinuxServer.pak', folder / 'download.tmp'
@@ -53,8 +56,9 @@ def fetch(config, selection, state, still_owned, stopped, now=time.monotonic):
             total = 0; check = hashlib.sha256()
             while chunk := response.read(1024*1024):
                 total += len(chunk)
-                if total > result['bytes'] or now() - start > 100 or stopped.is_set(): raise ValueError('Content transfer limit')
+                if total > result['bytes'] or now() - start > 100 or stopped.is_set() or not still_owned(): raise ValueError('Content transfer limit')
                 check.update(chunk); target.write(chunk)
+                if progress:progress('staging',total,result['bytes'])
         if total != result['bytes'] or check.hexdigest() != digest: raise ValueError('Exact Steam content hash mismatch')
         temporary.chmod(0o400); temporary.replace(package)
     finally:

@@ -8,6 +8,23 @@ const owner='76561198000000000',other='76561198000000001',third='765611980000000
 const workerKey='b'.repeat(64),providerToken='c'.repeat(64),pilotKey='a'.repeat(64);
 const installedStock={update22:'bridge containeryard datacenter hospital killhouse mainarea prisonbreak sand tutorial'.split(' '),update28:'bridge bunker containeryard datacenter datacenter_night foundation haguenau hospital industry industry_night killhouse odcontainers range sand sand_night santorini santorini_night siberia stanligrad stanligrad_night station station_night tutorial ww2range'.split(' ')};
 const settings={bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'};
+for(const build of ['update22','update28'])test(build+' byte progress is exact-allocation scoped and cannot grant join readiness',()=>{
+  const f=fixture(build,true);f.profile.onDemandWorkshop=true;
+  try{
+    assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+    const v=f.service.request({steamId:owner,method:'POST',path:build==='update28'?'/sessions/v1/create':'/v2/server/find/UGC123/CUSTOM/America',body:build==='update28'?{map:'UGC123',mode:'CUSTOM',region:'America',settings}:settings,workshopManifestId:'456'});
+    assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+    const body={id:v.lobbyId,map:'UGC123',manifestId:'456',stage:'downloading',downloaded:64,total:100};
+    const progress=change=>f.service.worker({path:'/_commons/runtime/content-progress',method:'POST',headers:{serverkey:workerKey},remoteAddress:'127.0.0.1',body:{...body,...change}});
+    assert.equal(progress({}).accepted,true);
+    assert.deepEqual(f.native(owner,'status',v.lobbyId).contentPreparation,{state:'downloading',message:'Preparing the selected Steam map on the community server.',downloaded:64,total:100});
+    assert.throws(()=>f.native(owner,'join',v.lobbyId),e=>e.status===409);
+    for(const bad of [{stage:'ready'},{downloaded:101},{total:0},{total:1073741825},{downloaded:NaN}])assert.throws(()=>progress(bad),e=>e.status===400);
+    assert.throws(()=>progress({manifestId:'789'}),e=>e.status===409);
+    assert.throws(()=>progress({map:'UGC124'}),e=>e.status===409);
+    f.native(owner,'cancel',v.lobbyId);assert.throws(()=>progress({}),e=>e.status===409);
+  }finally{f.db.close();}
+});
 for(const build of ['update22','update28'])test(build+' missing client map waits before dispatch, only its owner can release it, and abandoned preparation expires',()=>{
   const f=fixture(build,true);
   f.profile.onDemandWorkshop=true;

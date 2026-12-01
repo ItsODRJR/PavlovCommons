@@ -208,7 +208,14 @@ def main():
                         from workshop_fetch import fetch
                         def still_owned():
                             return runtime_control(worker, 'check').get('selection') == selection
-                        package, content_digest = fetch(config, selection, state, still_owned, stopped)
+                        last_progress=[None,0.0]
+                        def progress(stage,done,total):
+                            stamp=time.monotonic()
+                            if stage==last_progress[0] and stamp-last_progress[1]<.5 and done!=total:return
+                            last_progress[:]=[stage,stamp]
+                            try:runtime_control(worker,'content-progress',{**selection,'stage':stage,'downloaded':done,'total':total})
+                            except Exception:pass # Progress failure cannot bypass readiness proof or abort a download.
+                        package, content_digest = fetch(config, selection, state, still_owned, stopped, progress=progress)
                         if not still_owned(): raise ValueError('Allocation ended during preparation')
                         if dynamic is not None:
                             dynamic.clear(); dynamic[selection['map']] = package
