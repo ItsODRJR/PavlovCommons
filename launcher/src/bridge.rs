@@ -100,7 +100,7 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":14,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":15,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
     }
     if crate::native_lobbies::client_route_for(build, parts[0], &normalized) {
         if browser_origin
@@ -250,6 +250,9 @@ pub fn serve(upstream: &str, port: u16) -> Result<()> {
     Ok(())
 }
 pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'static str> {
+    // Serialize launch and replacement attempts from UI/background tasks.
+    static START: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _start=START.lock().unwrap_or_else(|e|e.into_inner());
     crate::backend::url(upstream)?;
     let (local, port) = if build == crate::model::Build::Update22 {
         ("http://127.0.0.1:3116", 3116)
@@ -257,15 +260,20 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
         ("http://127.0.0.1:3107", 3107)
     };
     let health = || -> Result<()> {
-        let v: serde_json::Value = crate::backend::http()?
+        let mut bytes=Vec::new();
+        crate::backend::http()?
             .get(format!("{local}/_commons/health"))
+            .timeout(Duration::from_millis(700))
             .send()?
             .error_for_status()?
-            .json()?;
+            .take(4097).read_to_end(&mut bytes)?;
+        ensure!(bytes.len()<=4096,"Invalid listener health response.");
+        let v: serde_json::Value=serde_json::from_slice(&bytes)?;
         ensure!(
             v["service"] == "commons-discovery"
-                && v["protocol"] == 14
+                && v["protocol"] == 15
                 && v["nativeLobbies"] == true
+                && v["gameBuild"] == build.key()
                 && v["upstream"].as_str() == Some(&fingerprint(upstream)),
             "Another community connection is using this local discovery port."
         );
@@ -274,8 +282,15 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
     if health().is_ok() {
         return Ok(local);
     }
-    // Do not replace or stop an existing unrelated listener.
-    let listener=TcpListener::bind((std::net::Ipv4Addr::LOCALHOST,port)).context("The local community connection port is already in use. Close the older helper before switching communities.")?;
+    if TcpListener::bind((std::net::Ipv4Addr::LOCALHOST,port)).is_err() {
+        if let Err(error)=crate::listener_owner::replace(port) {
+            if health().is_ok() {return Ok(local);}
+            if TcpListener::bind((std::net::Ipv4Addr::LOCALHOST,port)).is_err(){return Err(error);}
+        }
+        // Another launcher may have finished starting while we inspected it.
+        if health().is_ok() { return Ok(local); }
+    }
+    let listener=TcpListener::bind((std::net::Ipv4Addr::LOCALHOST,port)).context("The community connection port is still busy. Try Play again.")?;
     drop(listener);
     crate::backend::hidden(std::process::Command::new(std::env::current_exe()?).args([
         "--discovery-bridge",

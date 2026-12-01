@@ -565,9 +565,7 @@ pub fn launch(
     );
     let folder = s.folder(b);
     validate_build(&folder, b)?;
-    if crate::native_lobbies::has_account(&s.directory) {
-        crate::native_lobbies::prepare_account(&s.directory, b)?;
-    }
+    crate::native_lobbies::prepare_account(&s.directory, b)?;
     let requested_master = s.master(b);
     let master = if requested_master.starts_with("https://") {
         crate::bridge::ensure_running(requested_master, b)?

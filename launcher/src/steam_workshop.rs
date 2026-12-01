@@ -6,6 +6,10 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+pub fn connect_account(base:&str,build:Build,sdk:Build,folder:&Path)->Result<()> {
+    #[cfg(windows)] {windows::account(base,build,sdk,folder)}
+    #[cfg(not(windows))] {let _=(base,build,sdk,folder);anyhow::bail!("Steam desktop sign-in currently requires Windows.")}
+}
 
 pub fn run(build: Build, folder: &Path, id: &str, output: &Path) -> Result<()> {
     crate::workshop::item_id(id)?;
@@ -75,6 +79,57 @@ mod windows {
                 }
                 FreeLibrary(self.module);
             }
+        }
+    }
+    pub fn account(base:&str,build:Build,sdk:Build,folder:&Path)->Result<()> {
+        let library=folder.join("Pavlov/Binaries/Win64/steam_api64.dll");
+        ensure!(backend::sha256(&library)?==sdk.steam_hash(),"The game's original Steam files need repair before sign-in.");
+        let path:Vec<u16>=library.as_os_str().encode_wide().chain(Some(0)).collect();
+        let module=unsafe {LoadLibraryExW(path.as_ptr(),ptr::null_mut(),0x900)};
+        ensure!(!module.is_null(),"Could not load the original Steam SDK.");
+        let mut api=Api{module,shutdown:None};
+        unsafe {
+            let init:unsafe extern "C" fn()->bool=api.symbol(b"SteamAPI_Init\0")?;
+            ensure!(init(),"Sign in to the Steam app with an account that owns Pavlov, then Continue.");
+            api.shutdown=Some(api.symbol(b"SteamAPI_Shutdown\0")?);
+            let get_user:Handle=api.symbol(b"SteamAPI_GetHSteamUser\0")?;
+            let get_pipe:Handle=api.symbol(b"SteamAPI_GetHSteamPipe\0")?;
+            let get:GetUgc=api.symbol(b"SteamInternal_FindOrCreateUserInterface\0")?;
+            let user=get(get_user(),b"SteamUser021\0".as_ptr().cast());
+            ensure!(!user.is_null(),"Steam account access is unavailable. Update Steam and try again.");
+            let logged_on:unsafe extern "C" fn(*mut c_void)->bool=api.symbol(b"SteamAPI_ISteamUser_BLoggedOn\0")?;
+            let identity:unsafe extern "C" fn(*mut c_void)->u64=api.symbol(b"SteamAPI_ISteamUser_GetSteamID\0")?;
+            let steam_id=identity(user).to_string();
+            if crate::native_lobbies::reuse_steam_account(base,build,&steam_id) {return Ok(());}
+            ensure!(logged_on(user),"Sign in to the Steam app, then Continue.");
+            let request:unsafe extern "C" fn(*mut c_void,*mut u8,i32,*mut u32)->u32=api.symbol(b"SteamAPI_ISteamUser_GetAuthSessionTicket\0")?;
+            let cancel:unsafe extern "C" fn(*mut c_void,u32)=api.symbol(b"SteamAPI_ISteamUser_CancelAuthTicket\0")?;
+            let mut bytes=vec![0u8;4096];let mut size=0;
+            let handle=request(user,bytes.as_mut_ptr(),bytes.len() as i32,&mut size);
+            ensure!(handle!=0&&size>0&&size<=4096,"Steam could not create a sign-in ticket.");
+            let result=(||->Result<()> {
+                #[repr(C)] struct Event {user:i32,id:i32,data:*const u8,size:i32}
+                let init:Void=api.symbol(b"SteamAPI_ManualDispatch_Init\0")?;
+                let frame:unsafe extern "C" fn(i32)=api.symbol(b"SteamAPI_ManualDispatch_RunFrame\0")?;
+                let next:unsafe extern "C" fn(i32,*mut Event)->bool=api.symbol(b"SteamAPI_ManualDispatch_GetNextCallback\0")?;
+                let free:unsafe extern "C" fn(i32)=api.symbol(b"SteamAPI_ManualDispatch_FreeLastCallback\0")?;
+                init();let pipe=get_pipe();let until=Instant::now()+Duration::from_secs(15);let mut confirmed=false;
+                while Instant::now()<until&&!confirmed {
+                    frame(pipe);let mut event=Event{user:0,id:0,data:ptr::null(),size:0};
+                    while next(pipe,&mut event) {
+                        if event.id==163 && event.size>=8 && !event.data.is_null() {
+                            let got=ptr::read_unaligned(event.data.cast::<u32>());let result=ptr::read_unaligned(event.data.add(4).cast::<i32>());
+                            if got==handle && result==1 {confirmed=true;}
+                        }
+                        free(pipe);
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                ensure!(confirmed,"Steam did not confirm sign-in. Check its connection and try again.");
+                let ticket:String=bytes[..size as usize].iter().map(|v|format!("{v:02x}")).collect();
+                crate::native_lobbies::connect_steam_ticket(base,build,&ticket,&steam_id)
+            })();
+            cancel(user,handle);bytes.fill(0);result
         }
     }
     // Public Steam CCallbackBase ABI: Run, call-result Run, and size. Each SDK

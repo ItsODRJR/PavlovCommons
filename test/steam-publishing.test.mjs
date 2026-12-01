@@ -25,6 +25,25 @@ test('moderation rejects markup, controls, obvious slurs and spaced/leet evasion
  assert.equal(cleanName('  My community server  '),'My community server');assert.equal(cleanName('Café VR'),'Café VR');
  for(const value of ['f u c k','sh1t','<script>','safe\u202Ename','x'.repeat(81),'ab'])assert.throws(()=>cleanName(value));
 });
+test('launcher Steam session approves only its own host flow and respects expiry, build scope and visibility',async()=>{
+ const h=harness(()=>true),token='b'.repeat(64),wrong='c'.repeat(64);
+ h.db.exec('CREATE TABLE native_access_tokens(token TEXT PRIMARY KEY,steam TEXT,build TEXT,expires INTEGER,created INTEGER)');
+ h.db.prepare('INSERT INTO native_access_tokens VALUES(?,?,?,?,?)').run(digest(token),steamId,'update28',Date.now()+60000,Date.now());
+ const headers={authorization:'Bearer '+token};
+ try{
+  const created=await h.call('/api/steam/device','POST',{...draft,gameBuild:'update28',purpose:'enroll',connectionMode:'relay'},'',undefined,headers);
+  assert.equal(created.status,201);assert.equal(created.body.authentication,'launcher-session');
+  const approval={id:created.body.id,proof:created.body.proof};
+  assert.equal((await h.call('/api/steam/enroll','POST',approval,'',undefined,{authorization:'Bearer '+wrong})).status,401);
+  assert.equal((await h.call('/api/steam/enroll','POST',{...approval,proof:wrong},'',undefined,headers)).status,401);
+  assert.equal((await h.call('/api/steam/publish','POST',approval,'',undefined,headers)).status,409);
+  const enrolled=await h.call('/api/steam/enroll','POST',approval,'',undefined,headers);assert.equal(enrolled.status,200);
+  assert.equal(h.get(enrolled.body.serverId).data.published,false);assert.equal(h.get(enrolled.body.serverId).data.ownerSteam.steamId,steamId);
+  assert.equal((await h.call('/api/steam/device','POST',{...draft,gameBuild:'update22'},'',undefined,headers)).status,401);
+  h.db.prepare('UPDATE native_access_tokens SET expires=0').run();
+  assert.equal((await h.call('/api/steam/device','POST',{...draft,gameBuild:'update28'},'',undefined,headers)).status,401);
+ }finally{h.db.close();}
+});
 function harness(relayEnabled=()=>false) {
  const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE servers(id TEXT PRIMARY KEY,owner TEXT,data TEXT);CREATE TABLE agents(server TEXT PRIMARY KEY,token TEXT,code TEXT,expires INTEGER,revoked INTEGER DEFAULT 0);');
  const get=id=>{const r=db.prepare('SELECT * FROM servers WHERE id=?').get(id);if(!r)throw Object.assign(Error('not found'),{status:404});return {...r,data:JSON.parse(r.data)};};

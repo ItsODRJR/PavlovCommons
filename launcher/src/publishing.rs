@@ -86,6 +86,7 @@ fn response(reply: reqwest::blocking::Response) -> Result<Value> {
     );
     Ok(value)
 }
+#[cfg(test)]
 fn authorization_target(origin: &reqwest::Url, target: &str, flow: &str) -> Result<reqwest::Url> {
     let browser = reqwest::Url::parse(target)?;
     let query: Vec<_> = browser.query_pairs().collect();
@@ -125,7 +126,7 @@ fn configure(
             "This community has not enabled relay hosting yet. Choose Direct connection for port-forwarded hosting."
         );
     }
-    let origin = url(&base)?;
+    url(&base)?;
     if !public_listing {
         let capabilities = response(http()?.get(format!("{base}/api/steam/config")).send()?)?;
         ensure!(
@@ -149,7 +150,8 @@ fn configure(
     // Keep the server-scoped token local; a publish retry reuses enrollment.
     store_private(&path(host), &credential)?;
     let client = http()?;
-    let created = response(client.post(format!("{base}/api/steam/device")).json(&json!({
+    let account=crate::native_lobbies::session_token(&base,host.build)?;
+    let created = response(client.post(format!("{base}/api/steam/device")).bearer_auth(&account).json(&json!({
         "hostId":host.id,"name":host.name,"gameBuild":host.build.key(),"port":host.port,"capacity":host.capacity,
         "connectionMode":host.connection.key(),"purpose":if public_listing {"publish"} else {"enroll"},
         "credentialHash":format!("{:x}",Sha256::digest(credential.token.as_bytes())),
@@ -159,15 +161,10 @@ fn configure(
     let proof = created["proof"]
         .as_str()
         .context("Publish credential missing")?;
-    let browser = authorization_target(
-        &origin,
-        created["authorizationUrl"]
-            .as_str()
-            .context("Steam sign-in link missing")?,
-        id,
-    )?;
-    open::that(browser.as_str())?;
-    let _ = notice.send(if public_listing {"Sign in with Steam, review the server, then press Publish."}else{"Sign in with Steam, review the private host, then press Authorize private host. Public listing stays off."}.into());
+    ensure!(created["authentication"]=="launcher-session","This community needs an update to reuse your Steam account for hosting.");
+    let action=if public_listing {"publish"}else{"enroll"};
+    response(client.post(format!("{base}/api/steam/{action}")).bearer_auth(&account).json(&json!({"id":id,"proof":proof})).send()?)?;
+    let _=notice.send(if public_listing {"Publishing your server…"}else{"Setting up private hosting…"}.into());
     let deadline = Instant::now() + Duration::from_secs(600);
     while Instant::now() < deadline {
         std::thread::sleep(Duration::from_secs(3));

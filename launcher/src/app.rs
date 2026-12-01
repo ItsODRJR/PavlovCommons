@@ -21,6 +21,7 @@ enum Page {
     Settings,
 }
 enum Event {
+    SteamAccount(String,crate::native_lobbies::Account),
     Installed(Build, PathBuf),
     BuildCatalog(String, anyhow::Result<crate::build_catalog::Catalog>),
     Maps(workshop::SearchPage),
@@ -95,6 +96,8 @@ impl HostEditor {
     }
 }
 pub struct Launcher {
+    account: Option<crate::native_lobbies::Account>,
+    account_base: String,
     add_build_open: bool,
     build_catalog: crate::build_catalog::Catalog,
     catalog_loading: bool,
@@ -226,6 +229,8 @@ impl Launcher {
             egui::TextureOptions::LINEAR,
         );
         let mut app = Self {
+            account:None,
+            account_base:String::new(),
             brand_logo,
             settings: api::settings(),
             page: Page::Library,
@@ -292,7 +297,48 @@ impl Launcher {
         };
         app.refresh_servers();
         app.check_updates();
+        let auto:bool=api::load(&api::root().join("auto-steam-signin.json")).unwrap_or(true);
+        if auto && crate::steam_account::has_sdk() {app.connect_account();}
+        else {std::thread::spawn(||{let _=crate::steam_account::start_steam();});}
         app
+    }
+    fn connect_account(&mut self) {
+        if self.busy{return;}
+        let _=api::save(&api::root().join("auto-steam-signin.json"),&true);
+        let base=self.settings.directory.clone();let build=self.settings.selected;
+        let cancel=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.lobby_signin_cancel=Some(cancel.clone());
+        self.job("Connecting Steam…",move|notice|{
+            crate::native_lobbies::sign_in(&base,build,&notice,&cancel)?;
+            let account=crate::native_lobbies::account(&base).ok_or_else(||anyhow::anyhow!("Steam profile could not be loaded. Try Continue again."))?;
+            Ok(Event::SteamAccount(base,account))
+        });
+    }
+    fn disconnect_account(&mut self,change:bool) {
+        self.account=None;self.page=Page::Library;
+        let _=api::save(&api::root().join("auto-steam-signin.json"),&false);
+        let base=self.settings.directory.clone();
+        self.job("Signing out…",move|_|{
+            crate::native_lobbies::sign_out_account(&base)?;
+            if change {open::that("steam://open/main")?;}
+            Ok(Event::Done(if change {"Switch accounts in Steam, then Continue."}else{"Signed out."}.into()))
+        });
+    }
+    fn login_view(&mut self,ui:&mut egui::Ui) {
+        ui.add_space((ui.available_height()*0.22).max(20.));
+        ui.vertical_centered(|ui|{
+            ui.add(egui::Image::new((self.brand_logo.id(),Vec2::splat(64.))));
+            ui.add_space(12.);ui.heading("Connect Steam");
+            ui.label("Use the account already signed in to the Steam app.");
+            ui.add_space(12.);
+            if self.busy {ui.spinner();ui.label("Connecting…");}
+            else if crate::steam_account::has_sdk() {
+                if ui.add_sized([190.,30.],egui::Button::new("Continue with Steam").fill(ACCENT)).clicked(){self.connect_account();}
+            }else{
+                ui.label("Install a game build to connect using its Steam files.");
+                if ui.button("Install a game build").clicked(){self.page=Page::Builds;}
+            }
+        });
     }
     fn persist(&self) {
         let _ = api::save_recoverable(&api::root().join("preferences.json"), &self.preferences);
@@ -384,6 +430,21 @@ impl Launcher {
                 }
             }
             match e {
+                Event::SteamAccount(base,account)=>{
+                    self.lobby_signin_cancel=None;
+                    if self.settings.directory==base {
+                        if let Some(url)=account.avatar_url.as_deref(){self.ensure_image(url.to_owned());}
+                        self.account=Some(account);self.account_base=base;
+                        self.status="Ready".into();self.error=false;self.page=Page::Library;
+                        let build=self.settings.selected;let community=self.settings.master(build).to_owned();
+                        if community.starts_with("https://") {
+                            self.job("Preparing community connection…",move|_|{
+                                crate::bridge::ensure_running(&community,build)?;
+                                Ok(Event::Done("Ready".into()))
+                            });
+                        }
+                    }
+                }
                 Event::BuildCatalog(community, result) => {
                     self.catalog_loading = false;
                     if community == self.settings.directory {
@@ -664,6 +725,7 @@ impl Launcher {
         }
     }
     fn play(&mut self) {
+        if self.account.is_none() || self.account_base!=self.settings.directory {self.connect_account();return;}
         let s = self.settings.clone();
         let b = s.selected;
         let maps = self.maps.clone();
@@ -837,6 +899,9 @@ impl Launcher {
         let Some(url) = map.preview_url.clone() else {
             return;
         };
+        self.ensure_image(url);
+    }
+    fn ensure_image(&mut self,url:String) {
         if !self.preview_requested.insert(url.clone()) {
             return;
         }
@@ -950,6 +1015,11 @@ impl Launcher {
                     ui.add(egui::Image::new((self.brand_logo.id(), Vec2::splat(24.))))
                         .on_hover_text("Pavlov Commons");
                     ui.label(RichText::new("COMMONS").strong().color(ACCENT));
+                    if self.account.is_none() || self.account_base!=self.settings.directory {
+                        if ui.small_button("Game setup").clicked(){self.page=Page::Builds;}
+                        if ui.small_button("Community").clicked(){self.page=Page::Settings;}
+                        return;
+                    }
                     ui.separator();
                     for (page, title) in [
                         (Page::Library, "Play"),
@@ -973,8 +1043,19 @@ impl Launcher {
                     if ui.button("Manage builds").clicked() {
                         self.page = Page::Builds;
                     }
-                    if matches!(self.page, Page::Maps | Page::Servers) {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(account)=self.account.clone() {
+                            let mut action=None;
+                            ui.menu_button(format!("{} ▾",account.display_name),|ui|{
+                                if ui.add_enabled(!self.busy,egui::Button::new("Change account")).clicked(){action=Some(true);ui.close();}
+                                if ui.add_enabled(!self.busy,egui::Button::new("Sign out")).clicked(){action=Some(false);ui.close();}
+                            });
+                            if let Some(texture)=account.avatar_url.as_ref().and_then(|u|self.previews.get(u)) {
+                                ui.add(egui::Image::new((texture.id(),Vec2::splat(24.))));
+                            }
+                            if let Some(change)=action {self.disconnect_account(change);}
+                        }
+                        if matches!(self.page, Page::Maps | Page::Servers) {
                             egui::ComboBox::from_id_salt("active-build")
                                 .width(110.)
                                 .selected_text(self.settings.selected.title())
@@ -991,8 +1072,8 @@ impl Launcher {
                                         }
                                     }
                                 });
-                        });
-                    }
+                        }
+                    });
                 });
             });
     }
@@ -2823,47 +2904,7 @@ impl Launcher {
                 self.settings.directory = DEFAULT_COMMUNITY.into();
             }
             ui.add_space(12.);
-            ui.strong("Steam");
             let build = self.settings.selected;
-            let signed_in = crate::native_lobbies::has_account(&self.settings.directory);
-            ui.horizontal(|ui| {
-                ui.label(if signed_in {
-                    "Signed in"
-                } else {
-                    "Sign in to play with your community."
-                });
-                if !signed_in
-                    && ui
-                        .add_enabled(!self.busy, egui::Button::new("Sign in with Steam"))
-                        .clicked()
-                {
-                    let community = self.settings.directory.clone();
-                    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                    self.lobby_signin_cancel = Some(cancel.clone());
-                    self.job("Opening Steam sign-in…", move |notice| {
-                        crate::native_lobbies::sign_in(&community, build, &notice, &cancel)?;
-                        Ok(Event::Done("Signed in. Choose a build and play.".into()))
-                    });
-                }
-                if signed_in
-                    && ui
-                        .add_enabled(!self.busy, egui::Button::new("Sign out"))
-                        .clicked()
-                {
-                    let community = self.settings.directory.clone();
-                    self.job("Signing out…", move |_| {
-                        crate::native_lobbies::sign_out_account(&community)?;
-                        Ok(Event::Done("Signed out.".into()))
-                    });
-                }
-            });
-            if self.busy {
-                if let Some(cancel) = &self.lobby_signin_cancel {
-                    if ui.button("Cancel sign-in").clicked() {
-                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-                    }
-                }
-            }
             ui.horizontal(|ui| {
                 ui.label("Preferred region");
                 let mut region =
@@ -2961,6 +3002,11 @@ impl Launcher {
 impl eframe::App for Launcher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.receive();
+        if self.account.is_some() && !crate::native_lobbies::has_account(&self.settings.directory) {
+            self.account=None;
+            let auto:bool=api::load(&api::root().join("auto-steam-signin.json")).unwrap_or(true);
+            if auto&&!self.busy {self.connect_account();}
+        }
         if self.last_servers.elapsed() > Duration::from_secs(30) {
             self.refresh_servers();
         }
@@ -3118,14 +3164,16 @@ impl eframe::App for Launcher {
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("main")
-                    .show(ui, |ui| match self.page {
+                    .show(ui, |ui| {
+                        if (self.account.is_none()||self.account_base!=self.settings.directory) && !matches!(self.page,Page::Builds|Page::Settings) {self.login_view(ui);return;}
+                        match self.page {
                         Page::Library => self.library_view(ui),
                         Page::Builds => self.builds_view(ui),
                         Page::Maps => self.maps_view(ui),
                         Page::Servers => self.servers_view(ui),
                         Page::Host => self.host_view(ui),
                         Page::Settings => self.settings_view(ui),
-                    });
+                    }});
             });
     }
 }

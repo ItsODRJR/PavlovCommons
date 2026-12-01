@@ -9,10 +9,10 @@ use std::{
     io::{Read, Write},
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::AtomicBool,
         mpsc::Sender,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 #[derive(Serialize, Deserialize)]
@@ -22,6 +22,7 @@ struct Credential {
     build: String,
     token: String,
     expires_at: i64,
+    #[serde(default)] steam_id:Option<String>,
 }
 fn valid_secret(value: &str) -> bool {
     value.len() == 64
@@ -210,6 +211,50 @@ pub fn has_account(base: &str) -> bool {
         .into_iter()
         .any(|build| has_authorization(base, build))
 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all="camelCase")]
+pub struct Account {
+    pub steam_id: String,
+    pub display_name: String,
+    #[serde(default)] pub avatar_url: Option<String>,
+}
+pub fn account(base: &str) -> Option<Account> {
+    if !has_account(base) { return None; }
+    let account: Account=backend::load(&local_file(base,Build::Update28,"account").ok()?).ok()?;
+    (account.steam_id.len()==17 && account.steam_id.starts_with("7656119")
+        && account.steam_id.bytes().all(|b|b.is_ascii_digit())
+        && !account.display_name.is_empty() && account.display_name.len()<=320
+        && !account.display_name.chars().any(char::is_control)).then_some(account)
+}
+pub fn reuse_steam_account(base:&str,build:Build,steam_id:&str)->bool {
+    if account(base).is_none_or(|a|a.steam_id!=steam_id) {return false;}
+    if let Ok(c)=load(base,build) {
+        return c.steam_id.as_deref()==Some(steam_id) && c.expires_at>chrono::Utc::now().timestamp_millis()+3600000;
+    }
+    if !Build::ALL.into_iter().any(|b|load(base,b).is_ok_and(|c|c.steam_id.as_deref()==Some(steam_id)&&c.expires_at>chrono::Utc::now().timestamp_millis()+3600000)) {return false;}
+    authorize_build(base,build).is_ok()
+}
+pub fn connect_steam_ticket(base: &str, build: Build, ticket: &str, expected_steam: &str) -> Result<()> {
+    ensure!((80..=8192).contains(&ticket.len()) && ticket.len()%2==0 && ticket.bytes().all(|c|c.is_ascii_hexdigit()),"Steam returned an invalid session ticket.");
+    let mut body=json!({"build":build.key(),"ticket":ticket});
+    if let Ok(c)=load(base,build) {body["existingToken"]=json!(c.token);}
+    let v=api(base,"/api/lobbies/auth/steam-client",Some(&body),None)?;
+    let profile:Account=serde_json::from_value(v["account"].clone()).context("Steam profile missing.")?;
+    ensure!(profile.steam_id==expected_steam && profile.steam_id.len()==17 && profile.steam_id.starts_with("7656119") && profile.steam_id.bytes().all(|b|b.is_ascii_digit()),"Steam identity was not verified.");
+    let credential=Credential {community:origin(base)?.origin().ascii_serialization(),build:build.key().into(),token:v["token"].as_str().context("Steam sign-in missing.")?.into(),expires_at:v["expiresAt"].as_i64().context("Steam sign-in expiry missing.")?,steam_id:Some(profile.steam_id.clone())};
+    ensure!(valid_secret(&credential.token) && v["build"]==build.key() && credential.expires_at>chrono::Utc::now().timestamp_millis(),"Invalid community sign-in.");
+    for other in Build::ALL {
+        if let Ok(old)=load(base,other) {
+            if old.steam_id.as_deref()!=Some(profile.steam_id.as_str()) {
+                let _=api(base,&format!("/api/lobbies/{}/logout",other.key()),Some(&json!({})),Some(&old.token));
+                let _=fs::remove_file(path(base,other)?);
+            }
+        }
+    }
+    store(&credential,build)?;
+    backend::save(&local_file(base,Build::Update28,"account")?,&profile)?;
+    Ok(())
+}
 fn authorize_build(base: &str, build: Build) -> Result<Credential> {
     if let Ok(c) = load(base, build) {
         return Ok(c);
@@ -235,6 +280,7 @@ fn authorize_build(base: &str, build: Build) -> Result<Credential> {
         expires_at: v["expiresAt"]
             .as_i64()
             .context("Community sign-in expiry missing.")?,
+        steam_id:existing.steam_id,
     };
     ensure!(
         v["build"] == build.key()
@@ -250,6 +296,7 @@ pub fn prepare_account(base: &str, build: Build) -> Result<()> {
     authorize_build(base, build)?;
     Ok(())
 }
+pub(crate) fn session_token(base:&str,build:Build)->Result<String> {Ok(authorize_build(base,build)?.token)}
 pub fn sign_out_account(base: &str) -> Result<()> {
     let mut failures = Vec::new();
     for build in Build::ALL {
@@ -281,7 +328,7 @@ fn api(base: &str, path: &str, body: Option<&Value>, token: Option<&str>) -> Res
             },
             u.join(path)?,
         )
-        .timeout(Duration::from_secs(8));
+        .timeout(Duration::from_secs(if path=="/api/lobbies/auth/steam-client" {20}else{8}));
     if let Some(body) = body {
         ensure!(
             serde_json::to_vec(body)?.len() <= 32768,
@@ -375,82 +422,8 @@ pub fn last_notice(base: &str, build: Build) -> Option<String> {
         .and_then(|p| backend::load::<Value>(&p).ok())
         .and_then(|v| v["notice"].as_str().map(|s| s.chars().take(300).collect()))
 }
-pub fn sign_in(
-    base: &str,
-    build: Build,
-    notice: &Sender<String>,
-    cancel: &AtomicBool,
-) -> Result<()> {
-    let root = origin(base)?;
-    check_community(base)?;
-    let started = api(
-        base,
-        "/api/lobbies/auth/device",
-        Some(&json!({"build":build.key()})),
-        None,
-    )?;
-    let id = started["id"].as_str().context("Sign-in request missing.")?;
-    let proof = started["proof"]
-        .as_str()
-        .context("Sign-in proof missing.")?;
-    ensure!(
-        valid_secret(id) && valid_secret(proof),
-        "Invalid sign-in request."
-    );
-    let browser = reqwest::Url::parse(
-        started["authorizationUrl"]
-            .as_str()
-            .context("Sign-in link missing.")?,
-    )?;
-    let q: Vec<_> = browser.query_pairs().collect();
-    ensure!(
-        browser.origin() == root.origin()
-            && browser.username().is_empty()
-            && browser.password().is_none()
-            && browser.path() == "/api/lobbies/auth/start"
-            && browser.fragment().is_none()
-            && q.len() == 1
-            && q[0].0 == "flow"
-            && q[0].1 == id,
-        "Community returned an unexpected sign-in link."
-    );
-    open::that(browser.as_str())?;
-    let _ = notice.send("Sign in with Steam in your browser, then connect your launcher.".into());
-    let deadline = Instant::now() + Duration::from_secs(600);
-    while Instant::now() < deadline {
-        if cancel.load(Ordering::Relaxed) {
-            anyhow::bail!("Lobby sign-in cancelled.");
-        }
-        std::thread::sleep(Duration::from_secs(3));
-        let v = api(
-            base,
-            "/api/lobbies/auth/poll",
-            Some(&json!({"id":id,"proof":proof})),
-            None,
-        )?;
-        if v["state"] == "authorized" {
-            let c = Credential {
-                community: root.origin().ascii_serialization(),
-                build: build.key().into(),
-                token: v["token"]
-                    .as_str()
-                    .context("Lobby authorization missing.")?
-                    .into(),
-                expires_at: v["expiresAt"].as_i64().context("Lobby expiry missing.")?,
-            };
-            ensure!(
-                valid_secret(&c.token) && v["build"] == build.key(),
-                "Lobby authorization belongs to a different build."
-            );
-            store(&c, build)?;
-            return Ok(());
-        }
-        ensure!(
-            v["state"] != "consumed",
-            "Sign-in was already consumed; start again."
-        );
-    }
-    anyhow::bail!("Lobby sign-in expired. Try again.")
+pub fn sign_in(base: &str, build: Build, notice: &Sender<String>, cancel: &AtomicBool) -> Result<()> {
+    crate::steam_account::connect(base,build,notice,cancel)
 }
 pub fn sign_out(base: &str, build: Build) -> Result<()> {
     let c = load(base, build)?;

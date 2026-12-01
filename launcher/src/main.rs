@@ -11,6 +11,7 @@ mod hosting;
 mod lobby_content;
 mod lobby_feedback;
 mod lobby_ui;
+mod listener_owner;
 mod model;
 mod mount_patch;
 mod native_lobbies;
@@ -22,6 +23,7 @@ mod selection_patch;
 #[cfg(any(test, feature = "developer-tools"))]
 mod session_probe;
 mod steam_workshop;
+mod steam_account;
 mod tasks;
 mod telemetry;
 mod udp_relay;
@@ -31,6 +33,22 @@ mod workshop_revision;
 
 fn main() -> eframe::Result {
     let command: Vec<String> = std::env::args().collect();
+    if command.get(1).is_some_and(|v|v=="--ensure-discovery") {
+        let result=(||->anyhow::Result<()> {
+            anyhow::ensure!(command.len()==4,"Invalid listener command.");
+            let build=match command[3].as_str(){"update22"=>model::Build::Update22,"update28"=>model::Build::Update28,_=>anyhow::bail!("Invalid game build.")};
+            bridge::ensure_running(&command[2],build)?;Ok(())
+        })();
+        if let Err(error)=result {eprintln!("{error}");std::process::exit(1);}return Ok(());
+    }
+    if command.get(1).is_some_and(|v|v=="--steam-account-connect") {
+        let result=(||->anyhow::Result<()> {
+            anyhow::ensure!(command.len()==7,"Invalid Steam account command.");
+            let build=|s:&str| match s {"update22"=>Ok(model::Build::Update22),"update28"=>Ok(model::Build::Update28),_=>anyhow::bail!("Invalid game build.")};
+            steam_account::worker(&command[2],build(&command[3])?,build(&command[4])?,std::path::Path::new(&command[5]),std::path::Path::new(&command[6]))
+        })();
+        if result.is_err(){std::process::exit(1);}return Ok(());
+    }
     if command.get(1).is_some_and(|v| v == "--install-launcher") {
         let attempt = (|| -> anyhow::Result<()> {
             anyhow::ensure!(command.len() == 3, "Choose a launcher install folder.");
