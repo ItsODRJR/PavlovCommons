@@ -501,6 +501,20 @@ pub fn forward_for(
     body: &[u8],
 ) -> Result<(u16, Vec<u8>)> {
     let result = forward_request(base, build, method, path, body);
+    if build == Build::Update22 {
+        if let Err(error) = &result {
+            let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
+            if method == "POST" && path.starts_with("/v2/server/find/") && client_route_for(build, method, path) {
+                let notice = crate::lobby_feedback::create(base, &error.to_string());
+                return Ok((200, serde_json::to_vec(&json!({"id":notice["session"]["id"]}))?));
+            }
+            if method == "GET" && path.starts_with("/v1/server/find/status/") {
+                let message = crate::lobby_feedback::message(base, &error.to_string());
+                return Ok((200, serde_json::to_vec(&json!({"status":"PENDING","progressMessage":message,"progress":0}))?));
+            }
+        }
+    }
+
     if let Err(error) = &result {
         let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
         if build == Build::Update28 && method == "POST" && path == "/sessions/v1/create"
@@ -531,6 +545,17 @@ fn forward_request(
     if build == Build::Update28 {
         if let Some(reply) = body["id"].as_str().and_then(|id| crate::lobby_feedback::reply(base, path, id)) {
             return Ok((200, serde_json::to_vec(&reply)?));
+        }
+    }
+    if build == Build::Update22 && method == "GET" {
+        let notice_path = if path.starts_with("/v1/server/find/status/") {Some("/sessions/v1/status")}
+            else if path.starts_with("/v1/server/find/cancel/") {Some("/sessions/v1/cancel")} else {None};
+        if let Some(notice_path) = notice_path {
+            if let Some(reply) = crate::lobby_feedback::reply(base,notice_path,path.rsplit('/').next().unwrap_or("")) {
+                let native = if notice_path.ends_with("cancel") {json!({"result":"OK"})}
+                    else {json!({"status":"PENDING","progressMessage":reply["session"]["progressMessage"],"progress":0})};
+                return Ok((200,serde_json::to_vec(&native)?));
+            }
         }
     }
     let c = authorize_build(base, build)?;
@@ -698,6 +723,11 @@ fn forward_request(
             }
         }
     }
+    if status_request && build == Build::Update22 {
+        let (message, progress) = in_game_progress(&v, client_message.as_deref());
+        v["native"]["progressMessage"] = json!(message);
+        v["native"]["progress"] = json!(progress);
+    }
     if status_request && build == Build::Update28 {
         let (message, progress) = in_game_progress(&v, client_message.as_deref());
         if v["native"]["session"].is_object() {
@@ -820,6 +850,12 @@ fn progress_stage(response: &Value, local: Option<&str>) -> (String, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn u22_preparation_feedback_includes_real_percent_and_elapsed_time() {
+        let response=json!({"native":{"status":"FULFILLING"},"serverPreparation":{"stage":"downloading","elapsedSeconds":42,"heartbeatAgeSeconds":1},"contentPreparation":{"state":"downloading","downloaded":1048576,"total":4194304}});
+        let (message,progress)=in_game_progress(&response,None);
+        assert!(message.contains("25%"));assert!(message.contains("42s"));assert_eq!(progress,0.25);
+    }
     #[test]
     fn vr_startup_stages_show_time_and_distinguish_a_missing_heartbeat() {
         let response=json!({"serverPreparation":{"stage":"initializing","elapsedSeconds":23,"heartbeatAgeSeconds":2}});

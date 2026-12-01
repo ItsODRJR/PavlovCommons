@@ -76,6 +76,9 @@ def warm_prepare(config,selection,state,worker,stopped,dynamic,context,lock,aliv
     if not alive():raise ValueError('Idle worker exited during preparation')
     # Publish exact bytes and the log-proof context before releasing native
     # dispatch. This is staging, never a claim that the game loaded the map.
+    if config.get('onDemandWorkshop') and config.get('build')=='update22':
+        from u22_content_patch import stage
+        stage(package,digest)
     if dynamic is not None:
         dynamic.clear();dynamic[selection['map']]=package
     with lock:context.update(selection=selection,allocation={'id':selection['id'],'map':selection['map']},digest=digest)
@@ -240,6 +243,9 @@ def main():
         crashes = 0
         while not stopped.is_set():
             game, exe, worker, library = validate(config)
+            if config.get('onDemandWorkshop') and config['build']=='update22':
+                from u22_content_patch import prepare
+                exe=prepare(exe,exe.parent)
             selection = None
             allocation = None
             content_digest = None
@@ -253,6 +259,9 @@ def main():
                 if selection:
                     try:
                         package, content_digest = prepare_content(config,selection,state,worker,stopped)
+                        if config['build']=='update22':
+                            from u22_content_patch import stage
+                            stage(package,content_digest)
                         if dynamic is not None:
                             dynamic.clear(); dynamic[selection['map']] = package
                     except Exception:
@@ -313,6 +322,9 @@ def main():
                         if selection and 'Bringing World /Game/CustomMaps/'+selection['map']+'/' in line and 'up for play' in line:
                             try:
                                 mounted = Path('/tmp/workshop') / (('cache/'+selection['map']) if config['build']=='update28' else (str(worker['port'])+'/content/555160/'+selection['map'][3:])) / 'LinuxServer.pak'
+                                if config['build']=='update22' and config.get('onDemandWorkshop'):
+                                    from u22_content_patch import PINNED
+                                    mounted=PINNED
                                 if content_error.is_set() or original_hash(mounted)!=content_digest:
                                     raise ValueError('Native Steam downloaded a different revision')
                                 proof={**selection,'sha256':content_digest}

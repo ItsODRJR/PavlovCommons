@@ -17,6 +17,26 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 
 class NativeRuntimeValidation(unittest.TestCase):
+    def test_u22_stages_verified_bytes_before_releasing_native_dispatch(self):
+        spec=importlib.util.spec_from_file_location('u22_content_patch',Path(__file__).resolve().parents[1]/'agent/u22_content_patch.py')
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        import sys
+        with tempfile.TemporaryDirectory() as directory,patch.dict(sys.modules,{'u22_content_patch':module}):
+            root=Path(directory);source=root/'source.pak';source.write_bytes(b'exact revision')
+            digest=hashlib.sha256(source.read_bytes()).hexdigest();target=root/'private/active/LinuxServer.pak'
+            selection={'id':'session','map':'UGC123','manifestId':'456'};context={}
+            def control(worker,action,body):
+                if action=='content-staged':
+                    self.assertEqual(target.read_bytes(),source.read_bytes())
+                    self.assertEqual(context['selection'],selection)
+                return {'accepted':True}
+            with patch.object(module,'PINNED',target),patch.object(runtime,'prepare_content',return_value=(source,digest)),patch.object(runtime,'runtime_control',side_effect=control):
+                runtime.warm_prepare({'onDemandWorkshop':True,'build':'update22'},selection,root,{},threading.Event(),None,context,threading.Lock(),lambda:True)
+                source.write_bytes(b'wrong revision')
+                with self.assertRaisesRegex(ValueError,'changed'):module.stage(source,digest)
+                self.assertEqual(target.read_bytes(),b'exact revision')
+                self.assertFalse(target.with_suffix('.tmp').exists())
+                with self.assertRaisesRegex(ValueError,'Unsupported'):module.prepare(source,root)
     def test_warm_handoff_exposes_exact_cache_bytes_before_releasing_native_dispatch(self):
         with tempfile.TemporaryDirectory() as directory:
             package=Path(directory)/'LinuxServer.pak';package.write_bytes(b'verified exact revision')

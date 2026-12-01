@@ -660,6 +660,17 @@ pub fn launch(
         );
         exe = target;
     }
+    if b == Build::Update22 {
+        const EXPECTED: &str = "2f113efe5b7a8e2f362f6009e566ee1409384ec97d73890ded4999d721647227";
+        let target = bin(&folder).join("Pavlov-Community-U22Progress-2f113efe.exe");
+        if !target.is_file() {
+            let bytes = crate::progress22_patch::prepare(fs::read(&exe)?)?;
+            ensure!(format!("{:x}",Sha256::digest(&bytes)) == EXPECTED,"Update 22 progress verification failed");
+            fs::OpenOptions::new().write(true).create_new(true).open(&target)?.write_all(&bytes)?;
+        }
+        ensure!(sha256(&target)? == EXPECTED,"Update 22 community files need repair");
+        exe = target;
+    }
     crate::tasks::check()?;
     open::that("steam://rungameid/250820")?;
     // Private, bounded client logs make a failed map travel diagnosable without

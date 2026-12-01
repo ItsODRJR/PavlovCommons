@@ -61,6 +61,12 @@ def main():
     validate_game(dest,a.build)
     config=Path('/etc/pavlov-native-workers')/a.build/'runtime.json'
     runtime.validate(runtime.load(config))
+    if a.build=='update22' and runtime.load(config).get('onDemandWorkshop'):
+        spec=importlib.util.spec_from_file_location('u22_content_patch',ROOT/'agent/u22_content_patch.py')
+        patch=importlib.util.module_from_spec(spec);spec.loader.exec_module(patch)
+        original=dest/'Pavlov/Binaries/Linux/PavlovServer'
+        patch.prepare(original,original.parent)
+
     if not a.activate:return
     service=Path('/etc/pavlov-native')/a.build/'service.json';profile=json.loads(service.read_text())
     if profile['build']!=a.build or len(profile['instances'])!=1:raise ValueError('Review coordinator profile before activation')
