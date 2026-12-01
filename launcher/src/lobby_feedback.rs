@@ -22,7 +22,9 @@ pub fn cancelled(base: &str) {
     n.cancelled.insert(base.into(), Instant::now());
 }
 fn text(error: &str, recent: bool) -> &'static str {
-    if error.contains("Steam is still downloading") {
+    if error.contains("Sign in with Steam") || error.contains("HTTP 401") {
+        "Sign in with Steam in Commons Settings, then cancel and try again."
+    } else if error.contains("Steam is still downloading") {
         "Steam is still downloading. Cancel and try again."
     } else if recent {
         "Server still shutting down. Cancel and try again."

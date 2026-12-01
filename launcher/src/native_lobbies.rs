@@ -549,7 +549,6 @@ fn forward_request(
         "Unsupported native client operation."
     );
     ensure!(body.len() <= 24576, "Native request too large.");
-    let c = authorize_build(base, build)?;
     let mut body: Value = if body.is_empty() {
         json!({})
     } else {
@@ -561,6 +560,7 @@ fn forward_request(
             return Ok((200, serde_json::to_vec(&reply)?));
         }
     }
+    let c = authorize_build(base, build)?;
     let region = region_preference(base, build);
     let mut request_path = path.to_owned();
     if region != "Game selection" {

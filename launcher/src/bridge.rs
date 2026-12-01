@@ -100,7 +100,7 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":13,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":14,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
     }
     if crate::native_lobbies::client_route_for(build, parts[0], &normalized) {
         if browser_origin
@@ -112,7 +112,10 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
             crate::session_probe::record(parts[0], &normalized, &body, 403);
             return response(&mut stream,403,b"{\"result\":\"Error\",\"error\":\"Native pilot origin or content type rejected\"}");
         }
-        if crate::native_lobbies::has_authorization(upstream,build) {
+        // Production requests must reach the account/error adapter even when
+        // sign-in expired. It authenticates before remote operations and keeps
+        // local error notices cancellable without granting lobby access.
+        if !cfg!(feature="developer-tools") || crate::native_lobbies::has_authorization(upstream,build) {
             return match crate::native_lobbies::forward_for(upstream,build,parts[0],&normalized,&body) {
                 Ok((status,reply))=>response(&mut stream,status,&reply),
                 Err(error)=>response(&mut stream,503,&serde_json::to_vec(&serde_json::json!({"result":"Error","error":error.to_string().chars().take(300).collect::<String>()}))?),
@@ -261,7 +264,7 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
             .json()?;
         ensure!(
             v["service"] == "commons-discovery"
-                && v["protocol"] == 13
+                && v["protocol"] == 14
                 && v["nativeLobbies"] == true
                 && v["upstream"].as_str() == Some(&fingerprint(upstream)),
             "Another community connection is using this local discovery port."
@@ -328,6 +331,41 @@ mod tests {
         assert!(!legacy_client_version(""));
         assert!(!legacy_client_version("0.95.30"));
         assert!(!legacy_client_version("0.60.invalid"));
+    }
+    #[test]
+    #[cfg(not(feature = "developer-tools"))]
+    fn missing_sign_in_shows_a_cancellable_notice_without_remote_access() {
+        let local = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = local.local_addr().unwrap();
+        let community = format!("https://{}.invalid", uuid::Uuid::new_v4());
+        let worker = std::thread::spawn(move || {
+            for _ in 0..4 {
+                let (stream, _) = local.accept().unwrap();
+                handle(stream, &community, crate::model::Build::Update28).unwrap();
+            }
+        });
+        let request = |path: &str, body: serde_json::Value| {
+            let body = serde_json::to_string(&body).unwrap();
+            let mut stream = TcpStream::connect(address).unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            write!(stream, "POST {path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: text/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            let mut reply = String::new();
+            stream.read_to_string(&mut reply).unwrap();
+            let (header, body) = reply.split_once("\r\n\r\n").unwrap();
+            (header.to_owned(), serde_json::from_str::<serde_json::Value>(body).unwrap())
+        };
+        let (header, created) = request("/sessions/v1/create", serde_json::json!({"map":"UGC123"}));
+        assert!(header.starts_with("HTTP/1.1 200"));
+        assert!(created["session"]["progressMessage"].as_str().unwrap().contains("Sign in with Steam"));
+        let id = created["session"]["id"].as_str().unwrap();
+        let (_, polled) = request("/sessions/v1/status", serde_json::json!({"id":id}));
+        assert_eq!(polled, created);
+        let (header, _) = request("/sessions/v1/join", serde_json::json!({"id":id}));
+        assert!(header.starts_with("HTTP/1.1 503"));
+        let (_, cancelled) = request("/sessions/v1/cancel", serde_json::json!({"id":id}));
+        assert_eq!(cancelled["session"]["status"], "Ended");
+        assert!(created["session"].get("key").is_none());
+        worker.join().unwrap();
     }
     #[test]
     fn only_owned_matching_ports_change_in_the_local_response() {
