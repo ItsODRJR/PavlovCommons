@@ -12,6 +12,7 @@ mod lobby_content;
 mod lobby_feedback;
 mod lobby_ui;
 mod model;
+mod mount_patch;
 mod native_lobbies;
 #[cfg(any(test, feature = "developer-tools"))]
 mod native_session_pilot;

@@ -31,6 +31,7 @@ def fetch(config, selection, state, still_owned, stopped, now=time.monotonic, pr
     started = now()
     start = started
     with request(base, True) as response: result = json.loads(response.read(4096))
+    if progress and result['state']=='downloading':progress('downloading',None,None)
     while result['state'] != 'ready':
         if progress and type(result.get('downloaded')) is int and type(result.get('total')) is int and 0<=result['downloaded']<=result['total']<=1024**3 and result['total']>0:
             progress('downloading',result['downloaded'],result['total'])

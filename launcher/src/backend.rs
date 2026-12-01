@@ -175,7 +175,7 @@ pub fn validate_build(p: &Path, b: Build) -> Result<()> {
                 b.title()
             );
         }
-        let expected: std::collections::BTreeSet<String> = inventory["files"]
+        let mut expected: std::collections::BTreeSet<String> = inventory["files"]
             .as_array()
             .unwrap()
             .iter()
@@ -183,6 +183,10 @@ pub fn validate_build(p: &Path, b: Build) -> Result<()> {
             .filter(|p| p.to_ascii_lowercase().ends_with(".pak"))
             .map(|p| p.replace('\\', "/").to_ascii_lowercase())
             .collect();
+        if b == Build::Update28 && p.join("Pavlov/Content/Paks/pakchunk0-CommonsLobbyUI_P.pak").exists() {
+            ensure!(crate::lobby_ui::verified(p)?, "The Commons UI patch needs repair. Other extra game packages are not allowed.");
+            expected.insert("pavlov/content/paks/pakchunk0-commonslobbyui_p.pak".into());
+        }
         reject_extra_paks(p, &p.join("Pavlov/Content/Paks"), &expected, 0)?;
     }
     Ok(())
@@ -430,7 +434,8 @@ pub fn install_build(s: &Settings, b: Build, notice: &Sender<String>) -> Result<
         !running("Pavlov-Win64-Shipping.exe")
             && !running("Pavlov-Community-Probe-b1c818da.exe")
             && !running("Pavlov-Community-Selection-0b634c3f.exe")
-            && !running("Pavlov-Community-Progress-f4334402.exe"),
+            && !running("Pavlov-Community-Progress-f4334402.exe")
+            && !running("Pavlov-Community-Ready-5583cf6d.exe"),
         "Close Pavlov before installing or repairing a build."
     );
     let destination = s.folder(b);
@@ -550,7 +555,8 @@ pub fn launch(
         !running("Pavlov-Win64-Shipping.exe")
             && !running("Pavlov-Community-Probe-b1c818da.exe")
             && !running("Pavlov-Community-Selection-0b634c3f.exe")
-            && !running("Pavlov-Community-Progress-f4334402.exe"),
+            && !running("Pavlov-Community-Progress-f4334402.exe")
+            && !running("Pavlov-Community-Ready-5583cf6d.exe"),
         "Pavlov is already running. Return to the game to play."
     );
     ensure!(
@@ -580,7 +586,8 @@ pub fn launch(
         !running("Pavlov-Win64-Shipping.exe")
             && !running("Pavlov-Community-Probe-b1c818da.exe")
             && !running("Pavlov-Community-Selection-0b634c3f.exe")
-            && !running("Pavlov-Community-Progress-f4334402.exe"),
+            && !running("Pavlov-Community-Progress-f4334402.exe")
+            && !running("Pavlov-Community-Ready-5583cf6d.exe"),
         "Pavlov was opened while maps were being prepared. Close it, then choose Play again."
     );
     let config = data_root()
@@ -600,7 +607,7 @@ pub fn launch(
             master == "http://127.0.0.1:3107",
             "The community connection could not be prepared. Check your community address and try again."
         );
-        let target = bin(&folder).join("Pavlov-Community-Progress-f4334402.exe");
+        let target = bin(&folder).join("Pavlov-Community-Ready-5583cf6d.exe");
         if !target.is_file() {
             let mut bytes = fs::read(&exe)?;
             let before: Vec<u8> = "https://pavlov-ms.vankrupt.com"
@@ -641,6 +648,8 @@ pub fn launch(
             );
             bytes = crate::progress_patch::add_progress(bytes)?;
             ensure!(format!("{:x}", Sha256::digest(&bytes)) == "f43344020fef985154c0ac2d44bb42aaf80d9a0667c7a3fccb75fe5470f1f0ba", "In-game progress verification failed");
+            bytes = crate::mount_patch::add_mount(bytes)?;
+            ensure!(format!("{:x}", Sha256::digest(&bytes)) == "5583cf6d080ba333594495cfb68794012a59fcfcbe645cba6c22a76a63d5b306", "Native map preparation verification failed");
             fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -648,14 +657,26 @@ pub fn launch(
                 .write_all(&bytes)?;
         }
         ensure!(
-            sha256(&target)? == "f43344020fef985154c0ac2d44bb42aaf80d9a0667c7a3fccb75fe5470f1f0ba",
+            sha256(&target)? == "5583cf6d080ba333594495cfb68794012a59fcfcbe645cba6c22a76a63d5b306",
             "Community game files need repair"
         );
         exe = target;
     }
     crate::tasks::check()?;
     open::that("steam://rungameid/250820")?;
+    // Private, bounded client logs make a failed map travel diagnosable without
+    // exposing debugging controls in the launcher UI.
+    let log_dir = root().join("ClientLogs");
+    fs::create_dir_all(&log_dir)?;
+    let client_log = log_dir.join(format!("{}.log", b.key()));
+    if client_log.is_file() {
+        let previous = log_dir.join(format!("{}.previous.log", b.key()));
+        if previous.exists() { fs::remove_file(&previous)?; }
+        fs::rename(&client_log, &previous)?;
+    }
     Command::new(exe)
+        .arg(format!("-abslog={}", client_log.display()))
+        .arg("-LogCmds=LogNet Log,LogLoad Log")
         .current_dir(bin(&folder))
         .env("SteamAppId", "555160")
         .env("SteamGameId", "555160")

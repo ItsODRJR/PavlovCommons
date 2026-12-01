@@ -282,7 +282,7 @@ for(const build of ['update22','update28'])test(build+' on-demand revision is du
  try{
   assert.throws(()=>f.worker('dispatch'));
   for(const invalid of ['../123','0','18446744073709551616',123])assert.throws(()=>create(invalid),e=>e.status===400);
-  const first=create(),id=first.lobbyId;assert.equal(first.contentPreparation.state,'downloading');assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+  const first=create(),id=first.lobbyId;assert.equal(first.contentPreparation.state,'queued');assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
   assert.equal(control('check').restart,true);control('start');control('steam-ready',{connected:true});f.worker('dispatch');f.worker('report',id);
   assert.equal(first.selection.workshopManifestId,'7518334559939523142');
   assert.deepEqual(control('check').selection,{id,map:'UGC1411741987',manifestId:'7518334559939523142'});

@@ -30,7 +30,7 @@ fn entry(data: &[u8]) -> Vec<u8> {
     b.extend([0u8; 5]);
     b
 }
-fn patch_html(source: &[u8]) -> Result<Vec<u8>> {
+fn patch_html_v1(source: &[u8]) -> Result<Vec<u8>> {
     let text = std::str::from_utf8(source)?;
     let needle = "onmousedown=\"engine.call('cancelDownload')\" data-bind-if=\"{{lobbyStatus.bDownloading}}\"";
     ensure!(
@@ -38,6 +38,45 @@ fn patch_html(source: &[u8]) -> Result<Vec<u8>> {
         "This game's lobby download button does not match the supported UI"
     );
     Ok(text.replace(needle,"onmousedown=\"engine.call('cancelDownload')\" data-bind-if=\"{{lobbyStatus.bDownloading}} && !{{lobby.bFindingServer}}\"").into_bytes())
+}
+fn patch_html(source: &[u8]) -> Result<Vec<u8>> {
+    let v1 = patch_html_v1(source)?;
+    let text = std::str::from_utf8(&v1)?;
+    ensure!(
+        text.matches("</body>").count() == 1,
+        "Unsupported lobby UI document"
+    );
+    // A failed map travel can return to a busy lobby after FindingServer has
+    // cleared. Keep one native exit action available in that distinct phase.
+    let extra = r#"<ui-button class="btn" data-l10n-id="Lobby.CancelFindMatch" onmousedown="engine.call('leaveLobby')" data-bind-if="{{lobby.bBusy}} && !{{lobby.bFindingServer}} && !{{lobbyStatus.bDownloading}}">Cancel</ui-button>
+<script>
+(function(){
+ var since=0;
+ setInterval(function(){
+  var screen=document.querySelector('.loadscreen-lobby');
+  var label=document.querySelector('.lobby-status .label');
+  if(!screen || !screen.classList.contains('loadscreen-active') || !label){since=0;return;}
+  var message=label.textContent || '';
+  if(message.indexOf('Connecting')===0 || message.indexOf('Connection is taking too long')===0){
+   if(!since)since=Date.now();
+   if(Date.now()-since>90000)label.textContent='Connection is taking too long. Cancel to try again.';
+  }else{since=0;}
+ },1000);
+})();
+</script>
+"#;
+    // Put the exit control inside the existing lower controls container.
+    let button = extra.split("\n<script>").next().unwrap();
+    let original = "data-bind-if=\"{{lobbyStatus.bDownloading}} && !{{lobby.bFindingServer}}\">Cancel</ui-button>";
+    ensure!(
+        text.matches(original).count() == 1,
+        "Unsupported lobby cancellation control"
+    );
+    let text = text.replace(original, &format!("{original}\n{button}"));
+    let script = &extra[extra.find("<script>").unwrap()..];
+    Ok(text
+        .replace("</body>", &format!("{script}</body>"))
+        .into_bytes())
 }
 fn package(html: &[u8]) -> Vec<u8> {
     let header = entry(html);
@@ -58,7 +97,7 @@ fn package(html: &[u8]) -> Vec<u8> {
     b.extend(Sha1::digest(&index));
     b
 }
-pub fn prepare(folder: &Path) -> Result<()> {
+fn source_html(folder: &Path) -> Result<Vec<u8>> {
     let paks = folder.join("Pavlov/Content/Paks");
     let mut source = fs::File::open(paks.join("pakchunk0-WindowsNoEditor.pak"))?;
     let size = source.metadata()?.len();
@@ -130,13 +169,27 @@ pub fn prepare(folder: &Path) -> Result<()> {
                 .context("Missing UI integrity data")?,
         "Lobby UI failed verification"
     );
+    Ok(html)
+}
+pub fn verified(folder: &Path) -> Result<bool> {
+    let target = folder.join("Pavlov/Content/Paks/pakchunk0-CommonsLobbyUI_P.pak");
+    if !target.is_file() || target.metadata()?.len() > 512 * 1024 {
+        return Ok(false);
+    }
+    let html = source_html(folder)?;
+    let actual = fs::read(target)?;
+    Ok(actual == package(&patch_html(&html)?) || actual == package(&patch_html_v1(&html)?))
+}
+pub fn prepare(folder: &Path) -> Result<()> {
+    let html = source_html(folder)?;
     let bytes = package(&patch_html(&html)?);
+    let paks = folder.join("Pavlov/Content/Paks");
     let target = paks.join("pakchunk0-CommonsLobbyUI_P.pak");
     if fs::read(&target).ok().as_deref() == Some(bytes.as_slice()) {
         return Ok(());
     }
     ensure!(
-        !target.exists(),
+        !target.exists() || fs::read(&target)? == package(&patch_html_v1(&html)?),
         "The Commons UI patch changed. Remove only pakchunk0-CommonsLobbyUI_P.pak, then try again"
     );
     let temp = paks.join(format!(".commons-ui-{}.tmp", uuid::Uuid::new_v4()));
@@ -152,6 +205,27 @@ pub fn prepare(folder: &Path) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn only_the_exact_generated_overlay_is_recognized_and_original_packages_stay_unchanged() {
+        let root = std::env::temp_dir().join(format!("commons-ui-test-{}", uuid::Uuid::new_v4()));
+        let paks = root.join("Pavlov/Content/Paks");
+        fs::create_dir_all(&paks).unwrap();
+        let html=br#"<body><ui-button onmousedown="engine.call('cancelDownload')" data-bind-if="{{lobbyStatus.bDownloading}}">Cancel</ui-button></body>"#;
+        let original = package(html);
+        let source = paks.join("pakchunk0-WindowsNoEditor.pak");
+        fs::write(&source, &original).unwrap();
+        assert!(!verified(&root).unwrap());
+        prepare(&root).unwrap();
+        assert!(verified(&root).unwrap());
+        assert_eq!(fs::read(source).unwrap(), original);
+        let overlay = paks.join("pakchunk0-CommonsLobbyUI_P.pak");
+        let mut invalid = fs::read(&overlay).unwrap();
+        invalid.push(0);
+        fs::write(overlay, invalid).unwrap();
+        assert!(!verified(&root).unwrap());
+        assert!(prepare(&root).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     #[ignore = "requires the locally owned original U28 PAK"]
     fn prepare_owned_lobby_ui() {
         let folder = std::env::var("COMMONS_GAME_FOLDER").unwrap();
@@ -159,7 +233,7 @@ mod tests {
     }
     #[test]
     fn download_cancel_is_hidden_only_during_matchmaking_and_patch_pak_is_self_consistent() {
-        let html=br#"<button onmousedown="engine.call('cancelDownload')" data-bind-if="{{lobbyStatus.bDownloading}}">Cancel</button>"#;
+        let html=br#"<body><ui-button onmousedown="engine.call('cancelDownload')" data-bind-if="{{lobbyStatus.bDownloading}}">Cancel</ui-button></body>"#;
         let changed = patch_html(html).unwrap();
         assert!(
             std::str::from_utf8(&changed)

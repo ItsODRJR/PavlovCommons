@@ -730,6 +730,11 @@ fn forward_request(
         if v["native"]["session"].is_object() {
             v["native"]["session"]["progressMessage"] = json!(message);
             v["native"]["session"]["progress"] = json!(progress);
+            if let Some(map) = v["selection"]["map"].as_str().map(str::to_owned) {
+                if map.strip_prefix("UGC").is_some_and(|id| crate::workshop::item_id(id).is_ok()) {
+                    v["native"]["session"]["clientMap"] = json!(map);
+                }
+            }
         }
     }
     if let Some(message) = client_message {
@@ -777,8 +782,22 @@ fn in_game_progress(response: &Value, local: Option<&str>) -> (String, f64) {
             else { "Preparing map on your PC..." };
         return (text.into(), 0.0);
     }
-    let text = match response["contentPreparation"]["state"].as_str() {
+    let preparation = &response["contentPreparation"];
+    let stage = preparation["state"].as_str();
+    if matches!(stage, Some("downloading" | "staging")) {
+        if let (Some(done), Some(total)) = (preparation["downloaded"].as_u64(), preparation["total"].as_u64()) {
+            if total > 0 && total <= 1073741824 && done <= total {
+                let percent = done.saturating_mul(100) / total;
+                let label = if stage == Some("downloading") { "Downloading map on server" } else { "Preparing map on server" };
+                return (format!("{label} ({percent}%)"), done as f64 / total as f64);
+            }
+        }
+    }
+    let text = match stage {
+        Some("queued") => "Preparing map on server...",
         Some("downloading") => "Downloading map on server...",
+        Some("staging") => "Preparing map on server...",
+        Some("verifying") => "Verifying map on server...",
         Some("loading") => "Loading map on server...",
         Some("ready") => "Connecting to server...",
         _ => match response["native"]["session"]["status"].as_str() {
@@ -803,6 +822,8 @@ mod tests {
             assert_eq!(in_game_progress(&response, Some(invalid)).1, 0.0);
         }
         assert_eq!(in_game_progress(&json!({"contentPreparation":{"state":"downloading"}}), None), ("Downloading map on server...".into(), 0.0));
+        assert_eq!(in_game_progress(&json!({"contentPreparation":{"state":"downloading","downloaded":640,"total":1000}}), None), ("Downloading map on server (64%)".into(), 0.64));
+        assert_eq!(in_game_progress(&json!({"contentPreparation":{"state":"downloading","downloaded":1001,"total":1000}}), None).1, 0.0);
     }
     #[cfg(windows)]
     #[test]
