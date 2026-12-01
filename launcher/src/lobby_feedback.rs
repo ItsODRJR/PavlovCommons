@@ -22,8 +22,13 @@ pub fn cancelled(base: &str) {
     n.cancelled.insert(base.into(), Instant::now());
 }
 fn text(error: &str, recent: bool) -> &'static str {
+    let lower=error.to_ascii_lowercase();
     if error.contains("Sign in with Steam") || error.contains("HTTP 401") {
-        "Sign in with Steam in Commons Settings, then cancel and try again."
+        "Sign in with Steam in Commons, then cancel and try again."
+    } else if lower.contains("timed out") {
+        "Server setup timed out. Cancel and try again."
+    } else if lower.contains("selected map could not") || lower.contains("content unavailable") {
+        "Server could not prepare this map. Cancel and try another version."
     } else if error.contains("Steam is still downloading") {
         "Steam is still downloading. Cancel and try again."
     } else if recent {

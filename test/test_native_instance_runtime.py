@@ -17,6 +17,29 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 
 class NativeRuntimeValidation(unittest.TestCase):
+    def test_private_progress_updates_reach_the_coordinator(self):
+        worker={'origin':'http://127.0.0.1:4131','key':'a'*64}
+        class Response:
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def read(self,limit):return b'{"accepted":true}'
+        class Opener:
+            def open(self,request,timeout):
+                self.request=request
+                return Response()
+        opener=Opener()
+        with patch.object(runtime,'build_opener',return_value=opener):
+            for action in ['content-progress','startup-progress']:
+                self.assertTrue(runtime.runtime_control(worker,action,{'stage':'loading'})['accepted'])
+                self.assertEqual(opener.request.full_url,'http://127.0.0.1:4131/_commons/runtime/'+action)
+                self.assertEqual(json.loads(opener.request.data),{'stage':'loading'})
+        with self.assertRaises(ValueError):runtime.runtime_control(worker,'run-command')
+    def test_native_boot_messages_report_stages_without_claiming_readiness(self):
+        self.assertEqual(runtime.startup_stage('LogInit: Engine Version: 4.21'),'initializing')
+        self.assertEqual(runtime.startup_stage('LogLoad: LoadMap: /Game/Maps/ServerIdle'),'steam')
+        self.assertEqual(runtime.startup_stage('LogTemp: Steam Servers Connected'),'dispatching')
+        self.assertEqual(runtime.startup_stage('LogLoad: LoadMap: /Game/CustomMaps/UGC123/Map'),'loading')
+        self.assertIsNone(runtime.startup_stage('Join succeeded'))
     def test_pinned_cache_serves_exact_bytes_and_never_fetches_unknown_or_arbitrary_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             package = Path(directory) / 'pinned.pak'

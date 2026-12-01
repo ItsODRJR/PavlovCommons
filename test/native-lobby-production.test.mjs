@@ -8,6 +8,21 @@ const owner='76561198000000000',other='76561198000000001',third='765611980000000
 const workerKey='b'.repeat(64),providerToken='c'.repeat(64),pilotKey='a'.repeat(64);
 const installedStock={update22:'bridge containeryard datacenter hospital killhouse mainarea prisonbreak sand tutorial'.split(' '),update28:'bridge bunker containeryard datacenter datacenter_night foundation haguenau hospital industry industry_night killhouse odcontainers range sand sand_night santorini santorini_night siberia stanligrad stanligrad_night station station_night tutorial ww2range'.split(' ')};
 const settings={bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'};
+for(const build of ['update22','update28'])test(build+' startup stages expose elapsed time and heartbeat without granting readiness',()=>{
+ const f=fixture(build,true);try{
+  assert.throws(()=>f.worker('dispatch'));
+  const id=f.native(owner,'create').lobbyId;
+  const control=(stage,override={})=>f.service.worker({path:'/_commons/runtime/startup-progress',method:'POST',headers:{serverkey:workerKey},body:{id,stage,...override},remoteAddress:'127.0.0.1'});
+  f.worker('dispatch');control('starting');f.tick(21000);
+  let progress=f.native(owner,'status',id).serverPreparation;
+  assert.equal(progress.stage,'starting');assert.equal(progress.elapsedSeconds,21);assert.equal(progress.heartbeatAgeSeconds,21);
+  control('steam');f.tick(5000);progress=f.native(owner,'status',id).serverPreparation;
+  assert.equal(progress.elapsedSeconds,26);assert.equal(progress.stageSeconds,5);assert.equal(progress.stage,'steam');
+  assert.throws(()=>control('ready'),e=>e.status===400);
+  assert.throws(()=>control('loading',{id:'00000000-0000-0000-0000-000000000000'}),e=>e.status===409);
+  f.worker('report',id);assert.equal(f.native(owner,'status',id).serverPreparation.stage,'ready');
+ }finally{f.db.close();}
+});
 for(const build of ['update22','update28'])test(build+' byte progress is exact-allocation scoped and cannot grant join readiness',()=>{
   const f=fixture(build,true);f.profile.onDemandWorkshop=true;
   try{

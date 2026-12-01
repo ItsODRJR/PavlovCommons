@@ -743,6 +743,22 @@ fn forward_request(
 // Native startup percentages are coarse milestones, not measured downloads.
 // Preserve an indeterminate spinner unless Steam supplied an actual byte ratio.
 fn in_game_progress(response: &Value, local: Option<&str>) -> (String, f64) {
+    let (mut message,ratio)=progress_stage(response,local);
+    if local.is_none() {
+        let server=&response["serverPreparation"];
+        if let Some(seconds)=server["elapsedSeconds"].as_u64().filter(|s|*s<=86400) {
+            let elapsed=if seconds<60 {format!("{seconds}s")}else{format!("{}m {:02}s",seconds/60,seconds%60)};
+            message=format!("{} — {elapsed}",message.trim_end_matches("..."));
+            if server["heartbeatAgeSeconds"].as_u64().is_some_and(|s|s>=20) {
+                message=format!("Waiting for a server update — {elapsed}. Cancel to retry.");
+            }else if server["updateAgeSeconds"].as_u64().is_some_and(|s|s>=30) && matches!(server["stage"].as_str(),Some("downloading")) {
+                message=format!("Waiting for Steam download data — {elapsed}. Still checking.");
+            }
+        }
+    }
+    (message,ratio)
+}
+fn progress_stage(response: &Value, local: Option<&str>) -> (String, f64) {
     if let Some(local) = local {
         if local.starts_with("Installing ") && local.contains(" through Steam") {
             if let Some(percent) = local.rsplit_once(' ').and_then(|(_, s)| s.strip_suffix('%')).and_then(|s| s.parse::<u32>().ok()).filter(|n| *n <= 100) {
@@ -761,10 +777,28 @@ fn in_game_progress(response: &Value, local: Option<&str>) -> (String, f64) {
         if let (Some(done), Some(total)) = (preparation["downloaded"].as_u64(), preparation["total"].as_u64()) {
             if total > 0 && total <= 1073741824 && done <= total {
                 let percent = done.saturating_mul(100) / total;
-                let label = if stage == Some("downloading") { "Downloading map on server" } else { "Preparing map on server" };
-                return (format!("{label} ({percent}%)"), done as f64 / total as f64);
+                let label = if stage == Some("downloading") { "Downloading map on server" } else { "Copying map to server" };
+                return (format!("{label} ({percent}%, {:.1}/{:.1} MB)",done as f64/1048576.0,total as f64/1048576.0), done as f64 / total as f64);
             }
         }
+    }
+    if let Some(stage)=response["serverPreparation"]["stage"].as_str() {
+        let text=match stage {
+            "waiting"=>"Waiting for an available game server...",
+            "restarting"=>"Restarting the worker for your lobby...",
+            "checking"=>"Checking the server's map cache...",
+            "downloading"=>"Connecting to Steam to download the map...",
+            "staging"=>"Copying the map to your game server...",
+            "verifying"=>"Checking the map files on the server...",
+            "starting"=>"Launching the game server process...",
+            "initializing"=>"Initializing the game engine...",
+            "steam"=>"Connecting the game server to Steam...",
+            "dispatching"=>"Assigning your lobby to the game server...",
+            "loading"=>"Loading your map on the game server...",
+            "ready"=>"Server ready. Connecting...",
+            _=>"Preparing the game server...",
+        };
+        return (text.into(),0.0);
     }
     let text = match stage {
         Some("queued") => "Preparing map on server...",
@@ -787,6 +821,16 @@ fn in_game_progress(response: &Value, local: Option<&str>) -> (String, f64) {
 mod tests {
     use super::*;
     #[test]
+    fn vr_startup_stages_show_time_and_distinguish_a_missing_heartbeat() {
+        let response=json!({"serverPreparation":{"stage":"initializing","elapsedSeconds":23,"heartbeatAgeSeconds":2}});
+        assert_eq!(in_game_progress(&response,None),("Initializing the game engine — 23s".into(),0.0));
+        let response=json!({"serverPreparation":{"stage":"loading","elapsedSeconds":65,"heartbeatAgeSeconds":21}});
+        assert_eq!(in_game_progress(&response,None),("Waiting for a server update — 1m 05s. Cancel to retry.".into(),0.0));
+        let response=json!({"serverPreparation":{"stage":"downloading","elapsedSeconds":65,"heartbeatAgeSeconds":1,"updateAgeSeconds":31},"contentPreparation":{"state":"downloading","downloaded":64,"total":100}});
+        let (message,ratio)=in_game_progress(&response,None);
+        assert!(message.contains("Waiting for Steam download data"));assert_eq!(ratio,0.64);
+    }
+    #[test]
     fn vr_progress_shows_real_downloads_and_never_treats_worker_milestones_as_percentages() {
         let response = json!({"contentPreparation":{"state":"loading"},"native":{"session":{"progress":0.9,"status":"InProgress","key":"preserved"}}});
         assert_eq!(in_game_progress(&response, None), ("Loading map on server...".into(), 0.0));
@@ -795,7 +839,7 @@ mod tests {
             assert_eq!(in_game_progress(&response, Some(invalid)).1, 0.0);
         }
         assert_eq!(in_game_progress(&json!({"contentPreparation":{"state":"downloading"}}), None), ("Downloading map on server...".into(), 0.0));
-        assert_eq!(in_game_progress(&json!({"contentPreparation":{"state":"downloading","downloaded":640,"total":1000}}), None), ("Downloading map on server (64%)".into(), 0.64));
+        assert_eq!(in_game_progress(&json!({"contentPreparation":{"state":"downloading","downloaded":640,"total":1000}}), None), ("Downloading map on server (64%, 0.0/0.0 MB)".into(), 0.64));
         assert_eq!(in_game_progress(&json!({"contentPreparation":{"state":"downloading","downloaded":1001,"total":1000}}), None).1, 0.0);
     }
     #[cfg(windows)]

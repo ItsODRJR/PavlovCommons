@@ -22,7 +22,7 @@ class NoRuntimeRedirect(HTTPRedirectHandler):
         return None
 
 def runtime_control(worker, action, payload=None):
-    if action not in ('start', 'stop', 'check', 'fail', 'content-ready', 'steam-ready'):
+    if action not in ('start', 'stop', 'check', 'fail', 'content-ready', 'content-progress', 'startup-progress', 'steam-ready'):
         raise ValueError('Invalid runtime control')
     request = Request(worker['origin'].rstrip('/') + '/_commons/runtime/' + action,
                       data=json.dumps(payload or {}).encode(), headers={'Content-Type': 'application/json', 'ServerKey': worker['key']})
@@ -46,6 +46,13 @@ def original_hash(path):
         for chunk in iter(lambda: source.read(1024 * 1024), b''):
             digest.update(chunk)
     return digest.hexdigest()
+
+def startup_stage(line):
+    if 'Steam Servers Connected' in line: return 'dispatching'
+    if 'LoadMap:' in line:
+        return 'steam' if '/ServerIdle' in line else 'loading'
+    if 'LogInit: Engine Version:' in line: return 'initializing'
+    return None
 
 def safe_log_lines(stream, secret):
     dropping = False
@@ -200,9 +207,15 @@ def main():
         while not stopped.is_set():
             game, exe, worker, library = validate(config)
             selection = None
+            allocation = None
             content_digest = None
             if config.get('production') and config.get('onDemandWorkshop'):
-                selection = runtime_control(worker, 'check').get('selection')
+                observed = runtime_control(worker, 'check')
+                selection = observed.get('selection')
+                allocation = observed.get('allocation')
+                if allocation:
+                    try: runtime_control(worker,'startup-progress',{'id':allocation['id'],'stage':'checking' if selection else 'starting'})
+                    except Exception: pass
                 if selection:
                     try:
                         from workshop_fetch import fetch
@@ -254,12 +267,16 @@ def main():
             child = subprocess.Popen(command, cwd=game, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             content_error = threading.Event()
             (state / 'process.json').write_text(json.dumps({'pid': child.pid, 'build': config['build'], 'instance': worker['id'], 'port': worker['port']}))
-            def capture(process, secret):
+            def capture(process, secret, allocation, selection, content_digest):
                 path = state / 'server.log'
                 log = path.open('a', encoding='utf-8')
                 os.chmod(path, 0o600)
                 try:
                     for line in safe_log_lines(process.stdout, secret):
+                        stage=startup_stage(line)
+                        if config.get('production') and allocation and stage:
+                            try: runtime_control(worker,'startup-progress',{'id':allocation['id'],'stage':stage})
+                            except Exception: pass
                         if config.get('production') and config.get('onDemandWorkshop') and config['build']=='update22':
                             if 'Steam Servers Connected' in line or 'Steam Servers Disconnected' in line:
                                 try: runtime_control(worker,'steam-ready',{'connected':'Steam Servers Connected' in line})
@@ -288,7 +305,7 @@ def main():
                         log.flush()
                 finally:
                     log.close()
-            logger = threading.Thread(target=capture, args=(child,worker['key']), daemon=True)
+            logger = threading.Thread(target=capture, args=(child,worker['key'],allocation,selection,content_digest), daemon=True)
             logger.start()
             print(json.dumps({'instance': worker['id'], 'build': config['build'], 'state': 'worker-started'}), flush=True)
             last_check = time.monotonic()
@@ -303,7 +320,11 @@ def main():
                 if config.get('production') and time.monotonic() - last_check >= 5:
                     last_check = time.monotonic()
                     try:
-                        if runtime_control(worker, 'check').get('restart') is True:
+                        observed=runtime_control(worker, 'check')
+                        if observed.get('restart') is True:
+                            if observed.get('allocation'):
+                                try:runtime_control(worker,'startup-progress',{'id':observed['allocation']['id'],'stage':'restarting'})
+                                except Exception:pass
                             # Only the process this supervisor created is stopped.
                             recycled = True
                             child.terminate()
@@ -324,9 +345,9 @@ def main():
             logger.join(timeout=2)
             cleanup(userdir)
             userdir = None
-            crashes = 0 if child.returncode == 0 else min(crashes + 1, 5)
+            crashes = 0 if recycled or child.returncode == 0 else min(crashes + 1, 5)
             print(json.dumps({'instance': worker['id'], 'state': 'worker-exited', 'code': child.returncode}), flush=True)
-            stopped.wait(min(2 ** (crashes + 1), 30))
+            stopped.wait(.25 if recycled else min(2 ** (crashes + 1), 30))
     finally:
         if child is not None and child.poll() is None:
             child.terminate()
