@@ -530,6 +530,10 @@ pub fn forward_for(
     let result = forward_request(base, build, method, path, body);
     if let Err(error) = &result {
         let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
+        if build == Build::Update28 && method == "POST" && path == "/sessions/v1/create"
+            && body.len() <= 24576 && serde_json::from_slice::<Value>(body).is_ok_and(|v| v.is_object()) {
+            return Ok((200, serde_json::to_vec(&crate::lobby_feedback::create(base, &error.to_string()))?));
+        }
     }
     result
 }
@@ -552,6 +556,11 @@ fn forward_request(
         serde_json::from_slice(body)?
     };
     ensure!(body.is_object(), "Native request must be a JSON object.");
+    if build == Build::Update28 {
+        if let Some(reply) = body["id"].as_str().and_then(|id| crate::lobby_feedback::reply(base, path, id)) {
+            return Ok((200, serde_json::to_vec(&reply)?));
+        }
+    }
     let region = region_preference(base, build);
     let mut request_path = path.to_owned();
     if region != "Game selection" {
@@ -658,11 +667,18 @@ fn forward_request(
     let mut v = match result {
         Ok(v) => v,
         Err(error) => {
-            if status_request { crate::lobby_content::cancel(base, build, &session); }
             let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
+            if build == Build::Update28 && path == "/sessions/v1/create" {
+                return Ok((200, serde_json::to_vec(&crate::lobby_feedback::create(base, &error.to_string()))?));
+            }
+            if build == Build::Update28 && status_request && uuid::Uuid::parse_str(&session).is_ok() {
+                let message = crate::lobby_feedback::message(base, &error.to_string());
+                return Ok((200, serde_json::to_vec(&crate::lobby_feedback::pending(&session, &message))?));
+            }
             return Err(error);
         }
     };
+    if cancel_request { crate::lobby_feedback::cancelled(base); }
     let creating = path == "/sessions/v1/create" || path.starts_with("/v2/server/find/");
     let mut client_message = None;
     if creating || status_request {
@@ -672,7 +688,17 @@ fn forward_request(
             v["lobbyId"].as_str(),
         ) {
             if let Some(item) = map.strip_prefix("UGC") {
-                let client = crate::lobby_content::start(base, build, id, item, manifest)?;
+                let client = match crate::lobby_content::start(base, build, id, item, manifest) {
+                    Ok(client) => client,
+                    Err(error) => {
+                        if creating {
+                            let cancel = if build == Build::Update28 { json!({"method":"POST","path":"/sessions/v1/cancel","body":{"id":id}}) }
+                                else { json!({"method":"GET","path":format!("/v1/server/find/cancel/{id}"),"body":{}}) };
+                            let _ = api(base, &format!("/api/lobbies/{}/request", build.key()), Some(&cancel), Some(&c.token));
+                        }
+                        return Err(error);
+                    }
+                };
                 match client {
                     crate::lobby_content::State::Pending(message) => {
                         client_message = Some(message);
@@ -745,7 +771,8 @@ fn in_game_progress(response: &Value, local: Option<&str>) -> (String, f64) {
                 return (format!("Downloading map to your PC ({percent}%)"), percent as f64 / 100.0);
             }
         }
-        let text = if local.starts_with("Subscribing ") { "Preparing map in Steam..." }
+        let text = if local.starts_with("Previous map download is stopping") { "Previous map download is stopping..." }
+            else if local.starts_with("Subscribing ") { "Preparing map in Steam..." }
             else if local.starts_with("Map setup failed:") { "Map setup failed. Check Commons." }
             else { "Preparing map on your PC..." };
         return (text.into(), 0.0);

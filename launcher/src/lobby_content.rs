@@ -24,6 +24,7 @@ struct Job {
     started: Instant,
 }
 static JOBS: OnceLock<Mutex<BTreeMap<String, Job>>> = OnceLock::new();
+static PREPARATION: Mutex<()> = Mutex::new(());
 fn jobs() -> &'static Mutex<BTreeMap<String, Job>> {
     JOBS.get_or_init(Mutex::default)
 }
@@ -71,12 +72,13 @@ pub fn start(base: &str, build: Build, session: &str, id: &str, manifest: &str) 
     ensure!(
         !registry
             .values()
-            .any(|j| matches!(*j.state.lock().unwrap(), State::Pending(_))),
+            .any(|j| !j.cancel.load(Ordering::Relaxed) && matches!(*j.state.lock().unwrap(), State::Pending(_))),
         "Steam is preparing another lobby map. Wait for it to finish."
     );
-    registry.retain(|_, j| matches!(*j.state.lock().unwrap(), State::Pending(_)));
+    let stopping = registry.values().any(|j| j.cancel.load(Ordering::Relaxed) && matches!(*j.state.lock().unwrap(), State::Pending(_)));
+    registry.retain(|_, j| !j.cancel.load(Ordering::Relaxed) && matches!(*j.state.lock().unwrap(), State::Pending(_)));
     let state = Arc::new(Mutex::new(State::Pending(
-        "Preparing this map on your PC through Steam…".into(),
+        if stopping { "Previous map download is stopping..." } else { "Preparing this map on your PC through Steam…" }.into(),
     )));
     let cancel = Arc::new(AtomicBool::new(false));
     registry.insert(
@@ -97,8 +99,12 @@ pub fn start(base: &str, build: Build, session: &str, id: &str, manifest: &str) 
                 *progress_state.lock().unwrap() = State::Pending(message);
             }
         });
-        let result =
-            crate::workshop::prepare_lobby_map(&backend::settings(), build, &id, &manifest, &tx);
+        // A new Start may arrive while the cancelled child's shutdown unwinds.
+        // Queue preparation behind it instead of failing after VPS reservation.
+        let result = {
+            let _guard = PREPARATION.lock().unwrap();
+            crate::tasks::check().and_then(|_| crate::workshop::prepare_lobby_map(&backend::settings(), build, &id, &manifest, &tx))
+        };
         drop(tx);
         let _ = progress.join();
         *result_state.lock().unwrap() = match result {

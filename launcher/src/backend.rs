@@ -594,6 +594,7 @@ pub fn launch(
     )?;
     let mut exe = bin(&folder).join("Pavlov-Win64-Shipping.exe");
     if b == Build::Update28 {
+        crate::lobby_ui::prepare(&folder)?;
         // Match the already tested, separate community routing copy. Original stays intact.
         ensure!(
             master == "http://127.0.0.1:3107",
