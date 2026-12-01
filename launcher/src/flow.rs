@@ -109,7 +109,8 @@ pub fn prepare(settings: &Settings, server: &Server, notice: &Sender<String>) ->
     ensure!(
         !api::running("Pavlov-Win64-Shipping.exe")
             && !api::running("Pavlov-Community-Probe-b1c818da.exe")
-            && !api::running("Pavlov-Community-Selection-0b634c3f.exe"),
+            && !api::running("Pavlov-Community-Selection-0b634c3f.exe")
+            && !api::running("Pavlov-Community-Progress-f4334402.exe"),
         "Close Pavlov before preparing a server's game and map files."
     );
     let expected = plan(server)?;

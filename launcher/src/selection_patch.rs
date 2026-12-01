@@ -2,24 +2,24 @@
 //! Adds mapLabel beside map. No authentication, networking or game rules change.
 use anyhow::{Result, ensure};
 
-fn u16_at(b: &[u8], p: usize) -> Result<u16> {
+pub(crate) fn u16_at(b: &[u8], p: usize) -> Result<u16> {
     Ok(u16::from_le_bytes(
         b.get(p..p + 2)
             .ok_or_else(|| anyhow::anyhow!("Incomplete game image"))?
             .try_into()?,
     ))
 }
-fn u32_at(b: &[u8], p: usize) -> Result<u32> {
+pub(crate) fn u32_at(b: &[u8], p: usize) -> Result<u32> {
     Ok(u32::from_le_bytes(
         b.get(p..p + 4)
             .ok_or_else(|| anyhow::anyhow!("Incomplete game image"))?
             .try_into()?,
     ))
 }
-fn align(n: usize, a: usize) -> usize {
+pub(crate) fn align(n: usize, a: usize) -> usize {
     (n + a - 1) & !(a - 1)
 }
-fn relative(code: &mut Vec<u8>, base: u32, opcode: &[u8], target: u32) -> Result<()> {
+pub(crate) fn relative(code: &mut Vec<u8>, base: u32, opcode: &[u8], target: u32) -> Result<()> {
     let next = base as i64 + code.len() as i64 + opcode.len() as i64 + 4;
     let displacement = i32::try_from(target as i64 - next)?;
     code.extend(opcode);

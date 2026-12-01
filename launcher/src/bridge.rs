@@ -100,7 +100,7 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":10,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":11,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
     }
     if crate::native_lobbies::client_route_for(build, parts[0], &normalized) {
         if browser_origin
@@ -261,7 +261,7 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
             .json()?;
         ensure!(
             v["service"] == "commons-discovery"
-                && v["protocol"] == 10
+                && v["protocol"] == 11
                 && v["nativeLobbies"] == true
                 && v["upstream"].as_str() == Some(&fingerprint(upstream)),
             "Another community connection is using this local discovery port."

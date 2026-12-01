@@ -429,7 +429,8 @@ pub fn install_build(s: &Settings, b: Build, notice: &Sender<String>) -> Result<
     ensure!(
         !running("Pavlov-Win64-Shipping.exe")
             && !running("Pavlov-Community-Probe-b1c818da.exe")
-            && !running("Pavlov-Community-Selection-0b634c3f.exe"),
+            && !running("Pavlov-Community-Selection-0b634c3f.exe")
+            && !running("Pavlov-Community-Progress-f4334402.exe"),
         "Close Pavlov before installing or repairing a build."
     );
     let destination = s.folder(b);
@@ -548,7 +549,8 @@ pub fn launch(
     ensure!(
         !running("Pavlov-Win64-Shipping.exe")
             && !running("Pavlov-Community-Probe-b1c818da.exe")
-            && !running("Pavlov-Community-Selection-0b634c3f.exe"),
+            && !running("Pavlov-Community-Selection-0b634c3f.exe")
+            && !running("Pavlov-Community-Progress-f4334402.exe"),
         "Pavlov is already running. Return to the game to play."
     );
     ensure!(
@@ -577,7 +579,8 @@ pub fn launch(
     ensure!(
         !running("Pavlov-Win64-Shipping.exe")
             && !running("Pavlov-Community-Probe-b1c818da.exe")
-            && !running("Pavlov-Community-Selection-0b634c3f.exe"),
+            && !running("Pavlov-Community-Selection-0b634c3f.exe")
+            && !running("Pavlov-Community-Progress-f4334402.exe"),
         "Pavlov was opened while maps were being prepared. Close it, then choose Play again."
     );
     let config = data_root()
@@ -596,7 +599,7 @@ pub fn launch(
             master == "http://127.0.0.1:3107",
             "The community connection could not be prepared. Check your community address and try again."
         );
-        let target = bin(&folder).join("Pavlov-Community-Selection-0b634c3f.exe");
+        let target = bin(&folder).join("Pavlov-Community-Progress-f4334402.exe");
         if !target.is_file() {
             let mut bytes = fs::read(&exe)?;
             let before: Vec<u8> = "https://pavlov-ms.vankrupt.com"
@@ -635,6 +638,8 @@ pub fn launch(
                     == "0b634c3f82d23af11c86b02340bdb6d6baeb2e2bd40a3bf064122ac486b1f47e",
                 "Game selection metadata verification failed"
             );
+            bytes = crate::progress_patch::add_progress(bytes)?;
+            ensure!(format!("{:x}", Sha256::digest(&bytes)) == "f43344020fef985154c0ac2d44bb42aaf80d9a0667c7a3fccb75fe5470f1f0ba", "In-game progress verification failed");
             fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -642,7 +647,7 @@ pub fn launch(
                 .write_all(&bytes)?;
         }
         ensure!(
-            sha256(&target)? == "0b634c3f82d23af11c86b02340bdb6d6baeb2e2bd40a3bf064122ac486b1f47e",
+            sha256(&target)? == "f43344020fef985154c0ac2d44bb42aaf80d9a0667c7a3fccb75fe5470f1f0ba",
             "Community game files need repair"
         );
         exe = target;

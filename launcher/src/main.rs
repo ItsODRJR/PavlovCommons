@@ -14,6 +14,7 @@ mod native_lobbies;
 #[cfg(any(test, feature = "developer-tools"))]
 mod native_session_pilot;
 mod publishing;
+mod progress_patch;
 mod selection_patch;
 #[cfg(any(test, feature = "developer-tools"))]
 mod session_probe;

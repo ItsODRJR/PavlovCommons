@@ -699,6 +699,13 @@ fn forward_request(
             }
         }
     }
+    if status_request && build == Build::Update28 {
+        let (message, progress) = in_game_progress(&v, client_message.as_deref());
+        if v["native"]["session"].is_object() {
+            v["native"]["session"]["progressMessage"] = json!(message);
+            v["native"]["session"]["progress"] = json!(progress);
+        }
+    }
     if let Some(message) = client_message {
         let _ = save_notice(base, build, &message);
     } else if let Some(notice) = v["routing"]["notice"].as_str() {
@@ -728,9 +735,48 @@ fn forward_request(
     Ok((200, serde_json::to_vec(native)?))
 }
 
+// These strings go to the original VR lobby modal, not a launcher-only overlay.
+// Native startup percentages are coarse milestones, not measured downloads.
+// Preserve an indeterminate spinner unless Steam supplied an actual byte ratio.
+fn in_game_progress(response: &Value, local: Option<&str>) -> (String, f64) {
+    if let Some(local) = local {
+        if local.starts_with("Installing ") && local.contains(" through Steam") {
+            if let Some(percent) = local.rsplit_once(' ').and_then(|(_, s)| s.strip_suffix('%')).and_then(|s| s.parse::<u32>().ok()).filter(|n| *n <= 100) {
+                return (format!("Downloading map to your PC ({percent}%)"), percent as f64 / 100.0);
+            }
+        }
+        let text = if local.starts_with("Subscribing ") { "Preparing map in Steam..." }
+            else if local.starts_with("Map setup failed:") { "Map setup failed. Check Commons." }
+            else { "Preparing map on your PC..." };
+        return (text.into(), 0.0);
+    }
+    let text = match response["contentPreparation"]["state"].as_str() {
+        Some("downloading") => "Downloading map on server...",
+        Some("loading") => "Loading map on server...",
+        Some("ready") => "Connecting to server...",
+        _ => match response["native"]["session"]["status"].as_str() {
+            Some("Dispatching") => "Starting game server...",
+            Some("InProgress") => "Loading map on server...",
+            Some("Fullfilled") => "Connecting to server...",
+            _ => "Waiting for a game server...",
+        }
+    };
+    (text.into(), 0.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn vr_progress_shows_real_downloads_and_never_treats_worker_milestones_as_percentages() {
+        let response = json!({"contentPreparation":{"state":"loading"},"native":{"session":{"progress":0.9,"status":"InProgress","key":"preserved"}}});
+        assert_eq!(in_game_progress(&response, None), ("Loading map on server...".into(), 0.0));
+        assert_eq!(in_game_progress(&response, Some("Installing a map through Steam… 64%")), ("Downloading map to your PC (64%)".into(), 0.64));
+        for invalid in ["Installing map through Steam… 101%", "Installing map through Steam… NaN%", "Preparing map… 99%"] {
+            assert_eq!(in_game_progress(&response, Some(invalid)).1, 0.0);
+        }
+        assert_eq!(in_game_progress(&json!({"contentPreparation":{"state":"downloading"}}), None), ("Downloading map on server...".into(), 0.0));
+    }
     #[cfg(windows)]
     #[test]
     fn windows_authorization_is_dpapi_ciphertext_for_the_current_user() {
