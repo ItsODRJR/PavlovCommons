@@ -8,6 +8,7 @@ mod downloads;
 mod file_cache;
 mod flow;
 mod hosting;
+mod lobby_content;
 mod model;
 mod native_lobbies;
 #[cfg(any(test, feature = "developer-tools"))]

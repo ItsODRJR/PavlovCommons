@@ -1,6 +1,6 @@
 use crate::{backend::*, file_cache::VerifiedFiles, model::*};
-use anyhow::{bail, ensure, Context, Result};
-use serde_json::{json, Value};
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -857,6 +857,70 @@ fn install_through_steam(
     result
 }
 
+/// Prepare exactly the lobby's client upload. Current Steam uploads use the SDK
+/// directly; historical uploads use the existing verified receipt/activation path.
+pub fn prepare_lobby_map(
+    settings: &Settings,
+    build: Build,
+    id: &str,
+    manifest: &str,
+    notice: &Sender<String>,
+) -> Result<()> {
+    let selection = BTreeMap::from([(item_id(id)?, item_id(manifest)?)]);
+    let ready = || {
+        crate::workshop_revision::resolve(id, &selection)
+            .is_ok_and(|r| r.local_ready && r.manifest == manifest)
+    };
+    if ready() {
+        return Ok(());
+    }
+    let mut map = metadata(id)?;
+    if installed_target(&steam_libraries(), id).is_none() {
+        install_through_steam(settings, build, &map, notice)?;
+        if ready() {
+            return Ok(());
+        }
+    }
+    if !map.versions.iter().any(|v| v.content_id == manifest) {
+        let version = library()
+            .into_iter()
+            .find(|m| m.id == id)
+            .and_then(|m| m.versions.into_iter().find(|v| v.content_id == manifest))
+            .unwrap_or(MapVersion {
+                content_id: manifest.into(),
+                timestamp: 0,
+                folder: None,
+            });
+        map.versions.push(version);
+    }
+    let version = map
+        .versions
+        .iter()
+        .find(|v| v.content_id == manifest)
+        .context("Lobby upload unavailable")?
+        .clone();
+    let map = download_map(settings, &map, &version, notice)?;
+    let mut maps = library();
+    if let Some(existing) = maps.iter_mut().find(|m| m.id == id) {
+        for version in &map.versions {
+            if let Some(v) = existing.versions.iter_mut().find(|v| v.content_id == version.content_id) {
+                if version.folder.is_some() { *v = version.clone(); }
+            } else { existing.versions.push(version.clone()); }
+        }
+    } else { maps.push(map.clone()); }
+    save_recoverable(&root().join("maps.json"), &maps)?;
+    let selection_path = root().join(format!("native-workshop-{}.json", build.key()));
+    let mut previous: BTreeMap<String, String> = load(&selection_path).unwrap_or_default();
+    activate(settings, build, &[map], &selection, notice)?;
+    previous.extend(selection.clone());
+    save(&selection_path, &previous)?;
+    ensure!(
+        ready(),
+        "Steam's installed map does not match the lobby upload. Try again after Steam finishes its download."
+    );
+    Ok(())
+}
+
 pub fn activate(
     settings: &Settings,
     build: Build,
@@ -976,14 +1040,10 @@ mod tests {
         let cache_path = f.0.join("cache.json");
         let mut cold = VerifiedFiles::default();
         validate_map_using(&version, |p| cold.digest(p)).unwrap();
-        assert!(install_selected_cached(
-            source,
-            &target,
-            &f.0.join("first-backup"),
-            &mut cold,
-            || {}
-        )
-        .unwrap());
+        assert!(
+            install_selected_cached(source, &target, &f.0.join("first-backup"), &mut cold, || {})
+                .unwrap()
+        );
         cold.save(&cache_path).unwrap();
         let old_time = fs::metadata(target.join("WindowsNoEditor.pak"))
             .unwrap()
@@ -991,14 +1051,16 @@ mod tests {
             .unwrap();
         let mut warm = VerifiedFiles::load(&cache_path);
         validate_map_using(&version, |p| warm.digest(p)).unwrap();
-        assert!(!install_selected_cached(
-            source,
-            &target,
-            &f.0.join("unneeded-backup"),
-            &mut warm,
-            || panic!("unchanged maps must not start preparation")
-        )
-        .unwrap());
+        assert!(
+            !install_selected_cached(
+                source,
+                &target,
+                &f.0.join("unneeded-backup"),
+                &mut warm,
+                || panic!("unchanged maps must not start preparation")
+            )
+            .unwrap()
+        );
         assert_eq!(
             warm.reads, 0,
             "warm startup must not rehash the package or metadata"
@@ -1037,14 +1099,16 @@ mod tests {
             .unwrap()
             .set_times(fs::FileTimes::new().set_modified(old_time))
             .unwrap();
-        assert!(install_selected_cached(
-            &source,
-            &target,
-            &f.0.join("steam-backup"),
-            &mut cache,
-            || {}
-        )
-        .unwrap());
+        assert!(
+            install_selected_cached(
+                &source,
+                &target,
+                &f.0.join("steam-backup"),
+                &mut cache,
+                || {}
+            )
+            .unwrap()
+        );
         assert_eq!(fs::read(&pak).unwrap(), b"desired map");
         assert_eq!(
             fs::read(f.0.join("steam-backup/WindowsNoEditor.pak")).unwrap(),
@@ -1152,11 +1216,13 @@ mod tests {
     #[test]
     fn unavailable_or_unrelated_items_do_not_become_maps() {
         assert!(from_record(&json!({"result":9}), "123").is_err());
-        assert!(from_record(
-            &json!({"result":1,"publishedfileid":"123","consumer_app_id":440}),
-            "123"
-        )
-        .is_err());
+        assert!(
+            from_record(
+                &json!({"result":1,"publishedfileid":"123","consumer_app_id":440}),
+                "123"
+            )
+            .is_err()
+        );
         let map = from_record(&json!({"result":1,"publishedfileid":"123","consumer_app_id":555160,"title":"Town","preview_url":"https://images.steamusercontent.com/image/a","time_created":10,"time_updated":20,"description":"[b]A town[/b]","tags":[{"tag":"TTT"}]}), "123").unwrap();
         assert_eq!(map.updated_at, Some(20));
         assert_eq!(map.description, "A town");

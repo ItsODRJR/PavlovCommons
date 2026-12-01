@@ -8,6 +8,37 @@ const owner='76561198000000000',other='76561198000000001',third='765611980000000
 const workerKey='b'.repeat(64),providerToken='c'.repeat(64),pilotKey='a'.repeat(64);
 const installedStock={update22:'bridge containeryard datacenter hospital killhouse mainarea prisonbreak sand tutorial'.split(' '),update28:'bridge bunker containeryard datacenter datacenter_night foundation haguenau hospital industry industry_night killhouse odcontainers range sand sand_night santorini santorini_night siberia stanligrad stanligrad_night station station_night tutorial ww2range'.split(' ')};
 const settings={bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'};
+for(const build of ['update22','update28'])test(build+' missing client map waits before dispatch, only its owner can release it, and abandoned preparation expires',()=>{
+  const f=fixture(build,true);
+  f.profile.onDemandWorkshop=true;
+  const create=()=>f.service.request({steamId:owner,method:'POST',path:build==='update28'?'/sessions/v1/create':'/v2/server/find/UGC123/CUSTOM/America',body:build==='update28'?{map:'UGC123',mode:'CUSTOM',region:'America',settings}:settings,workshopManifestId:'456',clientContentReady:false});
+  const ready=who=>f.service.request({steamId:who,method:build==='update28'?'POST':'GET',path:build==='update28'?'/sessions/v1/status':`/v1/server/find/status/${id}`,body:build==='update28'?{id}:{},clientContentReady:true});
+  let id;
+  try{
+    assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+    id=create().lobbyId;
+    f.tick(91000);f.restart();
+    // Pending downloads survive the ordinary queue deadline and a restart.
+    assert.equal(f.native(owner,'status',id).lobbyId,id);
+    assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+    ready(other);
+    assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+    ready(owner);
+    f.tick(80000);
+    assert.equal(f.native(owner,'status',id).lobbyId,id);
+    assert.equal(f.db.prepare('SELECT provider FROM native_pilot_sessions WHERE id=?').get(id).provider,null);
+    assert.throws(()=>f.worker('dispatch'),e=>e.status===503); // Supervisor must still prepare the server package.
+    assert.equal(f.db.prepare('SELECT provider FROM native_pilot_sessions WHERE id=?').get(id).provider,'one');
+    f.native(owner,'cancel',id);
+    // Clear the simulated runtime lifecycle before the next allocation.
+    f.db.prepare('DELETE FROM lobby_worker_runtime').run();
+    assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+    id=create().lobbyId;
+    f.tick(900001);
+    assert.throws(()=>ready(owner),e=>e.status===410);
+    assert.equal(f.service.health().active,0);
+  }finally{f.db.close();}
+});
 function fixture(build='update28',broad=false){
   const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');let time=100000;
   const profile={build,instances:[{id:'one',address:'8.8.8.8',port:19320,maps:['datacenter'],modes:['SND'],regions:['America'],enabled:true,workerKey,providerToken}]};

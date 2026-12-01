@@ -11,6 +11,7 @@ use std::{
 pub struct Revision {
     pub manifest: String,
     pub source: &'static str,
+    pub local_ready: bool,
 }
 #[derive(Debug)]
 enum Token {
@@ -185,12 +186,14 @@ fn local(
         return Ok(Some(Revision {
             manifest: workshop::item_id(explicit)?,
             source: "verified installed upload",
+            local_ready: true,
         }));
     }
     if matches.len() == 1 {
         return Ok(Some(Revision {
             manifest: workshop::item_id(matches.first().unwrap())?,
             source: "verified installed upload",
+            local_ready: true,
         }));
     }
     let acf = lib.join("steamapps/workshop/appworkshop_555160.acf");
@@ -205,6 +208,7 @@ fn local(
     Ok(Some(Revision {
         manifest,
         source: "Steam installed upload",
+        local_ready: true,
     }))
 }
 pub fn resolve(id: &str, selected: &BTreeMap<String, String>) -> Result<Revision> {
@@ -226,6 +230,7 @@ pub fn resolve(id: &str, selected: &BTreeMap<String, String>) -> Result<Revision
         return Ok(Revision {
             manifest: workshop::item_id(explicit)?,
             source: "last prepared upload (local Steam content missing)",
+            local_ready: false,
         });
     }
     // A new in-game selection with no installed bytes means Steam's current
@@ -240,6 +245,7 @@ pub fn resolve(id: &str, selected: &BTreeMap<String, String>) -> Result<Revision
     Ok(Revision {
         manifest,
         source: "Steam current upload (not installed locally yet)",
+        local_ready: false,
     })
 }
 #[cfg(test)]

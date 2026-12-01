@@ -590,7 +590,8 @@ fn forward_request(
             }
         }
     }
-    let revision = if let Some(id) = workshop_item(build, &request_path, &body)? {
+    let item = workshop_item(build, &request_path, &body)?;
+    let revision = if let Some(id) = &item {
         Some(crate::workshop_revision::resolve(&id, &selected)?)
     } else {
         None
@@ -602,8 +603,51 @@ fn forward_request(
         let _ = save_notice(base, build, message);
     }
     let mut envelope = json!({"method":method,"path":request_path,"body":body});
-    if let Some(revision) = revision {
+    if let Some(revision) = &revision {
         envelope["workshopManifestId"] = json!(revision.manifest);
+        envelope["clientContentReady"] = json!(revision.local_ready);
+    }
+    let status_request =
+        path == "/sessions/v1/status" || path.starts_with("/v1/server/find/status/");
+    let cancel_request =
+        path == "/sessions/v1/cancel" || path.starts_with("/v1/server/find/cancel/");
+    let session = if build == Build::Update28 {
+        envelope["body"]["id"].as_str()
+    } else {
+        path.rsplit('/').next()
+    }
+    .unwrap_or("")
+    .to_owned();
+    if cancel_request {
+        crate::lobby_content::cancel(base, build, &session);
+    }
+    if status_request {
+        match crate::lobby_content::state(base, build, &session) {
+            Some(crate::lobby_content::State::Ready) => {
+                envelope["clientContentReady"] = json!(true)
+            }
+            Some(crate::lobby_content::State::Pending(_)) => {
+                envelope["clientContentReady"] = json!(false)
+            }
+            Some(crate::lobby_content::State::Failed(message)) => {
+                let cancel = if build == Build::Update28 {
+                    json!({"method":"POST","path":"/sessions/v1/cancel","body":{"id":session}})
+                } else {
+                    json!({"method":"GET","path":format!("/v1/server/find/cancel/{session}"),"body":{}})
+                };
+                // Release this authenticated creator's reservation; never leave a
+                // failed local download consuming community capacity.
+                let _ = api(
+                    base,
+                    &format!("/api/lobbies/{}/request", build.key()),
+                    Some(&cancel),
+                    Some(&c.token),
+                );
+                crate::lobby_content::cancel(base, build, &session);
+                anyhow::bail!("{message}");
+            }
+            None => {}
+        }
     }
     let result = api(
         base,
@@ -611,14 +655,53 @@ fn forward_request(
         Some(&envelope),
         Some(&c.token),
     );
-    let v = match result {
+    let mut v = match result {
         Ok(v) => v,
         Err(error) => {
+            if status_request { crate::lobby_content::cancel(base, build, &session); }
             let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
             return Err(error);
         }
     };
-    if let Some(notice) = v["routing"]["notice"].as_str() {
+    let creating = path == "/sessions/v1/create" || path.starts_with("/v2/server/find/");
+    let mut client_message = None;
+    if creating || status_request {
+        if let (Some(map), Some(manifest), Some(id)) = (
+            v["selection"]["map"].as_str(),
+            v["selection"]["workshopManifestId"].as_str(),
+            v["lobbyId"].as_str(),
+        ) {
+            if let Some(item) = map.strip_prefix("UGC") {
+                let client = crate::lobby_content::start(base, build, id, item, manifest)?;
+                match client {
+                    crate::lobby_content::State::Pending(message) => {
+                        client_message = Some(message);
+                        if status_request {
+                            // Do not expose the native join credential until this
+                            // player's matching client package is installed.
+                            v["native"] = if build == Build::Update28 {
+                                json!({"result":"Success","session":{"id":id,"status":"InProgress","progress":0}})
+                            } else {
+                                json!({"status":"FULFILLING"})
+                            };
+                        }
+                    }
+                    crate::lobby_content::State::Failed(message) => {
+                        client_message = Some(message);
+                        if status_request {
+                            v["native"] = if build == Build::Update28 {
+                                json!({"result":"Success","session":{"id":id,"status":"InProgress","progress":0}})
+                            } else { json!({"status":"FULFILLING"}) };
+                        }
+                    }
+                    crate::lobby_content::State::Ready => {}
+                }
+            }
+        }
+    }
+    if let Some(message) = client_message {
+        let _ = save_notice(base, build, &message);
+    } else if let Some(notice) = v["routing"]["notice"].as_str() {
         let message = v["contentPreparation"]["message"]
             .as_str()
             .map(|m| format!("{m} {notice}"))
