@@ -17,6 +17,26 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 
 class NativeRuntimeValidation(unittest.TestCase):
+    def test_warm_handoff_exposes_exact_cache_bytes_before_releasing_native_dispatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            package=Path(directory)/'LinuxServer.pak';package.write_bytes(b'verified exact revision')
+            dynamic={};context={'allocation':None,'selection':None,'digest':None,'verified':False};selection={'id':'session','map':'UGC123','manifestId':'456'}
+            calls=[]
+            def control(worker,action,body):
+                calls.append(action)
+                if action=='startup-progress':return {'accepted':True}
+                self.assertEqual(action,'content-staged')
+                self.assertEqual(dynamic['UGC123'].read_bytes(),package.read_bytes())
+                self.assertEqual(context['selection'],selection)
+                self.assertEqual(body['manifestId'],'456')
+                return {'accepted':True}
+            with patch.object(runtime,'prepare_content',return_value=(package,'f'*64)),patch.object(runtime,'runtime_control',side_effect=control):
+                runtime.warm_prepare({},selection,Path(directory),{},threading.Event(),dynamic,context,threading.Lock(),lambda:True)
+            self.assertEqual(calls,['startup-progress','content-staged']);self.assertFalse(context['verified'])
+            dynamic.clear();context['selection']=None
+            with patch.object(runtime,'prepare_content',return_value=(package,'f'*64)),patch.object(runtime,'runtime_control') as control:
+                with self.assertRaisesRegex(ValueError,'exited'):runtime.warm_prepare({},selection,Path(directory),{},threading.Event(),dynamic,context,threading.Lock(),lambda:False)
+                self.assertEqual([c.args[1] for c in control.call_args_list],['startup-progress']);self.assertEqual(dynamic,{})
     def test_private_progress_updates_reach_the_coordinator(self):
         worker={'origin':'http://127.0.0.1:4131','key':'a'*64}
         class Response:

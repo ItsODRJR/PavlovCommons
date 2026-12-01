@@ -82,7 +82,7 @@ def main():
         instance=service['instances'][0]
         w=private_json(wc/'worker.json',{'id':instance['id'],'build':build,'origin':'http://127.0.0.1:'+str(worker),'key':instance['workerKey'],'port':instance['port'],'region':'America'},runtime)
         if w['build']!=build or w['key']!=instance['workerKey'] or w['port']!=instance['port']:raise ValueError('Existing worker credential or endpoint differs')
-        private_json(wc/'runtime.json',{'build':build,'game':'/srv/pavlov-native/'+build,'worker':str(wc/'worker.json'),'state':'/var/lib/'+runtime,'production':True},runtime)
+        private_json(wc/'runtime.json',{'build':build,'game':'/srv/pavlov-native/'+build,'worker':str(wc/'worker.json'),'state':'/var/lib/'+runtime,'production':True,'warmPreparation':True},runtime)
         gateway[build]={'origin':'http://127.0.0.1:'+str(client),'keyFile':str(key)}
     private_json('/etc/pavlov-commons/native-lobbies.json',gateway,'pavlov-directory')
     override=directory('/etc/systemd/system/pavlov-native@.service.d',0o755)

@@ -22,7 +22,7 @@ class NoRuntimeRedirect(HTTPRedirectHandler):
         return None
 
 def runtime_control(worker, action, payload=None):
-    if action not in ('start', 'stop', 'check', 'fail', 'content-ready', 'content-progress', 'startup-progress', 'steam-ready'):
+    if action not in ('start', 'stop', 'check', 'fail', 'content-ready', 'content-staged', 'content-progress', 'startup-progress', 'steam-ready'):
         raise ValueError('Invalid runtime control')
     request = Request(worker['origin'].rstrip('/') + '/_commons/runtime/' + action,
                       data=json.dumps(payload or {}).encode(), headers={'Content-Type': 'application/json', 'ServerKey': worker['key']})
@@ -53,6 +53,40 @@ def startup_stage(line):
         return 'steam' if '/ServerIdle' in line else 'loading'
     if 'LogInit: Engine Version:' in line: return 'initializing'
     return None
+
+def prepare_content(config,selection,state,worker,stopped,alive=lambda:True):
+    from workshop_fetch import fetch
+    def still_owned():
+        return alive() and not stopped.is_set() and runtime_control(worker,'check').get('selection')==selection
+    last=[None,0.0]
+    def progress(stage,done,total):
+        stamp=time.monotonic()
+        if stage==last[0] and stamp-last[1]<.5 and (done!=total or done is None):return
+        last[:]=[stage,stamp]
+        try:runtime_control(worker,'content-progress',{**selection,'stage':stage,'downloaded':done,'total':total})
+        except Exception:pass
+    package,digest=fetch(config,selection,state,still_owned,stopped,progress=progress)
+    if not still_owned():raise ValueError('Allocation ended during preparation')
+    return package,digest
+
+def warm_prepare(config,selection,state,worker,stopped,dynamic,context,lock,alive):
+    try:runtime_control(worker,'startup-progress',{'id':selection['id'],'stage':'checking'})
+    except Exception:pass
+    package,digest=prepare_content(config,selection,state,worker,stopped,alive)
+    if not alive():raise ValueError('Idle worker exited during preparation')
+    # Publish exact bytes and the log-proof context before releasing native
+    # dispatch. This is staging, never a claim that the game loaded the map.
+    if dynamic is not None:
+        dynamic.clear();dynamic[selection['map']]=package
+    with lock:context.update(selection=selection,allocation={'id':selection['id'],'map':selection['map']},digest=digest)
+    proof={**selection,'sha256':digest}
+    for attempt in range(2):
+        try:
+            if runtime_control(worker,'content-staged',proof).get('accepted') is not True:raise ValueError('Staged content rejected')
+            return
+        except Exception:
+            if attempt:raise
+            if stopped.wait(.25) or not alive():raise ValueError('Worker stopped during handoff')
 
 def safe_log_lines(stream, secret):
     dropping = False
@@ -218,18 +252,7 @@ def main():
                     except Exception: pass
                 if selection:
                     try:
-                        from workshop_fetch import fetch
-                        def still_owned():
-                            return runtime_control(worker, 'check').get('selection') == selection
-                        last_progress=[None,0.0]
-                        def progress(stage,done,total):
-                            stamp=time.monotonic()
-                            if stage==last_progress[0] and stamp-last_progress[1]<.5 and done!=total:return
-                            last_progress[:]=[stage,stamp]
-                            try:runtime_control(worker,'content-progress',{**selection,'stage':stage,'downloaded':done,'total':total})
-                            except Exception:pass # Progress failure cannot bypass readiness proof or abort a download.
-                        package, content_digest = fetch(config, selection, state, still_owned, stopped, progress=progress)
-                        if not still_owned(): raise ValueError('Allocation ended during preparation')
+                        package, content_digest = prepare_content(config,selection,state,worker,stopped)
                         if dynamic is not None:
                             dynamic.clear(); dynamic[selection['map']] = package
                     except Exception:
@@ -266,18 +289,22 @@ def main():
                 command.append('-WORKSHOP_CACHE=1')
             child = subprocess.Popen(command, cwd=game, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             content_error = threading.Event()
+            match_context={'allocation':allocation,'selection':selection,'digest':content_digest,'verified':False}
+            match_lock=threading.Lock()
             (state / 'process.json').write_text(json.dumps({'pid': child.pid, 'build': config['build'], 'instance': worker['id'], 'port': worker['port']}))
-            def capture(process, secret, allocation, selection, content_digest):
+            def capture(process, secret, context, lock):
                 path = state / 'server.log'
                 log = path.open('a', encoding='utf-8')
                 os.chmod(path, 0o600)
                 try:
                     for line in safe_log_lines(process.stdout, secret):
+                        with lock:
+                            allocation,selection,content_digest=context['allocation'],context['selection'],context['digest']
                         stage=startup_stage(line)
                         if config.get('production') and allocation and stage:
                             try: runtime_control(worker,'startup-progress',{'id':allocation['id'],'stage':stage})
                             except Exception: pass
-                        if config.get('production') and config.get('onDemandWorkshop') and config['build']=='update22':
+                        if config.get('production') and config.get('onDemandWorkshop'):
                             if 'Steam Servers Connected' in line or 'Steam Servers Disconnected' in line:
                                 try: runtime_control(worker,'steam-ready',{'connected':'Steam Servers Connected' in line})
                                 except Exception: pass
@@ -290,6 +317,7 @@ def main():
                                     raise ValueError('Native Steam downloaded a different revision')
                                 proof={**selection,'sha256':content_digest}
                                 if runtime_control(worker,'content-ready',proof).get('accepted') is not True: raise ValueError('Content proof rejected')
+                                with lock:context['verified']=True
                             except Exception:
                                 content_error.set()
                         if log.tell() > 8 * 1024 * 1024:
@@ -305,22 +333,39 @@ def main():
                         log.flush()
                 finally:
                     log.close()
-            logger = threading.Thread(target=capture, args=(child,worker['key'],allocation,selection,content_digest), daemon=True)
+            logger = threading.Thread(target=capture, args=(child,worker['key'],match_context,match_lock), daemon=True)
             logger.start()
             print(json.dumps({'instance': worker['id'], 'build': config['build'], 'state': 'worker-started'}), flush=True)
             last_check = time.monotonic()
             recycled = False
+            warm_attempted = False
             while child.poll() is None and not stopped.wait(.25):
                 if config.get('production') and content_error.is_set():
+                    with match_lock: fallback=warm_attempted and not match_context['verified']
+                    if fallback:
+                        recycled=True
+                        try:runtime_control(worker,'startup-progress',{'id':match_context['allocation']['id'],'stage':'restarting'})
+                        except Exception:pass
                     child.terminate()
-                    try: child.wait(timeout=8)
+                    try: child.wait(timeout=2 if recycled else 8)
                     except subprocess.TimeoutExpired:
                         child.kill(); child.wait()
                     break
-                if config.get('production') and time.monotonic() - last_check >= 5:
+                if config.get('production') and time.monotonic() - last_check >= (1 if config.get('warmPreparation') else 5):
                     last_check = time.monotonic()
                     try:
-                        observed=runtime_control(worker, 'check')
+                        observed=runtime_control(worker, 'check',{'warmPreparation':config.get('warmPreparation') is True})
+                        if observed.get('prepareInPlace'):
+                            pending=observed['prepareInPlace']
+                            try:
+                                warm_prepare(config,pending,state,worker,stopped,dynamic,match_context,match_lock,lambda:child.poll() is None)
+                                warm_attempted=True
+                                print(json.dumps({'instance':worker['id'],'state':'warm-handoff-staged'}),flush=True)
+                            except Exception:
+                                try:runtime_control(worker,'fail',{'code':'content_unavailable','id':pending['id']})
+                                except Exception:pass
+                                content_error.set()
+                            continue
                         if observed.get('restart') is True:
                             if observed.get('allocation'):
                                 try:runtime_control(worker,'startup-progress',{'id':observed['allocation']['id'],'stage':'restarting'})
@@ -328,13 +373,15 @@ def main():
                             # Only the process this supervisor created is stopped.
                             recycled = True
                             child.terminate()
-                            try: child.wait(timeout=8)
+                            try: child.wait(timeout=2)
                             except subprocess.TimeoutExpired:
                                 child.kill(); child.wait()
                     except Exception:
                         # A short coordinator restart must not kill a running match.
                         pass
             if config.get('production'):
+                with match_lock: fallback=warm_attempted and not match_context['verified']
+                if fallback and not stopped.is_set():recycled=True
                 if not stopped.is_set() and not recycled:
                     try: runtime_control(worker, 'fail', {'code': 'content_unavailable' if content_error.is_set() else 'worker_crash'})
                     except Exception: pass # The coordinator's bounded timeout remains authoritative.

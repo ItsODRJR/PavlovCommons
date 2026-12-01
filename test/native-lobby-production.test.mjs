@@ -8,6 +8,36 @@ const owner='76561198000000000',other='76561198000000001',third='765611980000000
 const workerKey='b'.repeat(64),providerToken='c'.repeat(64),pilotKey='a'.repeat(64);
 const installedStock={update22:'bridge containeryard datacenter hospital killhouse mainarea prisonbreak sand tutorial'.split(' '),update28:'bridge bunker containeryard datacenter datacenter_night foundation haguenau hospital industry industry_night killhouse odcontainers range sand sand_night santorini santorini_night siberia stanligrad stanligrad_night station station_night tutorial ww2range'.split(' ')};
 const settings={bCompetitive:false,bHardcore:false,matchLength:9,matchType:'Normal',team0:[],team1:[],weaponFilter:'None'};
+for(const build of ['update22','update28'])test(build+' idle warm preparation preserves exact revision gates and never grants readiness',()=>{
+ const f=fixture(build,true);f.profile.onDemandWorkshop=true;
+ const control=(action,body={})=>f.service.worker({path:'/_commons/runtime/'+action,method:'POST',headers:{serverkey:workerKey},body,remoteAddress:'127.0.0.1'});
+ try{
+  control('start');control('steam-ready',{connected:true});assert.throws(()=>f.worker('dispatch'));
+  const id=f.service.request({steamId:owner,method:'POST',path:build==='update28'?'/sessions/v1/create':'/v2/server/find/UGC123/CUSTOM/America',body:build==='update28'?{map:'UGC123',mode:'CUSTOM',region:'America',settings}:settings,workshopManifestId:'456'}).lobbyId;
+  assert.throws(()=>f.worker('dispatch'),e=>e.status===503);
+  const warm=control('check',{warmPreparation:true});assert.equal(warm.restart,false);assert.deepEqual(warm.prepareInPlace,{id,map:'UGC123',manifestId:'456'});
+  const proof={id,map:'UGC123',manifestId:'456',sha256:'f'.repeat(64)};
+  for(const bad of [{map:'UGC999'},{manifestId:'789'},{sha256:'bad'},{id:'00000000-0000-0000-0000-000000000000'}])assert.throws(()=>control('content-staged',{...proof,...bad}),e=>e.status===409);
+  assert.equal(control('content-staged',proof).accepted,true);assert.equal(control('content-staged',proof).accepted,true);
+  assert.equal(control('check',{warmPreparation:true}).restart,false);
+  assert.throws(()=>f.native(owner,'join',id),e=>e.status===409);
+  f.worker('dispatch');f.worker('report',id);assert.equal(f.native(owner,'status',id).contentPreparation.state,'loading');
+  assert.throws(()=>f.native(owner,'join',id),e=>e.status===409);
+  assert.throws(()=>control('content-ready',{...proof,sha256:'e'.repeat(64)}),e=>e.status===409);
+  control('content-ready',proof);assert.ok(f.native(owner,'join',id).native.connectUrl);
+  assert.throws(()=>control('content-staged',{...proof,sha256:'e'.repeat(64)}),e=>e.status===409);
+  control('stop');assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM lobby_staged').get().n,0);
+ }finally{f.db.close();}
+});
+test('warm stock dispatch has a bounded polling grace before normal recycle fallback',()=>{
+ const f=fixture('update28',true);
+ const control=(action,body={})=>f.service.worker({path:'/_commons/runtime/'+action,method:'POST',headers:{serverkey:workerKey},body,remoteAddress:'127.0.0.1'});
+ try{
+  control('start');control('steam-ready',{connected:true});assert.throws(()=>f.worker('dispatch'));
+  f.native(owner,'create');assert.equal(control('check',{warmPreparation:true}).restart,false);
+  f.tick(10001);assert.equal(control('check',{warmPreparation:true}).restart,true);
+ }finally{f.db.close();}
+});
 for(const build of ['update22','update28'])test(build+' startup stages expose elapsed time and heartbeat without granting readiness',()=>{
  const f=fixture(build,true);try{
   assert.throws(()=>f.worker('dispatch'));
