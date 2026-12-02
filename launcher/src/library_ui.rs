@@ -57,7 +57,7 @@ pub fn show(
     ui.add_space(21.);
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(22. * scale, 20.);
-        ui.horizontal_wrapped(|ui| {
+        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true), |ui| {
             for (index, build) in Build::ALL.into_iter().enumerate() {
                 ui.allocate_ui_with_layout(
                     Vec2::new(cover + 6., cover + 55.),
@@ -76,21 +76,6 @@ pub fn show(
                             )
                             .on_hover_text("Click to select · Double-click to launch");
                         let p = ui.painter();
-                        if selected == build {
-                            p.rect_stroke(
-                                rect.expand(3.),
-                                6,
-                                egui::Stroke::new(2_f32, design::CYAN),
-                                egui::StrokeKind::Outside,
-                            );
-                        } else {
-                            p.rect_stroke(
-                                rect,
-                                5,
-                                egui::Stroke::new(1_f32, Color32::from_rgb(79, 96, 119)),
-                                egui::StrokeKind::Inside,
-                            );
-                        }
                         let x = rect.right();
                         let y = rect.top();
                         p.add(egui::Shape::convex_polygon(
@@ -103,6 +88,23 @@ pub fn show(
                             Color32::from_rgb(13, 25, 42),
                             egui::Stroke::NONE,
                         ));
+                        // Both states share the same bounds; paint after the badge
+                        // so its corner cannot cover or shift the frame.
+                        if selected == build {
+                            p.rect_stroke(
+                                rect,
+                                5,
+                                egui::Stroke::new(2_f32, design::CYAN),
+                                egui::StrokeKind::Inside,
+                            );
+                        } else {
+                            p.rect_stroke(
+                                rect,
+                                5,
+                                egui::Stroke::new(1_f32, Color32::from_rgb(79, 96, 119)),
+                                egui::StrokeKind::Inside,
+                            );
+                        }
                         p.text(
                             egui::pos2(x - 6. * scale, y + 4. * scale),
                             egui::Align2::RIGHT_TOP,
