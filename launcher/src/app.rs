@@ -9,8 +9,8 @@ use std::{
 
 const INK: Color32 = Color32::from_rgb(222, 232, 242);
 const MUTED: Color32 = Color32::from_rgb(151, 169, 187);
-const ACCENT: Color32 = Color32::from_rgb(83, 177, 197);
-const PAPER: Color32 = Color32::from_rgb(19, 27, 38);
+const ACCENT: Color32 = Color32::from_rgb(42, 213, 225);
+const PAPER: Color32 = Color32::from_rgb(12, 21, 37);
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Library,
@@ -163,26 +163,7 @@ pub struct Launcher {
 impl Launcher {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let ctx = cc.egui_ctx.clone();
-        #[cfg(windows)]
-        {
-            let font = std::env::var_os("WINDIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("C:/Windows"))
-                .join("Fonts/segoeui.ttf");
-            if let Ok(bytes) = std::fs::read(font) {
-                let mut fonts = egui::FontDefinitions::default();
-                fonts.font_data.insert(
-                    "windows-ui".into(),
-                    egui::FontData::from_owned(bytes).into(),
-                );
-                fonts
-                    .families
-                    .entry(egui::FontFamily::Proportional)
-                    .or_default()
-                    .insert(0, "windows-ui".into());
-                ctx.set_fonts(fonts);
-            }
-        }
+        crate::design::install_fonts(&ctx);
         let mut style = (*ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
         style.visuals.override_text_color = None;
@@ -636,7 +617,7 @@ impl Launcher {
                     self.maps = workshop::library();
                     self.publish_cancel = None;
                     self.lobby_signin_cancel = None;
-                    self.error = true;
+                    self.error = !s.starts_with("Cancelled.");
                     self.status = s;
                 }
             }
@@ -1005,78 +986,67 @@ impl Launcher {
             self.search();
         }
     }
-    fn toolbar(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("toolbar")
-            .frame(
-                egui::Frame::new()
-                    .fill(Color32::from_rgb(27, 38, 52))
-                    .inner_margin(5.),
-            )
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Image::new((self.brand_logo.id(), Vec2::splat(24.))))
-                        .on_hover_text("Pavlov Commons");
-                    ui.label(RichText::new("COMMONS").strong().color(ACCENT));
-                    if self.account.is_none() || self.account_base!=self.settings.directory {
-                        if ui.small_button("Game setup").clicked(){self.page=Page::Builds;}
-                        if ui.small_button("Community").clicked(){self.page=Page::Settings;}
+    fn toolbar(&mut self,ctx:&egui::Context){
+        use crate::design::{self,Icon};
+        egui::TopBottomPanel::top("window-title").exact_height(34.)
+            .frame(egui::Frame::new().fill(Color32::from_rgb(22,32,50)).inner_margin(egui::Margin::symmetric(16,3)))
+            .show(ctx,|ui|{
+                let drag=ui.interact(ui.max_rect(),ui.id().with("drag-title"),egui::Sense::click_and_drag());
+                if drag.drag_started(){ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);}
+                if drag.double_clicked(){ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!ctx.input(|i|i.viewport().maximized.unwrap_or(false))));}
+                ui.horizontal_centered(|ui|{
+                    let (r,_)=ui.allocate_exact_size(Vec2::splat(26.),egui::Sense::hover());design::paint(ui.painter(),r,Icon::Brand,design::CYAN);
+                    ui.add_space(3.);ui.label(RichText::new("Pavlov Commons").font(design::bold(15.5)).color(design::TEXT));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                        if design::button(ui,"close",Vec2::new(34.,26.),Icon::Close,"Close Commons").clicked(){ctx.send_viewport_cmd(egui::ViewportCommand::Close);}
+                        if design::button(ui,"maximize",Vec2::new(34.,26.),Icon::Maximize,"Maximize or restore").clicked(){ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!ctx.input(|i|i.viewport().maximized.unwrap_or(false))));}
+                        if design::button(ui,"minimize",Vec2::new(34.,26.),Icon::Minimize,"Minimize").clicked(){ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));}
+                    });
+                });
+            });
+        egui::TopBottomPanel::top("toolbar").exact_height(43.)
+            .frame(egui::Frame::new().fill(Color32::from_rgb(13,23,40)).inner_margin(egui::Margin::symmetric(18,4)))
+            .show(ctx,|ui|{
+                ui.horizontal_centered(|ui|{
+                    if self.account.is_none()||self.account_base!=self.settings.directory{
+                        if ui.button("Game setup").clicked(){self.page=Page::Builds;}
+                        if ui.button("Community").clicked(){self.page=Page::Settings;}
                         return;
                     }
-                    ui.separator();
-                    for (page, title) in [
-                        (Page::Library, "Play"),
-                        (Page::Maps, "Maps"),
-                        (Page::Servers, "Servers"),
-                        (Page::Host, "Host"),
-                        (Page::Settings, "Settings"),
-                    ] {
-                        if ui
-                            .selectable_label(self.page == page, RichText::new(title).color(INK))
-                            .clicked()
-                        {
-                            if page == Page::Maps {
-                                self.open_maps();
-                            } else {
-                                self.page = page;
-                            }
-                        }
+                    ui.spacing_mut().item_spacing.x=5.;
+                    for (page,title) in [(Page::Library,"Play"),(Page::Maps,"Maps"),(Page::Servers,"Servers"),(Page::Host,"Host"),(Page::Settings,"Settings")]{
+                        let (r,response)=ui.allocate_exact_size(Vec2::new(if title=="Settings"{80.}else{67.},34.),egui::Sense::click());
+                        if response.hovered(){ui.painter().rect_filled(r,3,Color32::from_white_alpha(8));}
+                        ui.painter().text(r.center()-Vec2::new(0.,1.),egui::Align2::CENTER_CENTER,title,if self.page==page{design::bold(14.5)}else{egui::FontId::proportional(14.5)},if self.page==page{design::TEXT}else{design::MUTED});
+                        if self.page==page{ui.painter().line_segment([r.left_bottom()+Vec2::new(0.,3.),r.right_bottom()+Vec2::new(0.,3.)],egui::Stroke::new(2_f32,design::CYAN));}
+                        if response.clicked(){if page==Page::Maps{self.open_maps();}else{self.page=page;}}
                     }
-                    ui.separator();
-                    if ui.button("Manage builds").clicked() {
-                        self.page = Page::Builds;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if let Some(account)=self.account.clone() {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                        if let Some(account)=self.account.clone(){
+                            let (r,response)=ui.allocate_exact_size(Vec2::new(119.,34.),egui::Sense::click());
+                            if response.hovered(){ui.painter().rect_filled(r,5,Color32::from_white_alpha(8));}
+                            let avatar=egui::Rect::from_center_size(egui::pos2(r.left()+17.,r.center().y),Vec2::splat(29.));
+                            if let Some(texture)=account.avatar_url.as_ref().and_then(|url|self.previews.get(url)){
+                                ui.put(avatar,egui::Image::new((texture.id(),avatar.size())).corner_radius(15));
+                            }else{ui.painter().circle_filled(avatar.center(),14.5,Color32::from_rgb(51,71,94));ui.painter().text(avatar.center(),egui::Align2::CENTER_CENTER,account.display_name.chars().next().unwrap_or('S'),design::bold(15.),design::TEXT);}
+                            let name_rect=egui::Rect::from_min_max(egui::pos2(r.left()+39.,r.top()),egui::pos2(r.right()-20.,r.bottom()));
+                            ui.painter().with_clip_rect(name_rect).text(name_rect.left_center(),egui::Align2::LEFT_CENTER,&account.display_name,design::bold(13.),design::TEXT);
+                            response.widget_info(||egui::WidgetInfo::labeled(egui::WidgetType::Button,true,format!("Steam account: {}",account.display_name)));
+                            design::paint(ui.painter(),egui::Rect::from_center_size(egui::pos2(r.right()-10.,r.center().y),Vec2::splat(11.)),Icon::Chevron,design::MUTED);
                             let mut action=None;
-                            ui.menu_button(format!("{} ▾",account.display_name),|ui|{
+                            egui::Popup::menu(&response).show(|ui|{
+                                ui.label(RichText::new(&account.display_name).strong());ui.separator();
                                 if ui.add_enabled(!self.busy,egui::Button::new("Change account")).clicked(){action=Some(true);ui.close();}
                                 if ui.add_enabled(!self.busy,egui::Button::new("Sign out")).clicked(){action=Some(false);ui.close();}
                             });
-                            if let Some(texture)=account.avatar_url.as_ref().and_then(|u|self.previews.get(u)) {
-                                ui.add(egui::Image::new((texture.id(),Vec2::splat(24.))));
-                            }
-                            if let Some(change)=action {self.disconnect_account(change);}
+                            if let Some(change)=action{self.disconnect_account(change);}
                         }
-                        if matches!(self.page, Page::Maps | Page::Servers) {
-                            egui::ComboBox::from_id_salt("active-build")
-                                .width(110.)
-                                .selected_text(self.settings.selected.title())
-                                .show_ui(ui, |ui| {
-                                    for b in Build::ALL {
-                                        if ui
-                                            .selectable_label(
-                                                self.settings.selected == b,
-                                                b.title(),
-                                            )
-                                            .clicked()
-                                        {
-                                            self.choose_build(b);
-                                        }
-                                    }
-                                });
+                        if matches!(self.page,Page::Maps|Page::Servers){
+                            egui::ComboBox::from_id_salt("active-build").width(105.).selected_text(self.settings.selected.title()).show_ui(ui,|ui|{for build in Build::ALL{if ui.selectable_label(self.settings.selected==build,build.title()).clicked(){self.choose_build(build);}}});
                         }
                     });
                 });
+                let r=ui.max_rect();ui.painter().line_segment([r.left_bottom()+Vec2::new(-18.,4.),r.right_bottom()+Vec2::new(18.,4.)],egui::Stroke::new(1_f32,Color32::from_rgb(51,67,87)));
             });
     }
     fn refresh_build_catalog(&mut self) {
@@ -1244,19 +1214,22 @@ impl Launcher {
             });
     }
     fn library_actions(&mut self,ctx:&egui::Context){
-        if self.page!=Page::Library || self.account.is_none() || self.account_base!=self.settings.directory{return;}
-        egui::TopBottomPanel::bottom("library-actions")
-            .frame(egui::Frame::new().fill(Color32::from_rgb(25,36,50)).inner_margin(egui::Margin::symmetric(16,10)))
+        use crate::design::{self,Icon};
+        if self.page!=Page::Library||self.account.is_none()||self.account_base!=self.settings.directory{return;}
+        egui::TopBottomPanel::bottom("library-actions").exact_height(57.)
+            .frame(egui::Frame::new().fill(Color32::from_rgb(14,24,41)).inner_margin(egui::Margin::symmetric(23,10)))
             .show(ctx,|ui|{
-                ui.horizontal_wrapped(|ui|{
-                    let build=self.settings.selected;let installed=api::installed(&self.settings,build);
-                    ui.label(RichText::new(build.title()).strong().size(15.));ui.separator();
-                    if ui.add_enabled(!self.busy,egui::Button::new(RichText::new(if installed{"Launch"}else{"Install from Steam"}).color(PAPER)).fill(ACCENT).min_size(Vec2::new(120.,30.)).corner_radius(2)).clicked(){if installed{self.play();}else{self.install();}}
-                    if ui.add_enabled(!self.busy,egui::Button::new("Maps").frame(false)).clicked(){self.open_maps();}
-                    if ui.add_enabled(installed,egui::Button::new("Folder").frame(false)).clicked(){let _=open::that(self.settings.folder(build));}
-                    if let Some(notice)=crate::native_lobbies::last_notice(&self.settings.directory,build){
-                        ui.menu_button("Activity",|ui|{ui.set_max_width(300.);ui.add(egui::Label::new(notice).wrap());});
-                    }
+                ui.horizontal_centered(|ui|{
+                    ui.spacing_mut().item_spacing.x=14.;let build=self.settings.selected;let installed=api::installed(&self.settings,build);
+                    ui.label(RichText::new(build.title()).size(17.).color(design::TEXT));ui.separator();
+                    ui.add_enabled_ui(!self.busy,|ui|{if design::labeled_button(ui,if installed{"Launch"}else{"Install"},Icon::Play,true,Vec2::new(120.,34.)).clicked(){if installed{self.play();}else{self.install();}}});
+                    ui.separator();
+                    ui.add_enabled_ui(!self.busy,|ui|{if design::labeled_button(ui,"Maps",Icon::Maps,false,Vec2::new(87.,34.)).clicked(){self.open_maps();}});
+                    ui.separator();
+                    ui.add_enabled_ui(installed,|ui|{if design::button(ui,"open-build-folder",Vec2::new(36.,34.),Icon::Folder,"Open game folder").clicked(){let _=open::that(self.settings.folder(build));}});
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                        if let Some(notice)=crate::native_lobbies::last_notice(&self.settings.directory,build){let response=design::button(ui,"activity",Vec2::new(28.,32.),Icon::Info,"Recent activity");egui::Popup::menu(&response).show(|ui|{ui.set_max_width(300.);ui.add(egui::Label::new(notice).wrap());});}
+                    });
                 });
             });
     }
@@ -3043,13 +3016,13 @@ impl eframe::App for Launcher {
 
         if self.busy
             || self.error
-            || !matches!(
+            || (self.page!=Page::Library && !matches!(
                 self.status.as_str(),
                 "Ready"
                     | "Map details ready."
                     | "Workshop catalog updated."
                     | "Map versions are ready."
-            )
+            ))
         {
             egui::TopBottomPanel::bottom("status")
                 .frame(
@@ -3103,8 +3076,9 @@ impl eframe::App for Launcher {
         }
         self.library_actions(ctx);
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(PAPER).inner_margin(8.))
+            .frame(egui::Frame::new().fill(PAPER).inner_margin(if self.page==Page::Library{26.}else{12.}))
             .show(ctx, |ui| {
+                if self.page==Page::Library{crate::design::background(ui.painter(),ui.max_rect().expand(26.));}
                 egui::ScrollArea::vertical()
                     .id_salt("main")
                     .show(ui, |ui| {

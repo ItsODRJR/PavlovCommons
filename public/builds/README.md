@@ -1,8 +1,8 @@
 # Build cover artwork
 
-Original artwork generated with the built-in image generation tool for Commons. No game textures or map files are included. Version badges and labels are drawn by the launcher so they remain sharp at different display scales.
+Original daylight artwork generated with the built-in image generation tool for Commons. No game textures or map files are included. Typography, version corners, selection frames and icons are drawn by the app for crisp DPI scaling.
 
-Shared prompt: Square desktop game launcher build cover icon. Polished original atmospheric blue winter industrial environment artwork, readable at 128 pixels, cool midnight navy and icy blue palette, restrained cyan lighting, sharp architectural silhouette in upper half, empty darker foreground lower third for application-provided title. No people, guns, UI, lettering, text, words, numbers, logos, watermark, rounded frame or border. Fill the square edge to edge. Production artwork asset, not a mockup.
+Shared prompt: Produce only a square game-library cover illustration, not an interface mockup. Light blue snowy daytime, frosty fog, muted steel-blue concrete architecture, soft white snow streaks, readable silhouette, cool desaturated blue grey sky. The building fills the square with structure mostly in the upper 65 percent and textured snow/concrete below. Polished realistic stylized game key art. No text, letters, badges, numbers, logos, border, frame or UI. Edge to edge. Use the chosen launcher concept as a palette reference; avoid near-black night lighting.
 
-- `update28.png`: A snowy industrial watchtower and angular concrete structures, distant mountains, drifting snow, slightly modern architecture.
-- `update22.png`: A snowy concrete communications station with a large geodesic radar dome, antenna masts and distant mountains.
+- `update28.png`: Snowy concrete watchtower with an angular glass control room and communications antennas on a mountain outpost.
+- `update22.png`: Snowy concrete communications outpost with a prominent geodesic radar dome and tall radio mast.

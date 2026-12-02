@@ -1,9 +1,6 @@
 //! Compact build library. Every tile owns a fixed footprint and can wrap.
 use crate::model::Build;
 use eframe::egui::{self, Color32, RichText, Vec2};
-const ACCENT: Color32 = Color32::from_rgb(83, 177, 197);
-const INK: Color32 = Color32::from_rgb(222, 232, 242);
-const MUTED: Color32 = Color32::from_rgb(151, 169, 187);
 #[derive(Clone, Copy)]
 pub enum Action {
     Select(Build),
@@ -47,66 +44,105 @@ pub fn show(
     installed: [bool; 2],
     busy: bool,
 ) -> Option<Action> {
+    use crate::design::{self, Icon};
     let mut action = None;
-    ui.add_space(10.);
-    ui.label(RichText::new("Your builds").size(18.).strong());
-    ui.add_space(18.);
+    let cover = (ui.ctx().content_rect().width() * 0.145).clamp(136., 200.);
+    let scale = cover / 136.;
+    ui.add_space(3.);
+    ui.label(
+        RichText::new("Your builds")
+            .font(design::bold(19.))
+            .color(design::MUTED),
+    );
+    ui.add_space(21.);
     ui.scope(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(20., 18.);
+        ui.spacing_mut().item_spacing = Vec2::new(22. * scale, 20.);
         ui.horizontal_wrapped(|ui| {
             for (index, build) in Build::ALL.into_iter().enumerate() {
                 ui.allocate_ui_with_layout(
-                    Vec2::new(144., 190.),
+                    Vec2::new(cover + 6., cover + 55.),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
-                        ui.set_width(144.);
-                        ui.spacing_mut().item_spacing = Vec2::new(6., 4.);
-                        let (rect, response) =
-                            ui.allocate_exact_size(Vec2::splat(136.), egui::Sense::click());
-                        let response =
-                            response.on_hover_text("Click to select · Double-click to launch");
-                        let painter = ui.painter();
-                        painter.image(
-                            covers[index].id(),
-                            rect,
-                            egui::Rect::from_min_max(egui::pos2(0., 0.), egui::pos2(1., 1.)),
-                            Color32::WHITE,
-                        );
-                        painter.rect_stroke(
-                            rect,
-                            3,
-                            egui::Stroke::new(
-                                if selected == build { 2_f32 } else { 1_f32 },
-                                if selected == build || response.hovered() {
-                                    ACCENT
-                                } else {
-                                    Color32::from_rgb(58, 76, 96)
-                                },
-                            ),
-                            egui::StrokeKind::Inside,
-                        );
-                        let badge = egui::Rect::from_min_size(
-                            rect.right_top() - Vec2::new(35., 0.),
-                            Vec2::new(35., 28.),
-                        );
-                        painter.rect_filled(
-                            badge,
-                            0,
-                            Color32::from_rgba_unmultiplied(12, 23, 36, 225),
-                        );
-                        painter.text(
-                            badge.center(),
-                            egui::Align2::CENTER_CENTER,
+                        ui.set_width(cover + 6.);
+                        ui.spacing_mut().item_spacing = Vec2::new(5., 4.);
+                        let (rect, _) =
+                            ui.allocate_exact_size(Vec2::splat(cover), egui::Sense::hover());
+                        let response = ui
+                            .put(
+                                rect,
+                                egui::Image::new((covers[index].id(), rect.size()))
+                                    .corner_radius(5)
+                                    .sense(egui::Sense::click()),
+                            )
+                            .on_hover_text("Click to select · Double-click to launch");
+                        let p = ui.painter();
+                        if selected == build {
+                            p.rect_stroke(
+                                rect.expand(3.),
+                                6,
+                                egui::Stroke::new(2_f32, design::CYAN),
+                                egui::StrokeKind::Outside,
+                            );
+                        } else {
+                            p.rect_stroke(
+                                rect,
+                                5,
+                                egui::Stroke::new(1_f32, Color32::from_rgb(79, 96, 119)),
+                                egui::StrokeKind::Inside,
+                            );
+                        }
+                        let x = rect.right();
+                        let y = rect.top();
+                        p.add(egui::Shape::convex_polygon(
+                            vec![
+                                egui::pos2(x - 47. * scale, y),
+                                egui::pos2(x - 5., y),
+                                egui::pos2(x, y + 5.),
+                                egui::pos2(x, y + 47. * scale),
+                            ],
+                            Color32::from_rgb(13, 25, 42),
+                            egui::Stroke::NONE,
+                        ));
+                        p.text(
+                            egui::pos2(x - 6. * scale, y + 4. * scale),
+                            egui::Align2::RIGHT_TOP,
                             if build == Build::Update28 { "28" } else { "22" },
-                            egui::FontId::proportional(19.),
+                            design::bold(20. * scale),
                             Color32::WHITE,
                         );
-                        painter.text(
-                            rect.left_bottom() + Vec2::new(10., -12.),
-                            egui::Align2::LEFT_BOTTOM,
+                        let center = rect.center().x;
+                        let logo = egui::pos2(center, rect.bottom() - 39. * scale);
+                        let font = egui::FontId::new(
+                            24. * scale,
+                            egui::FontFamily::Name("cover-bold".into()),
+                        );
+                        p.text(
+                            logo + Vec2::new(0., 1.),
+                            egui::Align2::CENTER_CENTER,
                             "PAVLOV",
-                            egui::FontId::proportional(19.),
+                            font.clone(),
+                            Color32::from_black_alpha(120),
+                        );
+                        p.text(
+                            logo,
+                            egui::Align2::CENTER_CENTER,
+                            "PAVLOV",
+                            font,
                             Color32::WHITE,
+                        );
+                        p.text(
+                            egui::pos2(center + 1., rect.bottom() - 18. * scale + 1.),
+                            egui::Align2::CENTER_CENTER,
+                            "VR",
+                            design::bold(14. * scale),
+                            Color32::from_black_alpha(150),
+                        );
+                        p.text(
+                            egui::pos2(center, rect.bottom() - 18. * scale),
+                            egui::Align2::CENTER_CENTER,
+                            "VR",
+                            design::bold(14. * scale),
+                            design::CYAN,
                         );
                         if response.clicked() {
                             action = Some(Action::Select(build));
@@ -114,11 +150,14 @@ pub fn show(
                         if response.double_clicked() && !busy {
                             action = Some(Action::Launch(build));
                         }
+                        ui.add_space(3.);
                         ui.horizontal(|ui| {
                             if ui
                                 .add(
-                                    egui::Label::new(RichText::new(build.title()).strong())
-                                        .sense(egui::Sense::click()),
+                                    egui::Label::new(
+                                        RichText::new(build.title()).size(15.).color(design::TEXT),
+                                    )
+                                    .sense(egui::Sense::click()),
                                 )
                                 .clicked()
                             {
@@ -127,8 +166,15 @@ pub fn show(
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    ui.menu_button("⋮", |ui| {
-                                        for (text, value, enabled) in [
+                                    let more = design::button(
+                                        ui,
+                                        ("build-menu", index),
+                                        Vec2::new(23., 22.),
+                                        Icon::More,
+                                        "Build options",
+                                    );
+                                    egui::Popup::menu(&more).show(|ui| {
+                                        for (label, intent, enabled) in [
                                             ("Manage maps", Action::Maps(build), !busy),
                                             (
                                                 "Open folder",
@@ -143,10 +189,10 @@ pub fn show(
                                             ("Manage builds", Action::Manage(build), !busy),
                                         ] {
                                             if ui
-                                                .add_enabled(enabled, egui::Button::new(text))
+                                                .add_enabled(enabled, egui::Button::new(label))
                                                 .clicked()
                                             {
-                                                action = Some(value);
+                                                action = Some(intent);
                                                 ui.close();
                                             }
                                         }
@@ -154,65 +200,59 @@ pub fn show(
                                 },
                             );
                         });
-                        ui.label(
-                            RichText::new(if installed[index] {
-                                "✓ Installed"
-                            } else {
-                                "Available on Steam"
-                            })
-                            .small()
-                            .color(if installed[index] {
-                                ACCENT
-                            } else {
-                                MUTED
-                            }),
-                        );
+                        ui.horizontal(|ui| {
+                            if installed[index] {
+                                let (r, _) =
+                                    ui.allocate_exact_size(Vec2::splat(13.), egui::Sense::hover());
+                                design::paint(ui.painter(), r, Icon::Check, design::CYAN);
+                            }
+                            ui.label(
+                                RichText::new(if installed[index] {
+                                    "Installed"
+                                } else {
+                                    "Available on Steam"
+                                })
+                                .size(13.)
+                                .color(design::MUTED),
+                            );
+                        });
                     },
                 );
             }
             ui.allocate_ui_with_layout(
-                Vec2::new(144., 190.),
+                Vec2::new(cover + 6., cover + 55.),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
                     let (rect, response) =
-                        ui.allocate_exact_size(Vec2::splat(136.), egui::Sense::click());
+                        ui.allocate_exact_size(Vec2::splat(cover), egui::Sense::click());
                     if response.hovered() {
                         ui.painter()
-                            .rect_filled(rect, 2, Color32::from_rgb(24, 38, 52));
+                            .rect_filled(rect, 5, Color32::from_white_alpha(8));
                     }
-                    let corners = [
-                        rect.left_top(),
-                        rect.right_top(),
-                        rect.right_bottom(),
-                        rect.left_bottom(),
-                        rect.left_top(),
-                    ];
-                    ui.painter().extend(egui::Shape::dashed_line(
-                        &corners,
-                        egui::Stroke::new(
-                            1_f32,
-                            if response.hovered() {
-                                ACCENT
-                            } else {
-                                Color32::from_rgb(76, 97, 119)
-                            },
+                    design::rounded_dashes(
+                        ui.painter(),
+                        rect,
+                        if response.hovered() {
+                            design::CYAN
+                        } else {
+                            Color32::from_rgb(80, 101, 127)
+                        },
+                    );
+                    design::paint(
+                        ui.painter(),
+                        egui::Rect::from_center_size(
+                            rect.center() - Vec2::new(0., 11.),
+                            Vec2::splat(25.),
                         ),
-                        5.,
-                        4.,
-                    ));
-                    ui.painter().text(
-                        rect.center() - Vec2::new(0., 10.),
-                        egui::Align2::CENTER_CENTER,
-                        "+",
-                        egui::FontId::proportional(32.),
-                        MUTED,
+                        Icon::Plus,
+                        design::MUTED,
                     );
                     ui.painter().text(
                         rect.center() + Vec2::new(0., 24.),
                         egui::Align2::CENTER_CENTER,
                         "Add build",
-                        egui::FontId::proportional(13.),
-                        INK,
+                        egui::FontId::proportional(14.),
+                        design::MUTED,
                     );
                     if response
                         .on_hover_text("Find and install another game build")
@@ -233,8 +273,9 @@ mod tests {
     #[test]
     fn build_library_wraps_without_horizontal_overflow() {
         let ctx = egui::Context::default();
+        crate::design::install_fonts(&ctx);
         let covers = covers(&ctx);
-        for width in [360., 640., 920.] {
+        for width in [360., 640., 920., 1448., 1920.] {
             let mut bounds = egui::Rect::NOTHING;
             let _ = ctx.run(
                 egui::RawInput {

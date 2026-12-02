@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod app;
 mod library_ui;
+mod design;
 mod automatic_relay;
 mod backend;
 mod bridge;
@@ -233,7 +234,8 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_icon(icon)
-            .with_inner_size([920.0, 650.0])
+            .with_decorations(false)
+            .with_inner_size([920.0, 680.0])
             .with_min_inner_size([760.0, 500.0]),
         ..Default::default()
     };
