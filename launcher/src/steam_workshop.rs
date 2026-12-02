@@ -62,7 +62,8 @@ mod windows {
             let p = unsafe { GetProcAddress(self.module, name.as_ptr()) };
             ensure!(
                 !p.is_null(),
-                "The original Steam SDK does not support Workshop setup."
+                "The original Steam SDK is missing a required Steam function: {}",
+                String::from_utf8_lossy(name).trim_end_matches('\0')
             );
             ensure!(
                 std::mem::size_of::<T>() == std::mem::size_of_val(&p),
@@ -90,48 +91,71 @@ mod windows {
         let mut api=Api{module,shutdown:None};
         unsafe {
             let init:unsafe extern "C" fn()->bool=api.symbol(b"SteamAPI_Init\0")?;
-            ensure!(init(),"Sign in to the Steam app with an account that owns Pavlov, then Continue.");
+            let ready_until=Instant::now()+Duration::from_secs(45);
+            while !init() {
+                ensure!(Instant::now()<ready_until,"Steam is still starting or is signed out. Finish signing in to Steam, then Continue.");
+                std::thread::sleep(Duration::from_millis(500));
+            }
             api.shutdown=Some(api.symbol(b"SteamAPI_Shutdown\0")?);
             let get_user:Handle=api.symbol(b"SteamAPI_GetHSteamUser\0")?;
-            let get_pipe:Handle=api.symbol(b"SteamAPI_GetHSteamPipe\0")?;
             let get:GetUgc=api.symbol(b"SteamInternal_FindOrCreateUserInterface\0")?;
-            let user=get(get_user(),b"SteamUser021\0".as_ptr().cast());
+            let version: &[u8]=match sdk {Build::Update22=>b"SteamUser020\0",Build::Update28=>b"SteamUser021\0"};
+            let user=get(get_user(),version.as_ptr().cast());
             ensure!(!user.is_null(),"Steam account access is unavailable. Update Steam and try again.");
             let logged_on:unsafe extern "C" fn(*mut c_void)->bool=api.symbol(b"SteamAPI_ISteamUser_BLoggedOn\0")?;
             let identity:unsafe extern "C" fn(*mut c_void)->u64=api.symbol(b"SteamAPI_ISteamUser_GetSteamID\0")?;
+            let callbacks:Void=api.symbol(b"SteamAPI_RunCallbacks\0")?;
+            while !logged_on(user) {
+                ensure!(Instant::now()<ready_until,"Steam is not signed in yet. Finish signing in to Steam, then Continue.");
+                callbacks();std::thread::sleep(Duration::from_millis(250));
+            }
             let steam_id=identity(user).to_string();
             if crate::native_lobbies::reuse_steam_account(base,build,&steam_id) {return Ok(());}
-            ensure!(logged_on(user),"Sign in to the Steam app, then Continue.");
             let request:unsafe extern "C" fn(*mut c_void,*mut u8,i32,*mut u32)->u32=api.symbol(b"SteamAPI_ISteamUser_GetAuthSessionTicket\0")?;
             let cancel:unsafe extern "C" fn(*mut c_void,u32)=api.symbol(b"SteamAPI_ISteamUser_CancelAuthTicket\0")?;
+            let register:unsafe extern "C" fn(*mut AuthCallback,i32)=api.symbol(b"SteamAPI_RegisterCallback\0")?;
+            let unregister:unsafe extern "C" fn(*mut AuthCallback)=api.symbol(b"SteamAPI_UnregisterCallback\0")?;
+            let mut callback=Box::new(AuthCallback{vtable:&AUTH_VTABLE,flags:0,padding:[0;3],callback_id:163,expected:0,result:0});
+            register(&mut *callback,163);
             let mut bytes=vec![0u8;4096];let mut size=0;
             let handle=request(user,bytes.as_mut_ptr(),bytes.len() as i32,&mut size);
-            ensure!(handle!=0&&size>0&&size<=4096,"Steam could not create a sign-in ticket.");
+            callback.expected=handle;
             let result=(||->Result<()> {
-                #[repr(C)] struct Event {user:i32,id:i32,data:*const u8,size:i32}
-                let init:Void=api.symbol(b"SteamAPI_ManualDispatch_Init\0")?;
-                let frame:unsafe extern "C" fn(i32)=api.symbol(b"SteamAPI_ManualDispatch_RunFrame\0")?;
-                let next:unsafe extern "C" fn(i32,*mut Event)->bool=api.symbol(b"SteamAPI_ManualDispatch_GetNextCallback\0")?;
-                let free:unsafe extern "C" fn(i32)=api.symbol(b"SteamAPI_ManualDispatch_FreeLastCallback\0")?;
-                init();let pipe=get_pipe();let until=Instant::now()+Duration::from_secs(15);let mut confirmed=false;
-                while Instant::now()<until&&!confirmed {
-                    frame(pipe);let mut event=Event{user:0,id:0,data:ptr::null(),size:0};
-                    while next(pipe,&mut event) {
-                        if event.id==163 && event.size>=8 && !event.data.is_null() {
-                            let got=ptr::read_unaligned(event.data.cast::<u32>());let result=ptr::read_unaligned(event.data.add(4).cast::<i32>());
-                            if got==handle && result==1 {confirmed=true;}
-                        }
-                        free(pipe);
-                    }
-                    std::thread::sleep(Duration::from_millis(50));
+                ensure!(handle!=0&&size>0&&size<=4096,"Steam could not create a sign-in ticket.");
+                let until=Instant::now()+Duration::from_secs(15);
+                while Instant::now()<until&&callback.result==0 {
+                    callbacks();std::thread::sleep(Duration::from_millis(50));
                 }
-                ensure!(confirmed,"Steam did not confirm sign-in. Check its connection and try again.");
+                ensure!(callback.result==1,"Steam did not confirm sign-in. Check its connection and try again.");
                 let ticket:String=bytes[..size as usize].iter().map(|v|format!("{v:02x}")).collect();
                 crate::native_lobbies::connect_steam_ticket(base,build,&ticket,&steam_id)
             })();
-            cancel(user,handle);bytes.fill(0);result
+            unregister(&mut *callback);
+            if handle!=0 {cancel(user,handle);}
+            bytes.fill(0);result
         }
     }
+    // GetAuthSessionTicketResponse_t and CCallbackBase are supported by both
+    // original SDKs. ManualDispatch is absent from U22; never require it here.
+    #[repr(C)]
+    struct AuthResponse {handle:u32,result:i32}
+    #[repr(C)]
+    struct AuthVtable {
+        run:unsafe extern "C" fn(*mut AuthCallback,*const AuthResponse),
+        call_result:unsafe extern "C" fn(*mut AuthCallback,*const AuthResponse,bool,u64),
+        size:unsafe extern "C" fn(*mut AuthCallback)->i32,
+    }
+    #[repr(C)]
+    struct AuthCallback {vtable:*const AuthVtable,flags:u8,padding:[u8;3],callback_id:i32,expected:u32,result:i32}
+    unsafe extern "C" fn auth_received(this:*mut AuthCallback,event:*const AuthResponse){
+        if this.is_null()||event.is_null(){return;}
+        let event=unsafe{ptr::read_unaligned(event)};
+        if event.handle!=0&&event.handle==unsafe{(*this).expected}{unsafe{(*this).result=event.result;}}
+    }
+    unsafe extern "C" fn auth_call(this:*mut AuthCallback,event:*const AuthResponse,_failed:bool,_call:u64){unsafe{auth_received(this,event);}}
+    unsafe extern "C" fn auth_size(_this:*mut AuthCallback)->i32{std::mem::size_of::<AuthResponse>() as i32}
+    static AUTH_VTABLE:AuthVtable=AuthVtable{run:auth_received,call_result:auth_call,size:auth_size};
+
     // Public Steam CCallbackBase ABI: Run, call-result Run, and size. Each SDK
     // owns registration; this object stays at a stable address until unregistered.
     #[repr(C)]
@@ -322,6 +346,25 @@ mod windows {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn sign_in_callback_abi_and_ticket_isolation() {
+            assert_eq!(std::mem::size_of::<AuthResponse>(),8);
+            assert_eq!(std::mem::offset_of!(AuthCallback,callback_id),12);
+            assert_eq!(std::mem::offset_of!(AuthCallback,expected),16);
+            let mut callback=AuthCallback{vtable:&AUTH_VTABLE,flags:0,padding:[0;3],callback_id:163,expected:123,result:0};
+            unsafe {
+                (AUTH_VTABLE.run)(&mut callback,&AuthResponse{handle:999,result:1});
+                assert_eq!(callback.result,0,"another ticket must not confirm our login");
+                (AUTH_VTABLE.run)(&mut callback,std::ptr::null());
+                assert_eq!(callback.result,0);
+                (AUTH_VTABLE.call_result)(&mut callback,&AuthResponse{handle:123,result:2},false,0);
+                assert_eq!(callback.result,2,"Steam rejection must remain a rejection");
+                callback.result=0;
+                (AUTH_VTABLE.run)(&mut callback,&AuthResponse{handle:123,result:1});
+                assert_eq!(callback.result,1);
+                assert_eq!((AUTH_VTABLE.size)(&mut callback),8);
+            }
+        }
         #[test]
         fn callbacks_ignore_other_apps_and_items() {
             assert_eq!(std::mem::size_of::<DownloadResult>(), 24);

@@ -13,12 +13,13 @@ pub fn has_sdk() -> bool {
 }
 pub fn connect(base:&str,build:Build,notice:&Sender<String>,cancel:&AtomicBool)->Result<()> {
     start_steam()?;
-    let _=notice.send("Connecting your Steam account…".into());
+    let _=notice.send("Waiting for Steam to finish starting and sign in…".into());
     let started=Instant::now();
     while !backend::running("steam.exe") && started.elapsed()<Duration::from_secs(30) {
         ensure!(!cancel.load(Ordering::Relaxed),"Steam sign-in cancelled.");
         std::thread::sleep(Duration::from_millis(500));
     }
+    ensure!(backend::running("steam.exe"),"Steam is still starting. Finish opening Steam, then Continue.");
     let settings=backend::settings();
     let sdk=std::iter::once(build).chain(Build::ALL).find(|b|settings.folder(*b).join("Pavlov/Binaries/Win64/steam_api64.dll").is_file()).context("Install a game build first so Commons can connect through its original Steam files.")?;
     let folder=settings.folder(sdk);let jobs=backend::root().join("SteamAccountJobs");std::fs::create_dir_all(&jobs)?;
@@ -27,7 +28,7 @@ pub fn connect(base:&str,build:Build,notice:&Sender<String>,cancel:&AtomicBool)-
         .env("SteamAppId","555160").env("SteamGameId","555160")
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn()?;
     let result=(||->Result<()> {
-        let deadline=Instant::now()+Duration::from_secs(50);
+        let deadline=Instant::now()+Duration::from_secs(100);
         loop {
             if cancel.load(Ordering::Relaxed)||Instant::now()>deadline {
                 let _=child.kill();let _=child.wait();
