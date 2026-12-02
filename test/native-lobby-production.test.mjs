@@ -116,7 +116,9 @@ for(const build of ['update22','update28'])test(build+' public Steam access, cap
     assert.throws(()=>f.worker('dispatch'),e=>e.status===503); // Authenticated idle worker, no queue.
     const created=f.native(owner,'create'),id=created.lobbyId;
     assert.throws(()=>f.native(owner,'create'),e=>e.status===429); // Physical capacity applies equally to every account.
-    assert.throws(()=>f.native(other,'create'),e=>e.status===429);
+    const queued=f.native(other,'create');assert.equal(queued.serverPreparation.stage,'waiting');
+    assert.throws(()=>f.native(third,'create'),e=>e.status===429);
+    f.native(other,'cancel',queued.lobbyId);
     assert.ok(f.native(other,'status',id).native);
     assert.throws(()=>f.native(other,'join',id),e=>e.status===409);
     assert.throws(()=>f.native(other,'cancel',id),e=>e.status===403);
@@ -158,7 +160,7 @@ for(const build of ['update22','update28'])test(build+' broad selection preserve
       f.worker('report',id);f.restart();f.worker('report',id);
       assert.deepEqual(f.native(owner,'status',id).routing,created.routing);
       control('fail',{code:'worker_crash'});
-      assert.throws(()=>f.native(owner,'status',id),e=>e.status===410&&/exited/.test(e.message));
+      assert.throws(()=>f.native(owner,'status',id),e=>e.status===410&&/worker crashed/.test(e.message));
     }
     idle();assert.throws(()=>create('commons_missing_probe','DM','America'),e=>e.status===422&&/no substitute/i.test(e.message));
     assert.throws(()=>create('UGC1773275497','CUSTOM','Europe'),e=>e.status===422&&/matching Steam revision/.test(e.message));
@@ -366,8 +368,8 @@ for(const build of ['update22','update28']) test(build+' next Start releases onl
    assert.throws(()=>f.worker('dispatch'));const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);f.native(owner,'join',id);
    const report=players=>f.service.worker({remoteAddress:'127.0.0.1',method:build==='update22'?'GET':'POST',headers:{serverkey:workerKey},path:build==='update22'?`/v1/server/report/${id}/${workerKey}/America/datacenter/Datacenter/SND/${players}`:'/sessions/v1/server/report',body:{id,playerCount:players}});
    if(count!==null){report(1);report(count);}
-   if(count===0){assert.throws(()=>f.native(other,'create'),e=>e.status===429);assert.ok(f.native(owner,'create').lobbyId);assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(id).status,'Ended');}
-   else{assert.throws(()=>f.native(owner,'create'),e=>e.status===429);assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(id).status,'Fullfilled');}
+   if(count===0){const queued=f.native(other,'create');f.native(other,'cancel',queued.lobbyId);assert.ok(f.native(owner,'create').lobbyId);assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(id).status,'Ended');}
+   else{assert.ok(f.native(owner,'create').lobbyId);assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(id).status,'Fullfilled');}
   }finally{f.db.close();}
  }
 });
@@ -375,5 +377,54 @@ test('unidentified custom map reports the missing Workshop ID before capacity',(
  const f=fixture('update28',true);try{
   assert.throws(()=>f.worker('dispatch'));f.native(owner,'create');
   assert.throws(()=>f.service.request({steamId:owner,method:'POST',path:'/sessions/v1/create',body:{map:'Toolgun',mode:'CUSTOM',region:'America',settings}}),e=>e.status===422&&/Workshop item ID/.test(e.message));
+ }finally{f.db.close();}
+});
+
+for(const build of ['update22','update28'])test(build+' cancelled empty unplayed match releases immediately, but stale/unknown counts and other members are protected',()=>{
+ for(const scenario of ['empty','stale','unknown','other-member']){
+  const f=fixture(build);try{
+   assert.throws(()=>f.worker('dispatch'));const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);
+   if(scenario!=='unknown')f.db.prepare('UPDATE lobby_population SET players=0,reported=? WHERE session=?').run(100000,id);
+   if(scenario==='stale'){f.tick(30001);f.db.prepare('UPDATE native_pilot_sessions SET reported=? WHERE id=?').run(130001,id);}
+   if(scenario==='other-member')f.native(other,'join',id);
+   f.native(owner,'cancel',id);f.native(owner,'cancel',id);
+   assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(id).status,scenario==='empty'?'Ended':'Fullfilled');
+  }finally{f.db.close();}
+ }
+});
+for(const build of ['update22','update28'])test(build+' bounded waiting lobby dispatches after cancellation without stealing an occupied worker',()=>{
+ const f=fixture(build);try{
+  assert.throws(()=>f.worker('dispatch'));const first=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',first);
+  const next=f.native(other,'create').lobbyId;assert.equal(f.native(other,'status',next).serverPreparation.stage,'waiting');
+  assert.throws(()=>f.native(third,'create'),e=>e.status===429);
+  assert.throws(()=>f.native(other,'create'),e=>e.status===429);
+  assert.throws(()=>f.native(other,'join',next),e=>e.status===409);
+  assert.equal(f.db.prepare('SELECT provider FROM native_pilot_sessions WHERE id=?').get(next).provider,null);
+  f.db.prepare('UPDATE lobby_population SET players=0,reported=? WHERE session=?').run(100000,first);
+  f.native(owner,'cancel',first);
+  f.service.worker({path:'/_commons/runtime/start',method:'POST',headers:{serverkey:workerKey},body:{},remoteAddress:'127.0.0.1'});
+  const allocation=f.worker('dispatch');assert.equal(allocation.session?.id||allocation.id,next);
+  f.native(other,'cancel',next);assert.equal(f.service.health().active,0);
+ }finally{f.db.close();}
+});
+for(const build of ['update22','update28'])test(build+' next Start releases a fresh zero even when an earlier short visit missed population sampling',()=>{
+ const f=fixture(build);try{
+  assert.throws(()=>f.worker('dispatch'));const first=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',first);
+  f.db.prepare('UPDATE lobby_population SET players=0,reported=? WHERE session=?').run(100000,first);
+  assert.ok(f.native(owner,'create').lobbyId);
+  assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(first).status,'Ended');
+ }finally{f.db.close();}
+});
+
+for(const build of ['update22','update28'])test(build+' queued cancellation and deadline never disturb the running match',()=>{
+ const f=fixture(build);try{
+  assert.throws(()=>f.worker('dispatch'));const first=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',first);
+  let next=f.native(other,'create').lobbyId;f.native(other,'cancel',next);f.native(other,'cancel',next);
+  assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(first).status,'Fullfilled');
+  next=f.native(other,'create').lobbyId;
+  // Keep the original worker alive while the bounded waiting request expires.
+  for(let i=0;i<4;i++){f.tick(25000);f.worker('report',first);}
+  assert.throws(()=>f.native(other,'status',next),e=>e.status===410&&/deadline/.test(e.message));
+  assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(first).status,'Fullfilled');
  }finally{f.db.close();}
 });
