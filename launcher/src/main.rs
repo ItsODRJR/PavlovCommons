@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod app;
+mod library_ui;
 mod automatic_relay;
 mod backend;
 mod bridge;

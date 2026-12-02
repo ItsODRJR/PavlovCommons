@@ -103,6 +103,7 @@ pub struct Launcher {
     catalog_loading: bool,
     catalog_message: String,
     brand_logo: egui::TextureHandle,
+    build_covers: [egui::TextureHandle;2],
     settings: Settings,
     page: Page,
     maps: Vec<MapItem>,
@@ -232,6 +233,7 @@ impl Launcher {
             account:None,
             account_base:String::new(),
             brand_logo,
+            build_covers: crate::library_ui::covers(&ctx),
             settings: api::settings(),
             page: Page::Library,
             maps: workshop::library(),
@@ -1241,97 +1243,37 @@ impl Launcher {
                 }
             });
     }
-    fn library_view(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.heading("Play");
-            if ui.button("+ Add build").clicked() {
-                self.add_build_open = true;
-                self.refresh_build_catalog();
+    fn library_actions(&mut self,ctx:&egui::Context){
+        if self.page!=Page::Library || self.account.is_none() || self.account_base!=self.settings.directory{return;}
+        egui::TopBottomPanel::bottom("library-actions")
+            .frame(egui::Frame::new().fill(Color32::from_rgb(25,36,50)).inner_margin(egui::Margin::symmetric(16,10)))
+            .show(ctx,|ui|{
+                ui.horizontal_wrapped(|ui|{
+                    let build=self.settings.selected;let installed=api::installed(&self.settings,build);
+                    ui.label(RichText::new(build.title()).strong().size(15.));ui.separator();
+                    if ui.add_enabled(!self.busy,egui::Button::new(RichText::new(if installed{"Launch"}else{"Install from Steam"}).color(PAPER)).fill(ACCENT).min_size(Vec2::new(120.,30.)).corner_radius(2)).clicked(){if installed{self.play();}else{self.install();}}
+                    if ui.add_enabled(!self.busy,egui::Button::new("Maps").frame(false)).clicked(){self.open_maps();}
+                    if ui.add_enabled(installed,egui::Button::new("Folder").frame(false)).clicked(){let _=open::that(self.settings.folder(build));}
+                    if let Some(notice)=crate::native_lobbies::last_notice(&self.settings.directory,build){
+                        ui.menu_button("Activity",|ui|{ui.set_max_width(300.);ui.add(egui::Label::new(notice).wrap());});
+                    }
+                });
+            });
+    }
+    fn library_view(&mut self,ui:&mut egui::Ui){
+        let installed=Build::ALL.map(|build|api::installed(&self.settings,build));
+        if let Some(action)=crate::library_ui::show(ui,&self.build_covers,self.settings.selected,installed,self.busy){
+            use crate::library_ui::Action;
+            match action{
+                Action::Select(build)=>self.choose_build(build),
+                Action::Launch(build)=>{self.choose_build(build);if api::installed(&self.settings,build){self.play();}else{self.install();}},
+                Action::Maps(build)=>{self.choose_build(build);self.open_maps();},
+                Action::Folder(build)=>{let _=open::that(self.settings.folder(build));},
+                Action::Repair(build)=>self.repair(build),
+                Action::Manage(build)=>{self.choose_build(build);self.page=Page::Builds;},
+                Action::Add=>{self.add_build_open=true;self.refresh_build_catalog();},
             }
-        });
-        ui.add_space(10.);
-        ui.horizontal_top(|ui| {
-            for build in Build::ALL {
-                let installed = api::installed(&self.settings, build);
-                let selected = self.settings.selected == build;
-                egui::Frame::new()
-                    .fill(Color32::from_rgb(25, 36, 50))
-                    .stroke(egui::Stroke::new(
-                        1_f32,
-                        if selected {
-                            ACCENT
-                        } else {
-                            Color32::from_rgb(47, 65, 84)
-                        },
-                    ))
-                    .inner_margin(12.)
-                    .corner_radius(0)
-                    .show(ui, |ui| {
-                        ui.set_width(210.);
-                        ui.horizontal(|ui| {
-                            let (rect, _) =
-                                ui.allocate_exact_size(Vec2::splat(42.), egui::Sense::hover());
-                            ui.painter().rect_filled(
-                                rect,
-                                0,
-                                if build == Build::Update28 {
-                                    Color32::from_rgb(46, 113, 132)
-                                } else {
-                                    Color32::from_rgb(88, 91, 142)
-                                },
-                            );
-                            ui.painter().text(
-                                rect.center(),
-                                egui::Align2::CENTER_CENTER,
-                                if build == Build::Update28 { "28" } else { "22" },
-                                egui::FontId::proportional(23.),
-                                INK,
-                            );
-                            ui.vertical(|ui| {
-                                ui.strong(build.title());
-                                ui.label(
-                                    RichText::new(if installed {
-                                        "Installed"
-                                    } else {
-                                        "Not installed"
-                                    })
-                                    .small()
-                                    .color(MUTED),
-                                );
-                            });
-                        });
-                        ui.add_space(10.);
-                        let title = format!(
-                            "{} {}",
-                            if installed { "Launch" } else { "Install" },
-                            build.title()
-                        );
-                        if ui
-                            .add_enabled(
-                                !self.busy,
-                                egui::Button::new(RichText::new(title).color(PAPER))
-                                    .min_size(Vec2::new(210., 28.))
-                                    .fill(ACCENT)
-                                    .corner_radius(0),
-                            )
-                            .clicked()
-                        {
-                            self.choose_build(build);
-                            if installed {
-                                self.play();
-                            } else {
-                                self.install();
-                            }
-                        }
-                        if let Some(notice)=crate::native_lobbies::last_notice(&self.settings.directory,build){
-                            ui.add_space(6.);
-                            let map_failure=notice.starts_with("Lobby failed:")&&(notice.contains("map")||notice.contains("revision")||notice.contains("content"));
-                            ui.label(RichText::new(notice).small().color(INK));
-                            if map_failure&&ui.button("Choose a map upload").clicked(){self.choose_build(build);self.open_maps();}
-                        }
-                    });
-            }
-        });
+        }
         if self.retry_action.is_some() && !self.busy {
             ui.add_space(14.);
             ui.horizontal_wrapped(|ui| {
@@ -3159,6 +3101,7 @@ impl eframe::App for Launcher {
                     });
                 });
         }
+        self.library_actions(ctx);
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(PAPER).inner_margin(8.))
             .show(ctx, |ui| {
