@@ -69,11 +69,14 @@ def main():
 
     if not a.activate:return
     service=Path('/etc/pavlov-native')/a.build/'service.json';profile=json.loads(service.read_text())
-    if profile['build']!=a.build or len(profile['instances'])!=1:raise ValueError('Review coordinator profile before activation')
+    if profile['build']!=a.build or not profile['instances']:raise ValueError('Review coordinator profile before activation')
+    worker=runtime.load(Path(runtime.load(config)['worker']))
+    instance=next((i for i in profile['instances'] if i['id']==worker['id']),None)
+    if not instance or instance['workerKey']!=worker['key'] or instance['port']!=worker['port']:raise ValueError('Default runtime does not match a declared worker')
     unit='pavlov-native-worker@'+a.build+'.service'
-    if profile['instances'][0]['enabled'] and subprocess.run(['systemctl','is-active','--quiet',unit]).returncode==0:
+    if instance['enabled'] and subprocess.run(['systemctl','is-active','--quiet',unit]).returncode==0:
         print('Worker already active; identity and credentials unchanged.');return
-    ports=[profile['instances'][0]['port'],profile['instances'][0]['port']+400]
+    ports=[instance['port'],instance['port']+400]
     for port in ports:
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:sock.bind(('0.0.0.0',port))
     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S')
@@ -87,12 +90,12 @@ def main():
     for port in ports:
         subprocess.run(['firewall-cmd','--add-port='+str(port)+'/udp'],check=True)
         subprocess.run(['firewall-cmd','--permanent','--add-port='+str(port)+'/udp'],check=True)
-    profile['instances'][0]['enabled']=True
+    instance['enabled']=True
     pending=service.with_suffix('.pending')
     fd=os.open(pending,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
     with os.fdopen(fd,'w') as f:json.dump(profile,f,indent=2);f.write('\n')
     os.chown(pending,0,grp.getgrnam('pavlov-native-'+a.build).gr_gid);os.chmod(pending,0o640);pending.replace(service)
-    subprocess.run(['systemctl','restart','pavlov-native@'+a.build],check=True)
+    subprocess.run(['systemctl','reload','pavlov-native@'+a.build],check=True)
     subprocess.run(['systemctl','enable','--now',unit],check=True)
     print('Activated one '+a.build+' America worker. UDP '+str(ports[0])+' and '+str(ports[1])+' allowed; outside-player testing is still required.')
 

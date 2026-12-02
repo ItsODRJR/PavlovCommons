@@ -11,6 +11,10 @@ This branch adds a production client transport to the isolated native-lobby work
 
 Compatible background helpers are reused. Outdated Commons helpers are verified and replaced automatically; helper protocol 15 is required. Unrelated listeners are left running. Build the Windows development launcher from this branch's latest commit; the unchanged version label alone does not identify these changes. Update 22's assigned match key is included automatically in the native connection URL. No pilot configuration or worker key belongs on a player's PC.
 
+## Growing capacity
+
+See [worker pools](worker-pools.md) to add slots/machines, tune waiting limits, and drain workers without restarting active matches. Players keep the same launcher and community address.
+
 ## Operator preparation
 
 Read [VPS deployment](vps-deployment.md), [native compatibility](compatibility.md), and [security](../SECURITY.md). Back up SQLite using `scripts/backup-directory.py` before installing code. Preserve the existing environment, keys, directory accounts/listings, proxy, and SSH. Keep `PUBLIC_ORIGIN` exact, secure cookies, closed legacy signup, loopback Node binding, and overwritten real-client-IP handling.

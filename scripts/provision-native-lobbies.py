@@ -78,7 +78,7 @@ def main():
             os.chown(key,0,grp.getgrnam(gate).gr_gid);os.chmod(key,0o640)
         if key.is_symlink() or not re.fullmatch(r'[a-f0-9]{64}',key.read_text().strip()):raise ValueError('Invalid existing gateway key')
         service=private_json(config/'service.json',{'version':1,'build':build,'clientPort':client,'workerPort':worker,'database':'/var/lib/'+coord+'/sessions.sqlite','gatewayKeyFile':str(key),'pilotKey':secrets.token_hex(32),'instances':[{'id':'america-'+build+'-one','build':build,'address':str(address),'port':game,'maps':['datacenter'],'modes':['SND'],'regions':['America'],'enabled':False,'providerToken':secrets.token_hex(32),'workerKey':secrets.token_hex(32)}]},coord)
-        if service['build']!=build or service['clientPort']!=client or service['workerPort']!=worker or len(service['instances'])!=1:raise ValueError('Existing coordinator layout differs; review manually')
+        if service['build']!=build or service['clientPort']!=client or service['workerPort']!=worker or not service['instances']:raise ValueError('Existing coordinator layout differs; review manually')
         instance=service['instances'][0]
         w=private_json(wc/'worker.json',{'id':instance['id'],'build':build,'origin':'http://127.0.0.1:'+str(worker),'key':instance['workerKey'],'port':instance['port'],'region':'America'},runtime)
         if w['build']!=build or w['key']!=instance['workerKey'] or w['port']!=instance['port']:raise ValueError('Existing worker credential or endpoint differs')

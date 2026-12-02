@@ -428,3 +428,53 @@ for(const build of ['update22','update28'])test(build+' queued cancellation and 
   assert.equal(f.db.prepare('SELECT status FROM native_pilot_sessions WHERE id=?').get(first).status,'Fullfilled');
  }finally{f.db.close();}
 });
+
+for(const build of ['update22','update28'])test(build+' live pool growth retains ready joins, drains without evicting, and rejects unsafe reloads atomically',()=>{
+ const f=fixture(build);try{
+  assert.throws(()=>f.worker('dispatch'));const first=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',first);
+  const before=f.native(owner,'join',first).native.connectUrl;
+  const next=structuredClone(f.profile);
+  for(let n=2;n<=5;n++)next.instances.push({...next.instances[0],id:'slot-'+n,address:'8.8.4.'+n,workerKey:(n+10).toString(16).padStart(64,'0'),providerToken:(n+100).toString(16).padStart(64,'0')});
+  next.pool={maxQueued:7,queueTimeoutSeconds:120};
+  assert.equal(f.service.reconfigure(next).capacity,5);
+  assert.equal(f.service.health().maxQueued,7);
+  assert.equal(f.native(owner,'join',first).native.connectUrl,before); // No re-handshake or key change.
+  const invalid=structuredClone(next);invalid.instances[0].port++;
+  assert.throws(()=>f.service.reconfigure(invalid),/Drain active/);
+  assert.equal(f.native(owner,'join',first).native.connectUrl,before);
+  const badKey=structuredClone(next);badKey.instances[4].workerKey=badKey.instances[0].workerKey;
+  assert.throws(()=>f.service.reconfigure(badKey),/distinct/);
+  assert.equal(f.service.health().capacity,5);
+  next.instances[0].draining=true;f.service.reconfigure(next);
+  assert.equal(f.service.health().drainingWorkers,1);
+  assert.equal(f.native(owner,'join',first).native.connectUrl,before);
+  // New slots keep the original build's dispatch/report protocol and join endpoint.
+  const w=next.instances[1];
+  const dispatch=()=>f.service.worker({remoteAddress:'127.0.0.1',method:build==='update22'?'GET':'POST',headers:{serverkey:w.workerKey},path:build==='update22'?`/v1/server/query/America/${w.port}/${w.workerKey}`:'/sessions/v1/server/dispatch',body:{region:'America',port:w.port}});
+  assert.throws(dispatch,e=>e.status===503);
+  const second=f.native(other,'create').lobbyId;
+  const assigned=dispatch();assert.equal(assigned.session?.id||assigned.id,second);
+  f.service.worker({remoteAddress:'127.0.0.1',method:build==='update22'?'GET':'POST',headers:{serverkey:w.workerKey},path:build==='update22'?`/v1/server/ready/${second}/${w.workerKey}`:'/sessions/v1/server/report',body:{id:second,status:'Fullfilled',progress:1}});
+  assert.match(f.native(other,'join',second).native.connectUrl,/8\.8\.4\.2:19320/);
+  f.db.prepare("UPDATE native_pilot_sessions SET status='Ended',join_key=NULL WHERE id=?").run(first);
+  f.service.worker({path:'/_commons/runtime/start',method:'POST',headers:{serverkey:workerKey},body:{},remoteAddress:'127.0.0.1'});
+  assert.throws(()=>f.worker('dispatch'),e=>e.status===503); // Draining slot takes no new match.
+  next.instances=next.instances.filter(i=>i.id!=='one');
+  f.service.reconfigure(next);assert.equal(f.service.health().capacity,4);
+  assert.throws(()=>f.worker('dispatch'),e=>e.status===401);
+  assert.match(f.native(other,'join',second).native.connectUrl,/8\.8\.4\.2/);
+ }finally{f.db.close();}
+});
+for(const build of ['update22','update28'])test(build+' configurable waiting policy applies without client changes',()=>{
+ const f=fixture(build);try{
+  assert.throws(()=>f.worker('dispatch'));
+  const next=structuredClone(f.profile);next.pool={maxQueued:0,queueTimeoutSeconds:45};f.service.reconfigure(next);
+  const id=f.native(owner,'create').lobbyId;f.worker('dispatch');f.worker('report',id);
+  assert.throws(()=>f.native(other,'create'),e=>e.status===429);
+  next.pool.maxQueued=2;f.service.reconfigure(next);
+  const queued=f.native(other,'create').lobbyId;
+  f.tick(25000);f.worker('report',id);f.tick(21000);
+  assert.throws(()=>f.native(other,'status',queued),e=>e.status===410&&/deadline/.test(e.message));
+  assert.equal(f.native(owner,'join',id).native.connectUrl.includes('8.8.8.8'),true);
+ }finally{f.db.close();}
+});

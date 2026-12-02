@@ -7,6 +7,7 @@ User=pavlov-native-%i
 Group=pavlov-native-%i
 WorkingDirectory=/opt/pavlov-commons
 ExecStart=/usr/bin/node /opt/pavlov-commons/scripts/native-lobby-service.mjs --config=/etc/pavlov-native/%i/service.json
+ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=15

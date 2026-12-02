@@ -10,9 +10,10 @@ import {lobbySecret,lobbyError as fail} from '../lib/native-lobby-protocol.mjs';
 import {loadNativeWorkshopContent} from '../lib/native-workshop-content.mjs';
 const file=process.argv.find(v=>v.startsWith('--config='))?.slice(9);
 if(!file||process.argv.length!==3)throw Error('Provide one private coordinator configuration');
+async function loadConfiguration(){
 const raw=JSON.parse(readFileSync(file,'utf8'));
 const validated=nativeInstanceProfile(raw);
-const profile={...validated,allowBroadCapabilities:raw.allowBroadCapabilities===true,instances:validated.instances.map(i=>({...i,...raw.instances.find(r=>r.id===i.id)}))};
+const profile={...validated,pool:raw.pool,allowBroadCapabilities:raw.allowBroadCapabilities===true,instances:validated.instances.map(i=>({...i,...raw.instances.find(r=>r.id===i.id)}))};
 if(raw.allowBroadCapabilities===true&&(!Array.isArray(raw.stockMaps)||!raw.stockMaps.length||raw.stockMaps.length>128||raw.stockMaps.some(m=>typeof m!=='string'||!/^[a-z][a-z0-9_]{0,63}$/.test(m))))throw Error('Broad selection requires the verified build installed-stock-map catalog');
 profile.stockMaps=raw.stockMaps||[];
 profile.onDemandWorkshop=raw.onDemandWorkshop===true;
@@ -23,6 +24,9 @@ if(!Number.isInteger(raw.clientPort)||!Number.isInteger(raw.workerPort)||raw.cli
 const gatewayKey=readFileSync(raw.gatewayKeyFile,'utf8').trim();
 if(!lobbySecret.test(gatewayKey))throw Error('Invalid private gateway credential');
 if([raw.pilotKey,...profile.instances.flatMap(i=>[i.providerToken,i.workerKey])].includes(gatewayKey))throw Error('Gateway credential must be separate from worker and dispatch credentials');
+return {raw,profile,gatewayKey};
+}
+let {raw,profile,gatewayKey}=await loadConfiguration();
 const database=resolve(raw.database);mkdirSync(dirname(database),{recursive:true,mode:0o700});
 const db=new DatabaseSync(database);chmodSync(database,0o600);db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;');
 const service=createNativeLobbyService({db,profile,pilotKey:raw.pilotKey});
@@ -53,8 +57,22 @@ function handler(workerIngress=false){return async(req,res)=>{
   if(selection)traceResult('coordinator',traceId,selection,status,answer);
   res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(answer));
 };}
+let reloading=false;
+async function reload(){
+  if(reloading)return;
+  reloading=true;
+  try{
+    const next=await loadConfiguration();
+    if(next.raw.clientPort!==raw.clientPort||next.raw.workerPort!==raw.workerPort||resolve(next.raw.database)!==database||next.raw.pilotKey!==raw.pilotKey||next.gatewayKey!==gatewayKey)throw Error('Private transport identity cannot change on reload');
+    const health=service.reconfigure(next.profile);
+    raw=next.raw;profile=next.profile;
+    console.log('Worker pool reloaded: '+health.capacity+' enabled, '+health.drainingWorkers+' draining; active matches preserved');
+  }catch{console.error('Worker pool reload rejected; previous configuration and matches preserved');}
+  finally{reloading=false;}
+}
+process.on('SIGHUP',reload);
 const client=http.createServer(handler()),worker=http.createServer(handler(true));
-for(const s of [client,worker]){s.requestTimeout=5000;s.headersTimeout=5000;s.maxConnections=32;s.maxHeadersCount=24;}
+for(const s of [client,worker]){s.requestTimeout=5000;s.headersTimeout=5000;s.maxConnections=1024;s.maxHeadersCount=24;}
 await Promise.all([[client,raw.clientPort],[worker,raw.workerPort]].map(([s,p])=>new Promise((yes,no)=>{s.once('error',no);s.listen(p,'127.0.0.1',yes);})));
 const timer=setInterval(()=>{try{service.expire();}catch{console.error('Native lobby maintenance failed');}},5000);timer.unref();
 console.log('Native lobby coordinator '+profile.build+' ready (private loopback only)');
