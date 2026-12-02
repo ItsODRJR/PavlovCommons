@@ -112,7 +112,7 @@ def content_failed(line):
     text = line.lower()
     return any(marker in text for marker in (
         'failed to download workshop', 'workshop download failed', "couldn't download workshop item", 'custom map download failed',
-        'failed to download map', 'map download failed',
+        'failed to download map', 'map download failed', 'has no metadata, skip',
         'failed to load map', 'travel failure', 'failed to mount pak',
         'could not find map definition', 'failed to find map definition',
     )) or ('downloading map ' in text and 'failed' in text) or (('failed to load package' in text or "couldn't find file for package" in text)

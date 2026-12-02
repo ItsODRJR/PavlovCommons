@@ -62,6 +62,8 @@ def prepare(original, state):
 def stage(package, digest):
     """Atomic publication before dispatch; never replace a live match's files."""
     import shutil
+    metadata=package.with_name('metadata.json').read_bytes()
+    if not 1<=len(metadata)<=65536:raise ValueError('U22 selected map metadata missing or too large')
     PINNED.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temporary = PINNED.with_suffix('.tmp')
     try:
@@ -69,6 +71,9 @@ def stage(package, digest):
             shutil.copyfileobj(source, target)
         if hashlib.sha256(temporary.read_bytes()).hexdigest() != digest:
             raise ValueError('U22 staged content changed')
+        metadata_tmp=PINNED.with_name('metadata.tmp')
+        metadata_tmp.write_bytes(metadata);metadata_tmp.chmod(0o400)
+        os.replace(metadata_tmp,PINNED.with_name('metadata.json'))
         temporary.chmod(0o400)
         os.replace(temporary, PINNED)
     finally:

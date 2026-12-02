@@ -52,6 +52,13 @@ def package_hash(package, item, publication_verified=False):
         for chunk in iter(lambda: source.read(1024 * 1024), b''): digest.update(chunk)
         return digest.hexdigest()
 
+def metadata_receipt(folder):
+    # Older publishers used this as an opaque installation marker; it is not
+    # necessarily valid JSON. Preserve exact Steam bytes, never synthesize it.
+    data=(folder/'metadata.json').read_bytes()
+    if not 1<=len(data)<=65536:raise ValueError('Workshop metadata size limit')
+    return {'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)}
+
 class Downloads:
     def __init__(self, config, now=time.monotonic):
         self.config, self.now = config, now
@@ -86,7 +93,12 @@ class Downloads:
                 try:
                     saved = json.loads(receipt.read_text())
                     if saved['sha256'] == package_hash(folder / 'LinuxServer.pak', key[1],saved.get('publicationVerified') is True):
-                        return {'state':'ready', 'sha256':saved['sha256'], 'bytes':(folder / 'LinuxServer.pak').stat().st_size}
+                        extra={}
+                        if key[0]=='update22':
+                            metadata=metadata_receipt(folder)
+                            if saved.get('metadata')!=metadata:raise ValueError('Metadata receipt missing or changed')
+                            extra['metadata']=metadata
+                        return {'state':'ready', 'sha256':saved['sha256'], 'bytes':(folder / 'LinuxServer.pak').stat().st_size,**extra}
                 except (OSError, ValueError, KeyError): pass
             if not start: return {'state':'missing'}
             if sum(j['state'] == 'downloading' for j in self.jobs.values()) >= 2:
@@ -125,8 +137,12 @@ class Downloads:
         answer = {'state':'failed', 'error':'Steam content unavailable, incompatible, or download limit exceeded'}
         try:
             folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+            filelist=self.config['filelist']
+            if key[0]=='update22':
+                filelist=str(folder/'.commons-files.txt')
+                Path(filelist).write_text('LinuxServer.pak\nmetadata.json\n')
             # No shell, interactive login, fallback manifest or arbitrary URL.
-            args = ['/usr/bin/prlimit', '--fsize='+str(MAX_PACKAGE)+':'+str(MAX_PACKAGE), '--', self.config['dotnet'], self.config.get('progressDownloader',self.config['downloader']), '-app', '555160', '-ugc', key[2], '-loginid', str(int.from_bytes(hashlib.sha256('/'.join(key).encode()).digest()[:4], 'little') & 0x7fffffff), '-filelist', self.config['filelist'], '-dir', str(folder)]
+            args = ['/usr/bin/prlimit', '--fsize='+str(MAX_PACKAGE)+':'+str(MAX_PACKAGE), '--', self.config['dotnet'], self.config.get('progressDownloader',self.config['downloader']), '-app', '555160', '-ugc', key[2], '-loginid', str(int.from_bytes(hashlib.sha256('/'.join(key).encode()).digest()[:4], 'little') & 0x7fffffff), '-filelist', filelist, '-dir', str(folder)]
             process = subprocess.Popen(args, cwd=self.root, env={'HOME':str(self.root), 'DOTNET_CLI_TELEMETRY_OPTOUT':'1', 'COMMONS_BYTE_PROGRESS':'1', 'PATH':'/usr/bin:/bin'}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,encoding='utf-8',errors='replace')
             def consume():
                 # Drain bounded lines, retain only validated byte counts. Never
@@ -147,10 +163,11 @@ class Downloads:
                 verified=self.publication(key)
                 if not verified:raise ValueError('Steam could not bind this revision to the requested item')
                 digest=package_hash(folder / 'LinuxServer.pak',key[1],True)
-            (folder / 'receipt.json').write_text(json.dumps({'item':key[1], 'manifestId':key[2], 'sha256':digest,'publicationVerified':verified}))
-            answer = {'state':'ready', 'sha256':digest, 'bytes':(folder / 'LinuxServer.pak').stat().st_size}
+            extra={'metadata':metadata_receipt(folder)} if key[0]=='update22' else {}
+            (folder / 'receipt.json').write_text(json.dumps({'item':key[1], 'manifestId':key[2], 'sha256':digest,'publicationVerified':verified,**extra}))
+            answer = {'state':'ready', 'sha256':digest, 'bytes':(folder / 'LinuxServer.pak').stat().st_size,**extra}
         except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
-            for name in ('LinuxServer.pak', 'receipt.json'): (folder / name).unlink(missing_ok=True)
+            for name in ('LinuxServer.pak', 'receipt.json', 'metadata.json'): (folder / name).unlink(missing_ok=True)
         finally:
             if process and process.poll() is None:
                 process.kill(); process.wait()
@@ -162,7 +179,7 @@ def handler(downloads, keys):
         def do_GET(self): self.answer(False)
         def answer(self, start):
             try:
-                match = re.fullmatch(r'/v1/(update22|update28)/([1-9][0-9]{0,19})/([1-9][0-9]{0,19})(/file)?', self.path)
+                match = re.fullmatch(r'/v1/(update22|update28)/([1-9][0-9]{0,19})/([1-9][0-9]{0,19})(/file|/metadata)?', self.path)
                 if not match: self.send_error(404); return
                 build, item, manifest, file = match.groups(); key = identity(build, item, manifest)
                 if self.client_address[0] != '127.0.0.1' or self.headers.get('Origin') or not re.fullmatch(r'Bearer [a-f0-9]{64}',self.headers.get('Authorization','')) or not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + keys[build]):
@@ -172,8 +189,11 @@ def handler(downloads, keys):
                 state = downloads.state(key, start)
                 if file:
                     if state['state'] != 'ready': self.send_error(409); return
-                    with (downloads.folder(key) / 'LinuxServer.pak').open('rb') as stream:
-                        self.send_response(200); self.send_header('Content-Length', str(state['bytes'])); self.end_headers(); shutil.copyfileobj(stream, self.wfile)
+                    if file=='/metadata' and (build!='update22' or 'metadata' not in state):self.send_error(404);return
+                    name='metadata.json' if file=='/metadata' else 'LinuxServer.pak'
+                    length=state['metadata']['bytes'] if file=='/metadata' else state['bytes']
+                    with (downloads.folder(key) / name).open('rb') as stream:
+                        self.send_response(200); self.send_header('Content-Length', str(length)); self.end_headers(); shutil.copyfileobj(stream, self.wfile)
                 else:
                     body = json.dumps(state).encode(); self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body)
             except (ValueError, OSError):

@@ -47,6 +47,19 @@ def fetch(config, selection, state, still_owned, stopped, now=time.monotonic, pr
     folder = state / 'workshop' / item / manifest
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     package, temporary = folder / 'LinuxServer.pak', folder / 'download.tmp'
+    if build=='update22':
+        receipt=result.get('metadata',{})
+        if not re.fullmatch('[a-f0-9]{64}',receipt.get('sha256','')) or type(receipt.get('bytes')) is not int or not 1<=receipt['bytes']<=65536:
+            raise ValueError('Exact Steam metadata receipt missing')
+        metadata=folder/'metadata.json'
+        if not metadata.is_file() or hashlib.sha256(metadata.read_bytes()).hexdigest()!=receipt['sha256']:
+            with request(base+'/metadata') as response:data=response.read(65537)
+            if len(data)!=receipt['bytes'] or hashlib.sha256(data).hexdigest()!=receipt['sha256'] or not still_owned():raise ValueError('Exact Steam metadata hash mismatch or cancelled')
+            staging=folder/'metadata.tmp'
+            try:
+                staging.write_bytes(data);staging.chmod(0o400);staging.replace(metadata)
+            finally:staging.unlink(missing_ok=True)
+
     if package.exists():
         check=hashlib.sha256()
         with package.open('rb') as source:

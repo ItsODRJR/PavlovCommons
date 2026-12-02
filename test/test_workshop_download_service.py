@@ -23,6 +23,20 @@ def pak(path, item='123'):
     path.write_bytes(index+struct.pack('<IIQQ',0x5a6f12e1,7,0,len(index))+hashlib.sha1(index).digest())
 
 class Downloads(unittest.TestCase):
+    def test_u22_cache_requires_matching_metadata_from_the_same_receipt(self):
+        with tempfile.TemporaryDirectory() as temp:
+            d=broker.Downloads({'cache':temp});key=('update22','123','456');folder=d.folder(key);folder.mkdir(parents=True)
+            package=folder/'LinuxServer.pak';pak(package)
+            receipt={'sha256':broker.package_hash(package,'123')};file=folder/'receipt.json';file.write_text(json.dumps(receipt))
+            self.assertEqual(d.state(key)['state'],'missing')
+            (folder/'metadata.json').write_bytes(b'{ test: 1 }')
+            receipt['metadata']=broker.metadata_receipt(folder);file.write_text(json.dumps(receipt))
+            self.assertEqual(d.state(key)['state'],'ready')
+            (folder/'metadata.json').write_bytes(b'changed')
+            self.assertEqual(d.state(key)['state'],'missing')
+            # U28 cache availability is unaffected by U22's sidecar requirement.
+            self.assertEqual(d.state(('update28','123','456'))['state'],'missing')
+
     def test_only_real_bounded_monotonic_byte_counters_are_kept(self):
         with tempfile.TemporaryDirectory() as temp:
             d=broker.Downloads({'cache':temp});key=('update28','123','456');d.jobs[key]={'state':'downloading'}
@@ -55,13 +69,14 @@ class Downloads(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);p=root/'LinuxServer.pak';pak(p);digest=hashlib.sha256(p.read_bytes()).hexdigest()
             class Ready:
-                def state(self, key, start=False):return {'state':'ready','sha256':self.digest,'bytes':p.stat().st_size}
+                def state(self, key, start=False):return {'state':'ready','sha256':self.digest,'bytes':p.stat().st_size,'metadata':broker.metadata_receipt(root)}
                 def folder(self,key):return root
+            (root/'metadata.json').write_bytes(b'{ test: 1 }')
             ready=Ready();ready.digest=digest;keys={'update22':'a'*64,'update28':'b'*64}
             server=broker.Server(('127.0.0.1',0),broker.handler(ready,keys));threading.Thread(target=server.serve_forever,daemon=True).start()
             origin='http://127.0.0.1:'+str(server.server_port)
             try:
-                for path,key,body,code in [('/v1/update22/123/456','b'*64,None,401),('/v1/update22/123/456','a'*64,b'x',400),('/v1/update22/../456','a'*64,None,404),('/v1/update22/123/456','a'*64,None,200)]:
+                for path,key,body,code in [('/v1/update22/123/456','b'*64,None,401),('/v1/update22/123/456','a'*64,b'x',400),('/v1/update22/../456','a'*64,None,404),('/v1/update22/123/456','a'*64,None,200),('/v1/update22/123/456/metadata','b'*64,None,401),('/v1/update28/123/456/metadata','b'*64,None,404),('/v1/update22/123/456/metadata','a'*64,None,200)]:
                     request=urllib.request.Request(origin+path,data=body,headers={'Authorization':'Bearer '+key})
                     try:
                         with urllib.request.urlopen(request) as r:self.assertEqual(r.status,code)
@@ -78,6 +93,7 @@ class Downloads(unittest.TestCase):
                 selection={'map':'UGC123','manifestId':'456'};config={'build':'update22','contentKeyFile':str(keyfile)}
                 package,sha=client.fetch(config,selection,root/'worker',lambda:True,threading.Event())
                 self.assertEqual(package.read_bytes(),p.read_bytes());self.assertEqual(sha,digest)
+                self.assertEqual(package.with_name('metadata.json').read_bytes(),b'{ test: 1 }')
                 ready.digest='f'*64
                 with self.assertRaisesRegex(ValueError,'hash mismatch'):client.fetch(config,selection,root/'second-worker',lambda:True,threading.Event())
             finally:

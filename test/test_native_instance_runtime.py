@@ -23,11 +23,13 @@ class NativeRuntimeValidation(unittest.TestCase):
         import sys
         with tempfile.TemporaryDirectory() as directory,patch.dict(sys.modules,{'u22_content_patch':module}):
             root=Path(directory);source=root/'source.pak';source.write_bytes(b'exact revision')
+            source.with_name('metadata.json').write_bytes(b'{ test: 1 }')
             digest=hashlib.sha256(source.read_bytes()).hexdigest();target=root/'private/active/LinuxServer.pak'
             selection={'id':'session','map':'UGC123','manifestId':'456'};context={}
             def control(worker,action,body):
                 if action=='content-staged':
                     self.assertEqual(target.read_bytes(),source.read_bytes())
+                    self.assertEqual(target.with_name('metadata.json').read_bytes(),b'{ test: 1 }')
                     self.assertEqual(context['selection'],selection)
                 return {'accepted':True}
             with patch.object(module,'PINNED',target),patch.object(runtime,'prepare_content',return_value=(source,digest)),patch.object(runtime,'runtime_control',side_effect=control):
@@ -101,7 +103,7 @@ class NativeRuntimeValidation(unittest.TestCase):
                 runtime.start_pinned_cache({'build':'update22', 'workshopContent':{'UGC123':{}}}, Path(directory))
 
     def test_content_failure_detection_ignores_normal_download_progress(self):
-        for line in ["Couldn't download workshop item 123",'Custom map download failed, opening default game','Downloading map UGC123 failed','Could not find map definition UGC123','Failed to mount pak /tmp/workshop/cache/UGC123/LinuxServer.pak','Workshop download failed','Failed to load map /Game/Maps/missing',"Couldn't find file for package /Game/CustomMaps/UGC123/level"]:
+        for line in ["Couldn't download workshop item 123",'Custom map download failed, opening default game','Downloading map UGC123 failed','Could not find map definition UGC123','Failed to mount pak /tmp/workshop/cache/UGC123/LinuxServer.pak','Workshop download failed','Workshop 123 has no metadata, skiping','Failed to load map /Game/Maps/missing',"Couldn't find file for package /Game/CustomMaps/UGC123/level"]:
             self.assertTrue(runtime.content_failed(line))
         for line in ['Downloading Workshop content','Map download complete','Failed to load optional UI texture','LogGameState: InProgress']:
             self.assertFalse(runtime.content_failed(line))
