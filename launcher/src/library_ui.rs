@@ -48,6 +48,13 @@ pub fn show(
     let mut action = None;
     let cover = (ui.ctx().content_rect().width() * 0.145).clamp(136., 200.);
     let scale = cover / 136.;
+    let version_labels = ["28", "22"].map(|label| {
+        ui.painter().layout_no_wrap(label.into(), design::bold(20. * scale), Color32::WHITE)
+    });
+    // A right-corner triangle must contain the text's width PLUS height,
+    // including top/right padding and clearance from the diagonal.
+    let badge_side = version_labels.iter().map(|label| label.size().x + label.size().y)
+        .fold(0_f32, f32::max) + 18. * scale;
     ui.add_space(3.);
     ui.label(
         RichText::new("Your builds")
@@ -80,10 +87,10 @@ pub fn show(
                         let y = rect.top();
                         p.add(egui::Shape::convex_polygon(
                             vec![
-                                egui::pos2(x - 47. * scale, y),
+                                egui::pos2(x - badge_side, y),
                                 egui::pos2(x - 5., y),
                                 egui::pos2(x, y + 5.),
-                                egui::pos2(x, y + 47. * scale),
+                                egui::pos2(x, y + badge_side),
                             ],
                             Color32::from_rgb(13, 25, 42),
                             egui::Stroke::NONE,
@@ -105,11 +112,9 @@ pub fn show(
                                 egui::StrokeKind::Inside,
                             );
                         }
-                        p.text(
-                            egui::pos2(x - 6. * scale, y + 4. * scale),
-                            egui::Align2::RIGHT_TOP,
-                            if build == Build::Update28 { "28" } else { "22" },
-                            design::bold(20. * scale),
+                        p.galley(
+                            egui::pos2(x - 6. * scale - version_labels[index].size().x, y + 4. * scale),
+                            version_labels[index].clone(),
                             Color32::WHITE,
                         );
                         let center = rect.center().x;
