@@ -234,6 +234,37 @@ pub fn reuse_steam_account(base:&str,build:Build,steam_id:&str)->bool {
     if !Build::ALL.into_iter().any(|b|load(base,b).is_ok_and(|c|c.steam_id.as_deref()==Some(steam_id)&&c.expires_at>chrono::Utc::now().timestamp_millis()+3600000)) {return false;}
     authorize_build(base,build).is_ok()
 }
+// Retry only the cancellation of an exact authenticated allocation. Never
+// retry Create: that could allocate duplicate game servers after a lost reply.
+fn retryable_cancel(error:&anyhow::Error)->bool{
+    let text=error.to_string();
+    text.contains("HTTPS lobby service is unavailable")||text.contains("HTTP 429")||(500..=504).any(|code|text.contains(&format!("HTTP {code}")))
+}
+fn retry_cancel(base:&str,build:Build,session:&str,body:Value,token:String)->bool{
+    use std::sync::{Mutex,OnceLock};
+    static ACTIVE:OnceLock<Mutex<std::collections::BTreeSet<String>>>=OnceLock::new();
+    if uuid::Uuid::parse_str(session).is_err(){return false;}
+    let key=format!("{base}|{}|{session}",build.key());
+    let active=ACTIVE.get_or_init(Mutex::default);
+    {let mut jobs=active.lock().unwrap();if jobs.contains(&key){return true;}if jobs.len()>=32{return false;}jobs.insert(key.clone());}
+    let base=base.to_owned();
+    std::thread::spawn(move||{
+        for delay in [1,2,4,8]{
+            std::thread::sleep(Duration::from_secs(delay));
+            match api(&base,&format!("/api/lobbies/{}/request",build.key()),Some(&body),Some(&token)){
+                Ok(_)=>{let _=save_notice(&base,build,"Previous lobby cancellation confirmed.");break;},
+                Err(error)=>{
+                    let text=error.to_string();
+                    if text.contains("HTTP 404")||text.contains("HTTP 410"){break;}
+                    if !retryable_cancel(&error){let _=save_notice(&base,build,"Could not finish cancelling the previous lobby. Check Steam sign-in and try again.");break;}
+                    if delay==8{let _=save_notice(&base,build,"Still waiting for the server to shut down. Please try again shortly.");}
+                }
+            }
+        }
+        active.lock().unwrap().remove(&key);
+    });
+    true
+}
 pub fn connect_steam_ticket(base: &str, build: Build, ticket: &str, expected_steam: &str) -> Result<()> {
     ensure!((80..=8192).contains(&ticket.len()) && ticket.len()%2==0 && ticket.bytes().all(|c|c.is_ascii_hexdigit()),"Steam returned an invalid session ticket.");
     let mut body=json!({"build":build.key(),"ticket":ticket});
@@ -665,6 +696,13 @@ fn forward_request(
     let mut v = match result {
         Ok(v) => v,
         Err(error) => {
+            if cancel_request && (error.to_string().contains("HTTP 404")||error.to_string().contains("HTTP 410")||
+                (retryable_cancel(&error)&&retry_cancel(base,build,&session,envelope.clone(),c.token.clone()))){
+                crate::lobby_feedback::cancelled(base);
+                let _=save_notice(base,build,"Cancelling the lobby on the server. Cleanup will retry if the connection was interrupted.");
+                let reply=if build==Build::Update28{json!({"result":"Success","session":{"id":session,"status":"Ended","progress":0}})}else{json!({"result":"OK"})};
+                return Ok((200,serde_json::to_vec(&reply)?));
+            }
             let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
             if build == Build::Update28 && path == "/sessions/v1/create" {
                 return Ok((200, serde_json::to_vec(&crate::lobby_feedback::create(base, &error.to_string()))?));
@@ -849,6 +887,12 @@ fn progress_stage(response: &Value, local: Option<&str>) -> (String, f64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cancellation_retries_only_transient_transport_failures(){
+        for text in ["The HTTPS lobby service is unavailable.","HTTP 429","HTTP 503"]{assert!(super::retryable_cancel(&anyhow::anyhow!("{text}")));}
+        for text in ["HTTP 401","HTTP 403","HTTP 400","Invalid lobby authorization","Invalid JSON"]{assert!(!super::retryable_cancel(&anyhow::anyhow!("{text}")));}
+    }
+
     use super::*;
     #[test]
     fn u22_preparation_feedback_includes_real_percent_and_elapsed_time() {

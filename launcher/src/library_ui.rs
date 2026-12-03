@@ -81,7 +81,8 @@ pub fn show(
                                     .corner_radius(5)
                                     .sense(egui::Sense::click()),
                             )
-                            .on_hover_text("Click to select · Double-click to launch");
+                            .on_hover_text("Click to select · Double-click or press Enter to launch");
+                        response.widget_info(||egui::WidgetInfo::labeled(egui::WidgetType::Button,true,format!("{}: {}",build.title(),if installed[index]{"Installed"}else{"Available on Steam"})));
                         let p = ui.painter();
                         let x = rect.right();
                         let y = rect.top();
@@ -108,7 +109,7 @@ pub fn show(
                             p.rect_stroke(
                                 rect,
                                 5,
-                                egui::Stroke::new(1_f32, Color32::from_rgb(79, 96, 119)),
+                                egui::Stroke::new(1_f32, if response.has_focus(){design::CYAN}else{Color32::from_rgb(79, 96, 119)}),
                                 egui::StrokeKind::Inside,
                             );
                         }
@@ -154,7 +155,9 @@ pub fn show(
                         if response.clicked() {
                             action = Some(Action::Select(build));
                         }
-                        if response.double_clicked() && !busy {
+                        let keyboard_launch=response.has_focus()&&ui.input(|input|input.key_pressed(egui::Key::Enter));
+                        if response.has_focus()&&ui.input(|input|input.key_pressed(egui::Key::Space)){action=Some(Action::Select(build));}
+                        if (response.double_clicked()||keyboard_launch) && !busy {
                             action = Some(Action::Launch(build));
                         }
                         ui.add_space(3.);
@@ -232,6 +235,7 @@ pub fn show(
                 |ui| {
                     let (rect, response) =
                         ui.allocate_exact_size(Vec2::splat(cover), egui::Sense::click());
+                    response.widget_info(||egui::WidgetInfo::labeled(egui::WidgetType::Button,true,"Add a game build"));
                     if response.hovered() {
                         ui.painter()
                             .rect_filled(rect, 5, Color32::from_white_alpha(8));

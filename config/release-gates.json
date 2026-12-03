@@ -1,0 +1,20 @@
+[
+  "fresh_windows_install",
+  "steam_closed_startup_both_builds",
+  "u22_stock_two_players",
+  "u28_stock_two_players",
+  "u22_workshop_two_players",
+  "u28_workshop_two_players",
+  "cold_workshop_install",
+  "cancel_then_retry",
+  "owner_departure",
+  "map_change_reconnect",
+  "direct_external_join",
+  "private_relay_external_join",
+  "relay_visibility_and_revocation",
+  "update_and_rollback",
+  "backup_restore",
+  "security_regressions",
+  "responsive_ui",
+  "complete_client_zip"
+]

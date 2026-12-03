@@ -2282,7 +2282,7 @@ impl Launcher {
                         );
                     });
             });
-            ui.label(RichText::new(if draft.connection==ConnectionMode::Relay {"Uses the community relay. No router port forwarding; publish your listing to connect."}else{"Uses your public IP. Forward the game ports on your router."}).small().color(MUTED));
+            ui.label(RichText::new(if draft.connection==ConnectionMode::Relay {"Uses the community relay. No router port forwarding; public listing is optional."}else{"Uses your public IP. Forward UDP for your game port and the port 400 higher."}).small().color(MUTED));
             ui.add_space(8.);
             ui.separator();
             ui.horizontal(|ui| {
@@ -2545,7 +2545,8 @@ impl Launcher {
                         api::load::<serde_json::Value>(&host.folder.join("status.json"))
                     {
                         if let Some(message) = status["relay"]["message"].as_str() {
-                            ui.label(RichText::new(message).small().color(MUTED));
+                            let color=match status["relay"]["state"].as_str(){Some("active")=>ACCENT,Some("unavailable")=>Color32::from_rgb(255,130,110),_=>Color32::from_rgb(235,190,100)};
+                            ui.label(RichText::new(message).small().color(color));
                         }
                     }
                 }
@@ -2889,6 +2890,19 @@ impl Launcher {
                     .color(MUTED),
             );
             ui.add_space(6.);
+            ui.collapsing("Help and troubleshooting", |ui| {
+                ui.label("Save a support report with build, Steam and community checks. No account details, addresses, paths or raw logs are included. Nothing is uploaded.");
+                if ui.add_enabled(!self.busy,egui::Button::new("Save support report…")).clicked(){
+                    if let Some(path)=rfd::FileDialog::new().set_file_name("PavlovCommons-support.json").add_filter("Support report",&["json"]).save_file(){
+                        let settings=self.settings.clone();
+                        self.job("Checking launcher and community…",move |_|{
+                            crate::diagnostics::export(&settings,&path)?;
+                            Ok(Event::Done("Support report saved. Review it before sharing with support.".into()))
+                        });
+                    }
+                }
+            });
+            ui.add_space(8.);
             if Self::primary(ui, "Save settings").clicked() {
                 let community = self
                     .settings
@@ -3055,11 +3069,6 @@ impl eframe::App for Launcher {
                             && ui.small_button("Retry").clicked()
                         {
                             self.retry();
-                        }
-                        if let Some(cancel) = &self.publish_cancel {
-                            if ui.small_button("Cancel publishing").clicked() {
-                                cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-                            }
                         }
                         ui.add(
                             egui::Label::new(RichText::new(&self.status).size(11.).color(

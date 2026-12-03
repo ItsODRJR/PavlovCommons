@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "target": "1.0",
+  "candidate": "0.9.18",
+  "updated": "2026-12-02",
+  "gates": {
+    "fresh_windows_install": {
+      "status": "pending",
+      "evidence": null
+    },
+    "steam_closed_startup_both_builds": {
+      "status": "pending",
+      "evidence": null
+    },
+    "u22_stock_two_players": {
+      "status": "pending",
+      "evidence": null
+    },
+    "u28_stock_two_players": {
+      "status": "pending",
+      "evidence": null
+    },
+    "u22_workshop_two_players": {
+      "status": "pending",
+      "evidence": null
+    },
+    "u28_workshop_two_players": {
+      "status": "pending",
+      "evidence": null
+    },
+    "cold_workshop_install": {
+      "status": "pending",
+      "evidence": null
+    },
+    "cancel_then_retry": {
+      "status": "pending",
+      "evidence": null
+    },
+    "owner_departure": {
+      "status": "pending",
+      "evidence": null
+    },
+    "map_change_reconnect": {
+      "status": "pending",
+      "evidence": null
+    },
+    "direct_external_join": {
+      "status": "pending",
+      "evidence": null
+    },
+    "private_relay_external_join": {
+      "status": "pending",
+      "evidence": null
+    },
+    "relay_visibility_and_revocation": {
+      "status": "pending",
+      "evidence": null
+    },
+    "update_and_rollback": {
+      "status": "pending",
+      "evidence": null
+    },
+    "backup_restore": {
+      "status": "passed",
+      "evidence": "2026-12-02: VPS platform-health restored the latest directory, U22 and U28 SQLite backups into isolated in-memory databases; all integrity checks passed. Live databases unchanged."
+    },
+    "security_regressions": {
+      "status": "passed",
+      "evidence": "2026-12-02: Node authorization/origin/body-limit/ownership tests, Python source audit and Rust private encrypted relay isolation/revocation tests pass. This records automated regression coverage, not an external security audit."
+    },
+    "responsive_ui": {
+      "status": "pending",
+      "evidence": null
+    },
+    "complete_client_zip": {
+      "status": "passed",
+      "evidence": "2026-12-02: 0.9.18 Windows ZIP built with pinned verified DepotDownloader, self-contained WorkshopHistory, replaceable SteamKit and required licenses/source notices; archive verifier passed. Fresh-PC execution remains a separate gate."
+    }
+  }
+}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Pavlov Commons health every five minutes
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+RandomizedDelaySec=15
+Persistent=true
+Unit=pavlov-platform-health.service
+[Install]
+WantedBy=timers.target

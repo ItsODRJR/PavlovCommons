@@ -1,0 +1,21 @@
+[Unit]
+Description=Pavlov Commons private service, worker, disk and backup checks
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/pavlov-commons/scripts/platform-health.py
+User=root
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+MemoryMax=256M
+CPUQuota=25%
+TimeoutStartSec=90

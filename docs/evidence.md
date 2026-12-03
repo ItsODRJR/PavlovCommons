@@ -9,6 +9,11 @@
 - [Automatic Steam Workshop setup](evidence/steam-workshop-install-2026-11-29.json): original-SDK item installation observation.
 - [Workshop history](evidence/workshop-history-2026-11-28.json) and [server map loading](evidence/workshop-server-2026-11-28.json): metadata, acquisition and server-only observations have distinct scopes.
 
+## Release readiness
+
+- [1.0 gate record](evidence/release-1.0-gates.json): current explicit pass/pending results, including backup restores and complete beta packaging.
+- [Beta playtest](beta-testing.md): both in-game temporary lobbies and launcher Direct/relay dedicated hosting.
+
 ## Platform results
 
 - [Launcher installation and recovery](evidence/launcher-platform-polish-2026-11-29.json).

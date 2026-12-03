@@ -1,47 +1,47 @@
-# Host a game server
+# Host with Pavlov Commons
 
-You run your own game server and connect it to a community directory. Publishing a server running on this PC uses Steam sign-in; there is no separate Commons account to create. You do not need to host the central directory yourself.
+There are two ways to host. Use the same signed-in Steam account for both; there is no separate Commons account.
 
-## Set up your server
+## Quick temporary match: create it in-game
 
-1. Open **Host → Create server**, or choose **Edit** on an existing stopped server.
-2. Set the name, game build, player limit and port. Update 22 and Update 28 use separate server installation folders; switching back reuses the earlier files.
-3. Choose **Add map** to pick a downloaded map version. If you need a map, choose **Find and download maps** or **Browse Workshop**. Search, select an upload date, download it, then choose **Add to server rotation** to return to your server draft.
-4. Use **Change** to replace a map or its version, **↑ / ↓** to reorder, and **Remove** to take an entry out. The first entry is the starting map. The same map may appear again in a rotation, but a rotation cannot contain different versions of the same Workshop item.
-5. Leave **Game mode** on **Map default** for maps that contain their own game mode, such as historical custom TTT. Select another mode only if the map supports it. With no maps selected, the server uses Datacenter deathmatch.
-6. Choose **Save server**, then **Install server** if needed. **Start on this PC** applies the selected rotation before starting the server. Stop the server before editing its build or maps. Choose **Console** on the server card to see live output and startup errors; **Open log folder** gives you the saved files.
-7. Windows hosting requires an existing Linux installation through WSL with Python 3. For a separate Linux machine, choose **Export Linux setup** and follow the exported instructions.
+Launch Update 22 or Update 28 through Commons. In Pavlov, create a lobby, choose the map and game mode, and press Start. An available community worker hosts the match. No game-server installation or router forwarding is needed on your PC. Both builds currently host physically in America, including when another region preference is selected.
 
-Start with **one selected map version**. Multi-map drafts can be saved, but starting/exporting them is gated while pinned map-change behavior is verified. Update 22 starts the preinstalled selected level directly with native automatic rotation disabled. Update 28 uses its native local Workshop-cache interface to avoid replacing the selection with today's Steam upload. That cache listens only inside Linux on `127.0.0.1:6700`; do not forward it. One Update 28 pinned-map host per Linux network namespace is currently supported. These startup paths do not establish map/build compatibility; players still obtain their matching map revision through Steam.
+The game shows server preparation and map progress. Downloading a new map can take longer than reusing a cached map. Cancel stops your pending request; interrupted cancellation is retried for that exact request. Played, empty lobbies close after a short grace period. A full worker pool gives a bounded waiting period rather than starting unlimited processes.
 
-**Remove** on a server card removes that saved server from the launcher after confirmation. Downloaded files stay on disk, and a published directory listing must be unpublished separately. Removing a map from the rotation does not remove it from your Workshop library.
+When the creator leaves, coordinator control passes to another admitted participant while the dedicated worker stays running. Native Steam lobby leadership, reconnect and complete multiplayer behavior remain part of the beta playtest. This is not player-PC game-state migration.
 
-The app does not install WSL or configure your router automatically. Internet players need a reachable public game address and the ports required by the selected original server. If your connection uses carrier-grade NAT, a router port-forward alone may not provide that reachability; ask your provider or use a suitable Linux host.
+## Your dedicated server: manage it in Host
 
-On Windows, version 0.7.2 forwards your selected game UDP port and the port 400 higher into the WSL server while it runs. **Console** shows packets sent and replies received. When playing on the same PC, your own active listing automatically uses a local route in the game's discovery response; other players continue to receive your public address. Automatic relay sends this traffic through the community VPS without home-router forwarding. Direct mode still requires Windows firewall permissions and router forwarding. An outside-player test is required for either mode. The app does not change those settings or forward RCON.
+Choose **Host → Create server**. Pick the build and server name, then add a map and its exact upload from Maps. Choose the appropriate mode for that map. Install the matching Linux server build, then Start it. Windows hosting uses WSL; Steam decides which downloads require an owning account and Steam Guard.
 
-## Let players find it
+Use **Console** to see this server's log. Stop the server before editing its build or map. Existing build installations and downloaded map versions are kept. Export Linux setup to move the game host to a Linux machine; private host authorization is configured separately.
 
-Choose **Publish listing**, sign in with Steam in the browser, review the server name, build, maps and detected public IP address, then press **Publish**. A name filter and per-profile listing limit apply. Your public Steam profile is linked to the listing; your private Steam login name and download session stay on your PC. Download QR sign-in does not prove your identity to the directory, so publishing uses Steam's browser sign-in separately.
+Multi-map rotation drafts can be saved and reordered, but automatic travel through pinned historical revisions remains gated until verified. Use one map for beta hosting; changing a saved selection is not proof that the original game supports every map/mode combination.
 
-The address comes from the game host PC's connection to the directory. Use this automatic flow for a server on that same PC, not a remote Linux export. VPN exits and carrier-grade NAT can make that address unsuitable for incoming players. The review page explicitly tells you that publishing makes the address public. Seeing an IP does not verify that game UDP ports are forwarded.
+### Automatic relay
 
-The launcher stores one server-scoped reporting credential locally and keeps the listing and credential when you republish. After updating the launcher, restart a server that was started by an older launcher so it can send the new background reports. Version 0.7.1 observes this server process and its current log segment to report map startup, crashes and shutdown. Player counts stay unknown without a supported player-count interface. These reports do not verify outside connectivity. **Unpublish** hides the listing while keeping the server, rotation and credential.
+The dedicated game still runs on your PC or Linux host. Only game/status UDP traffic goes through the community relay using an outbound authenticated tunnel. It is not a general-purpose VPN. No home-router port forwarding is needed. Complete private host setup through your signed-in Steam account; **Public listing can stay off**.
 
-A community directory needs version 0.7.0 or later for this flow. Profile names use the directory operator's Steam Web API key; without it, the verified SteamID and profile link remain available with a generic public label. A name filter is a moderation baseline and can be extended by the community operator.
+A connected relay means the tunnel is available; it does not establish that the game finished loading or an outside player joined. The Host card distinguishes a connected relay, connecting state and a failure. Relay failure never silently switches to your home public address.
 
-For a separate Linux host, [Linux enrollment](operator-setup.md) remains available through the community operator desk. The directory never receives your local RCON password.
+### Direct connection
 
-Public in-game listings currently require a public IPv4 address. A running process or a visible listing does not prove outside players can join. Test with someone on another internet connection before inviting a larger group.
+The game runs on your own host and players connect to its public IPv4. Forward UDP for the chosen game port and the port **400 higher** to the machine running it. For example, 7777 and 8177. Allow them in the relevant host/provider firewall. Do not forward RCON or private administration ports.
 
-## Invite players
+If your internet provider uses carrier-grade NAT, ordinary router forwarding may not make you reachable; use Automatic relay or a suitable public Linux host. Test with a player on another network.
 
-Give players your community address and server name. They should use the matching game build and map revision in the launcher. Some historical maps require a Steam subscription before the game can locate them; see [the launcher guide](rust-launcher.md).
+## Public listing and privacy
 
-Full public matches and historical TTT round behavior are still being verified. If something fails, tell the community which build and map version you used and what happened, without sharing passwords or tokens.
+The **Public listing** checkbox controls directory visibility, separately from whether your dedicated server or relay runs. Turn it on when you want the server listed, and use **Server page** after publication. Turn it off to hide the listing while keeping its enrollment and relay.
 
-For Linux command-line setup, the older [guided host tools](host-tools.md) currently target Update 28. Use the launcher's exported setup for the build you selected.
+Direct listings expose the game host's public address. Relay listings use the relay endpoint. Private relay records are excluded from public lists, but someone who knows the relay address can still try to reach it; game authentication remains necessary.
 
-## Connection choice
+**More → Revoke host authorization** stops that enrollment's relay authorization and hides its listing. **Remove** removes the saved local profile after confirmation, while downloaded game/map files remain. Unpublish first if you do not want the directory record visible.
 
-New servers use **Automatic relay**. Your community must first enable its relay; see [relay hosting](relay-hosting.md). Existing servers stay in **Direct connection**, and you can choose either mode in the server editor. Save and restart after changing the mode. Relay outages never silently switch your listing to your home IP.
+## If something fails
+
+For a temporary lobby, use the in-game error/progress message and Cancel before retrying. For a dedicated server, open Console and check whether the game actually loaded the intended map. In **Settings → Help and troubleshooting**, save a support report for build, Steam and community checks. It excludes raw logs, local paths, addresses and account credentials and uploads nothing.
+
+Report the build, map upload and what happened in [Discord](https://discord.gg/MkKGgjwZpj). A Workshop upload must match the original engine and its supported mode. Automatic downloading cannot make an incompatible map work.
+
+[Linux enrollment](operator-setup.md) · [Relay administration](relay-hosting.md) · [Growing community workers](worker-pools.md)

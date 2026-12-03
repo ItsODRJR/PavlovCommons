@@ -73,3 +73,9 @@ New servers default to **Automatic relay** with **Public listing off**. Use **Se
 On Play, use **Add build** to fetch the selected community's `/api/builds` catalog and choose an installation. The bundled catalog remains available offline. Client and server manifests must match a supported launcher adapter before installation is offered; additional catalog entries require a launcher update. Updates 22 and 28 remain the supported builds. The toolbar build selector appears only on Maps and Servers.
 
 The map version picker always shows every known upload. Date labels include `(U22)` or `(U28)` as an estimate based on the nearest supported build release. All uploads after U28 stay labeled U28 to accommodate later legacy-map updates. These labels do not certify compatibility; previously loaded evidence is shown separately.
+
+## Troubleshooting and beta testing
+
+Use **Settings → Help and troubleshooting → Save support report** to save capability checks. No raw logs, local paths, IP addresses, Steam identifiers, passwords or tickets are included. The file stays on your PC until you choose to share it.
+
+In-game temporary lobbies and launcher-managed dedicated servers are separate hosting flows; see [hosting](host-a-server.md). Relay hosting does not require making a public listing. A complete client ZIP includes Tools, WorkshopHistory and Licenses; do not copy helper folders from an older installation. [Beta test steps](beta-testing.md).

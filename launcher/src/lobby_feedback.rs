@@ -27,10 +27,18 @@ fn text(error: &str, recent: bool) -> &'static str {
         "Sign in with Steam in Commons, then cancel and try again."
     } else if lower.contains("timed out") {
         "Server setup timed out. Cancel and try again."
+    } else if lower.contains("worker crashed") {
+        "Game server crashed. Cancel and try another map version or mode."
     } else if lower.contains("selected map could not") || lower.contains("content unavailable") {
         "Server could not prepare this map. Cancel and try another version."
     } else if error.contains("Steam is still downloading") {
         "Steam is still downloading. Cancel and try again."
+    } else if lower.contains("too many lobby requests") || lower.contains("rate limit") {
+        "Too many requests. Wait a moment, cancel and try again."
+    } else if lower.contains("previous lobby is still preparing") {
+        "Your previous lobby is still preparing. Cancel it before starting again."
+    } else if lower.contains("no worker collected") {
+        "No server became available in time. Cancel and try again."
     } else if recent {
         "Server still shutting down. Cancel and try again."
     } else if error.contains("HTTP 429") {
@@ -90,6 +98,14 @@ pub fn reply(base: &str, path: &str, id: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failures_distinguish_capacity_throttling_queue_and_engine_crashes(){
+        assert!(text("HTTP 429: Too many lobby requests",false).contains("Too many requests"));
+        assert!(text("HTTP 429: Your previous lobby is still preparing",false).contains("previous lobby"));
+        assert!(text("HTTP 410: No worker collected this request before the deadline",false).contains("available in time"));
+        assert!(text("The selected map could not keep its server running: the original game worker crashed",false).contains("crashed"));
+        assert!(text("HTTP 429: All workers occupied",false).contains("busy"));
+    }
     #[test]
     fn failed_create_keeps_a_cancellable_vr_notice_without_allocating_or_joining() {
         let base = format!("https://{}.invalid", uuid::Uuid::new_v4());

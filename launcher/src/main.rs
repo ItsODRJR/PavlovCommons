@@ -7,6 +7,7 @@ mod backend;
 mod bridge;
 mod build_catalog;
 mod downloads;
+mod diagnostics;
 mod file_cache;
 mod flow;
 mod hosting;

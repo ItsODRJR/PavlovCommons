@@ -21,3 +21,9 @@ Use two players on separate machines and include one player who has never instal
 - On a clean Windows machine, verify the chosen launcher location, shortcut, independent game locations, update/rollback and settings recovery. Interrupt and resume a real download when a tester can authorize it in Steam.
 
 For each capability record **live-tested**, **documented only**, **failed** or **blocked**, its exact build/map IDs, test scope and exact error. Redact credentials and private identifiers. Link the dated result from [the evidence index](evidence.md); [compatibility](compatibility.md) summarizes the known limits. Do not promote a local one-player result to a two-player or outside-network pass.
+
+## Current 1.0 gate record
+
+[Machine-readable release gates](evidence/release-1.0-gates.json) distinguish passed, pending, failed and blocked results. `python scripts/check-release-readiness.py --report-only` lists what remains. `scripts/release-check.ps1 -RunAutomated -RequireStableGates` fails while any required stable gate lacks evidence. Tag-triggered `v1.*` CI applies the same gate. Do not substitute simulated transport for actual multiplayer results.
+
+Use [the beta playtest](beta-testing.md) on two PCs and [platform operations](platform-operations.md) for private monitoring and backup verification. No administrator SSH prompt belongs in the public player guide.

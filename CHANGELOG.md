@@ -1,3 +1,12 @@
+# 0.9.18 — release-readiness beta (2026-12-02)
+
+- Build a complete Windows client ZIP in CI, including verified Steam download and Workshop history tools; no helper copying from older installs.
+- Add an opt-in, allowlisted support report under Settings, without raw logs, addresses, local paths or account credentials.
+- Retry interrupted cancellation of the exact owned lobby with bounded background work; never retry Create automatically or bypass revoked authorization.
+- Distinguish capacity, rate limits, queue timeout and original worker crashes in VR feedback. Keep relay errors visually distinct and public listing optional.
+- Add private five-minute VPS health checks and isolated backup-restore verification, plus explicit stable-release evidence gates and updated beta/hosting guides.
+- Preserve both temporary in-game lobby creation and launcher-managed Direct/relay dedicated hosting. Stable 1.0 remains gated on the real two-PC playtest results.
+
 # 0.7.2 — Windows game connections (2026-11-29)
 
 ## 0.8.0 — Optional community relay
