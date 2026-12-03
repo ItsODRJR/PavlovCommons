@@ -1,3 +1,9 @@
+# 0.9.19 — Steam QR console hotfix (2026-12-03)
+
+- Render Steam login QR blocks through Unicode console output and give the isolated download worker a UTF-8 console.
+- Keep reading after non-UTF-8 output instead of silently hiding the QR and every later message. Legacy OEM block-only QR rows are decoded without writing authentication data to download logs.
+- Keep this hotfix separate from the fresh Steam desktop sign-in investigation; two-PC release gates remain open.
+
 # 0.9.18 — release-readiness beta (2026-12-02)
 
 - Build a complete Windows client ZIP in CI, including verified Steam download and Workshop history tools; no helper copying from older installs.

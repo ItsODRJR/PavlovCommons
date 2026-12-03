@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Arc, Mutex, mpsc::Sender},
@@ -144,16 +144,63 @@ pub fn worker() -> Result<()> {
     });
     save(&path.with_extension("result.json"), &result)
 }
+// QRCoder emits Unicode blocks. An OEM-encoded row must not make a UTF-8
+// .lines() iterator stop permanently and hide the QR and all later output.
+fn decode_console_line(raw:&[u8])->String{
+    let raw=raw.strip_suffix(b"\n").unwrap_or(raw);
+    let raw=raw.strip_suffix(b"\r").unwrap_or(raw);
+    if let Ok(text)=std::str::from_utf8(raw){return text.into();}
+    if raw.iter().all(|b|matches!(b,b' '|b'\t'|0xdb|0xdc|0xdf)){
+        return raw.iter().map(|b|match b{0xdb=>'█',0xdc=>'▄',0xdf=>'▀',b'\t'=>'\t',_=>' '}).collect();
+    }
+    String::from_utf8_lossy(raw).into_owned()
+}
+fn forward_lines(reader:impl Read,mut line:impl FnMut(String))->std::io::Result<()>{
+    let mut reader=BufReader::new(reader);
+    const LIMIT:u64=65536;
+    loop{
+        let mut raw=Vec::new();
+        if reader.by_ref().take(LIMIT).read_until(b'\n',&mut raw)?==0{return Ok(());}
+        if raw.len()==LIMIT as usize&&!raw.ends_with(b"\n"){
+            // Bound memory without dropping the remainder of the pipe.
+            loop{let buffer=reader.fill_buf()?;if buffer.is_empty(){break;}
+                let end=buffer.iter().position(|b|*b==b'\n');let used=end.map_or(buffer.len(),|n|n+1);
+                reader.consume(used);if end.is_some(){break;}}
+            continue;
+        }
+        line(decode_console_line(&raw));
+    }
+}
+fn console_line(console:&mut fs::File,line:&str)->std::io::Result<()>{
+    #[cfg(windows)]{
+        use std::os::windows::io::AsRawHandle;
+        #[link(name="kernel32")]
+        unsafe extern "system"{fn WriteConsoleW(handle:*mut std::ffi::c_void,buffer:*const u16,count:u32,written:*mut u32,reserved:*mut std::ffi::c_void)->i32;}
+        let wide:Vec<u16>=line.encode_utf16().chain([13,10]).collect();let mut offset=0;
+        while offset<wide.len(){let mut written=0;let count=(wide.len()-offset).min(16384) as u32;
+            let result=unsafe{WriteConsoleW(console.as_raw_handle(),wide[offset..].as_ptr(),count,&mut written,std::ptr::null_mut())};
+            if result==0||written==0{return Err(std::io::Error::last_os_error());}offset+=written as usize;
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]{writeln!(console,"{line}")}
+}
 fn execute(request: &Request, cancel: &Path) -> Result<Outcome> {
     #[cfg(windows)]
     {
         #[link(name = "kernel32")]
         unsafe extern "system" {
             fn AllocConsole() -> i32;
+            fn SetConsoleOutputCP(code_page:u32)->i32;
+            fn SetConsoleCP(code_page:u32)->i32;
         }
         // This worker owns the console; it never attaches to another process.
         unsafe {
             AllocConsole();
+            // Set only this worker's newly allocated console. The .NET child
+            // inherits UTF-8 output; Windows/global terminal settings are untouched.
+            SetConsoleOutputCP(65001);
+            SetConsoleCP(65001);
         }
     }
     let console = fs::OpenOptions::new()
@@ -194,12 +241,9 @@ fn execute(request: &Request, cancel: &Path) -> Result<Outcome> {
             last_error.clone(),
         );
         readers.push(std::thread::spawn(move || {
-            for line in BufReader::new(stream)
-                .lines()
-                .map_while(std::result::Result::ok)
-            {
+            let read_result=forward_lines(stream,|line|{
                 if let Some(console) = output.lock().unwrap().as_mut() {
-                    let _ = writeln!(console, "{line}");
+                    let _ = console_line(console, &line);
                 }
                 if let Some(name) = account_from_line(&line) {
                     *account.lock().unwrap() = Some(name);
@@ -216,7 +260,8 @@ fn execute(request: &Request, cancel: &Path) -> Result<Outcome> {
                         *last_error.lock().unwrap() = line.chars().take(300).collect();
                     }
                 }
-            }
+            });
+            if read_result.is_err(){*last_error.lock().unwrap()="Steam download output could not be read. Try the download again.".into();}
         }));
     }
     let exit = loop {
@@ -248,10 +293,7 @@ fn execute(request: &Request, cancel: &Path) -> Result<Outcome> {
     };
     if !success && !cancel.exists() {
         if let Some(console) = output.lock().unwrap().as_mut() {
-            let _ = writeln!(
-                console,
-                "\n{message}\nDetails are saved in Settings > Download log. This window closes in 15 seconds."
-            );
+            let _ = console_line(console,&format!("\n{message}\nDetails are saved in Settings > Download log. This window closes in 15 seconds."));
         }
         std::thread::sleep(std::time::Duration::from_secs(15));
     }
@@ -266,6 +308,19 @@ fn execute(request: &Request, cancel: &Path) -> Result<Outcome> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn qr_rows_survive_utf8_and_legacy_encoding_without_stopping_the_stream(){
+        let mut bytes=b"Steam3 connected\n".to_vec();bytes.extend_from_slice("█▀▄  ██\r\n".as_bytes());
+        bytes.extend_from_slice(&[0xdb,0xdb,b' ',0xdc,0xdf,b'\n',0xff,b'\n']);bytes.extend_from_slice(b"Done!\n");
+        let mut lines=Vec::new();forward_lines(bytes.as_slice(),|line|lines.push(line)).unwrap();
+        assert_eq!(lines[1],"█▀▄  ██");assert_eq!(lines[2],"██ ▄▀");assert_eq!(lines.last().unwrap(),"Done!");
+        assert!(!safe_line(&lines[1]));assert!(!safe_line(&lines[2]));
+    }
+    #[test]
+    fn oversized_output_cannot_consume_unbounded_memory_or_hide_later_rows(){
+        let mut bytes=vec![b'x';70000];bytes.extend_from_slice(b"\nvisible\n");let mut lines=Vec::new();
+        forward_lines(bytes.as_slice(),|line|lines.push(line)).unwrap();assert_eq!(lines,["visible"]);
+    }
     #[test]
     fn public_manifests_stay_anonymous_and_signed_downloads_reuse_account() {
         let public = vec![
