@@ -50,7 +50,7 @@ All game binaries, game runtimes, Workshop packages, credentials, local server l
 | `agent/`, `hosttools/` | Outbound reporting and independent Linux operator tooling |
 | `relay-core/` | TLS-authenticated QUIC transport and standalone Ubuntu relay/host command |
 | `deploy/` | Ubuntu service, HTTPS and environment templates |
-| `scripts/`, `test/` | Reproducible demos, packaging, diagnostics and tests |
+| `scripts/`, `test/` | Maintained packaging, deployment utilities and regression checks; see the [script guide](../scripts/README.md) |
 | `scripts/workshop-history/` | Small Steam metadata helper and its required license notices |
 
 [Compatibility overview](compatibility.md), [Update 22 map tests](update22-ttt-server.md), and [dated evidence](evidence/) preserve the scope and errors of each test. Older reports describe their original test state and may be superseded by later evidence. A reporting agent, running process, visible server row, map loading and a complete playable round are separate capabilities.
@@ -77,4 +77,4 @@ Native in-game lobby hosting uses the [authenticated gateway and worker setup](p
 
 Keep buildable source, tests, deployment templates, required tool licenses, supported-build manifests and reviewed compatibility evidence in Git. Build products, downloads, game content, databases, local host settings, caches and diagnostic dumps belong in the ignored `dist/`, `.local/`, `data/` or `reports/` folders. Do not ignore whole source or test directories to make the repository look smaller.
 
-The retired C# desktop installer and one-off machine/map setup scripts are available in Git history and the earlier release tags. The current app is `launcher/`; the separate Workshop metadata helper remains under `scripts/workshop-history/`.
+The retired C# desktop installer, local pilot setup, executable inspection tools, incomplete development ZIP packager and unused historical reports are available in Git history and earlier release tags. The current app is `launcher/`; the separate Workshop metadata helper remains under `scripts/workshop-history/`.

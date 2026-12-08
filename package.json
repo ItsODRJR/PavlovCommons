@@ -10,8 +10,7 @@
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
     "demo": "node scripts/demo.mjs",
-    "verify:clean": "node scripts/clean-checkout.mjs",
-    "pilot:local": "node scripts/pilot-directory.mjs"
+    "verify:clean": "node scripts/clean-checkout.mjs"
   },
   "license": "MIT"
 }

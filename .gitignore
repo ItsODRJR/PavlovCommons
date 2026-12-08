@@ -3,6 +3,10 @@
 dist/
 data/
 reports/
+# Generated verification output
+/test-results/
+/playwright-report/
+/artifacts/
 *.sqlite*
 *.db
 *.log
