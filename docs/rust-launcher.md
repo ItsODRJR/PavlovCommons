@@ -66,7 +66,7 @@ For problems or test feedback, tell the [Discord community](https://discord.gg/M
 
 Public historical Workshop uploads download without sign-in when Steam permits it. Game and server downloads may need an owning account. Complete Steam sign-in once in the download window; the launcher remembers the account name and asks DepotDownloader to reuse its locally stored session. Your Steam password and session token are not stored in launcher settings or sent to the community directory. Steam may require sign-in again after a session expires. If account detection was unavailable, enter the Steam account name under **Settings → Steam downloads** and save.
 
-If a download stops, the window stays open briefly and **Settings → Download log** opens the saved output. The selected version stays selected; unavailable content is not replaced with another upload. For a local server, **Host → Console** shows live output and startup errors without enabling remote administration.
+If a download stops, **Settings → Download options → Open download log** opens the saved output. Transient connection failures get up to two automatic retries with fewer simultaneous connections; account, permission, missing-content and disk-space errors require attention. Cancel stops the owned download process and keeps partial files for Retry. Closing Commons also stops its download processes. The previous download log is retained locally as `download.previous.log`. The selected version stays selected; unavailable content is not replaced with another upload. For a local server, **Host → Console** shows live output and startup errors without enabling remote administration.
 
 New servers default to **Automatic relay** with **Public listing off**. Use **Set up private relay**, sign in with Steam, approve the private host, then Start. Publishing is optional and separate; unpublishing keeps enrollment and the tunnel. New setup/renewal requires this development launcher revision. Existing Steam-approved hosts retain their credential and can migrate privately. Use **Host → Edit → Connection** for explicit Direct hosting with port forwarding. [Relay setup](relay-hosting.md).
 
@@ -79,3 +79,15 @@ The map version picker always shows every known upload. Date labels include `(U2
 Use **Settings → Help and troubleshooting → Save support report** to save capability checks. No raw logs, local paths, IP addresses, Steam identifiers, passwords or tickets are included. The file stays on your PC until you choose to share it.
 
 In-game temporary lobbies and launcher-managed dedicated servers are separate hosting flows; see [hosting](host-a-server.md). Relay hosting does not require making a public listing. A complete client ZIP includes Tools, WorkshopHistory and Licenses; do not copy helper folders from an older installation. [Beta test steps](beta-testing.md).
+
+## Slow or apparently stuck downloads
+
+The console percentage advances when whole files finish, so a small DLL shown at 1.8% can remain the last printed line while a large PAK is transferring. Commons shows the current phase, elapsed time and recent downloader process activity. Activity includes disk and network I/O; it is not a measured internet speed. Silence alone does not mean a failed transfer. On Windows, a transfer with no output and no measured disk/network activity for ten minutes is stopped and resumed within the same two-retry limit; verification and Steam approval are excluded from that watchdog.
+
+Under **Settings → Download options**, start with 8 connections. Try 16 on a fast connection, or 4 if Steam repeatedly reports timeouts or ServiceUnavailable. Apply the setting to the next download attempt. Download to a local SSD with enough free space for the selected build; checking an existing build can be limited by disk speed.
+
+If an older console window says **Select** in its title, press Esc to leave text-selection mode. Windows can block console output while selecting text. New download windows disable accidental Quick Edit selection.
+
+Use **Cancel**, wait for the task to stop, then **Retry**. Keep the same destination and its `.DepotDownloader` files: Steam verifies saved chunks and resumes missing content. Do not delete a partial build to retry it or mark it installed before verification finishes. Automatic retries never switch the selected manifest or bypass Steam ownership.
+
+For a manual build fallback, an owning account can use Steam's console with `download_depot 555160 555161 MANIFEST_ID`, using the exact client manifest in the [build catalog](../config/legacy-build.json). Wait for Steam to report completion, then use **Import** in Commons to select the clean downloaded depot folder. This is a manual alternative, not an automatic headless Steam-console interface. Current Workshop uploads use Steam's Workshop API when appropriate; historical selections keep their exact Steam manifest.

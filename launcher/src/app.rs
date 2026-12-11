@@ -2851,6 +2851,11 @@ impl Launcher {
             }
             ui.add_space(12.);
             ui.collapsing("Download options", |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Download connections");
+                    ui.add(egui::DragValue::new(&mut self.settings.download_connections).range(1..=32));
+                });
+                ui.label(RichText::new("Default: 8. Try 16 on a fast connection, or 4 if downloads repeatedly time out. Cancel and Retry resumes saved files.").small().color(MUTED));
                 let remembered = api::load::<String>(&api::root().join("steam-account.json"))
                     .unwrap_or_default();
                 if !remembered.is_empty() {

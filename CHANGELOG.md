@@ -1,3 +1,11 @@
+# 0.9.20 — download recovery beta (2026-12-11)
+
+- Show download phases, elapsed time, recent process activity and explicitly labeled completed-file percentages. Quiet validation is not treated as a failed transfer.
+- Retry transient Steam connection failures at most twice, resuming verified partial downloads with reduced concurrency. Keep authentication, access, missing-content and disk-space errors actionable.
+- Add download connection tuning (1–32, default 8) and preserve the previous local download log.
+- Own download processes so Cancel, closing the console or exiting Commons does not leave its downloader running. Disable accidental Quick Edit selection in the worker console.
+- Keep Steam authorization, exact manifest selection and content verification unchanged. Real large-build throughput still needs testing on the affected PC.
+
 # 0.9.19 — Steam QR console hotfix (2026-12-03)
 
 - Render Steam login QR blocks through Unicode console output and give the isolated download worker a UTF-8 console.
