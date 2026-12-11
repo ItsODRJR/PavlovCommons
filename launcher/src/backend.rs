@@ -440,6 +440,10 @@ pub fn install_build(s: &Settings, b: Build, notice: &Sender<String>) -> Result<
     );
     let destination = s.folder(b);
     check_install_location(s, b, &destination)?;
+    if s.use_steam_client_downloads {
+        crate::steam_client_downloads::install(b, &destination, notice)?;
+        return Ok(destination);
+    }
     download(
         s,
         vec![

@@ -8,6 +8,7 @@ mod bridge;
 mod build_catalog;
 mod downloads;
 mod download_process;
+mod steam_client_downloads;
 mod diagnostics;
 mod file_cache;
 mod flow;

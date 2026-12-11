@@ -1,3 +1,11 @@
+# 0.9.21 — Steam client download beta (2026-12-11)
+
+- Add an experimental game-build download option using the signed-in Steam desktop client and its `+download_depot` command; no separate downloader QR login.
+- Track only new completion messages for the requested manifest, retain monitoring state across restart, and prevent overlapping Commons requests for Steam's shared depot.
+- Copy only pinned inventory files and lengths, verify every file hash and the original executables, then commit the separate library installation with a backup of any previous folder. Never delete Steam's cache.
+- Label external transfers as Stop waiting: Steam continues independently. Current Steam command dispatch was checked locally; full U22/U28 transfers through this new flow still require live testing.
+- Retain DepotDownloader for the existing cancellation/resume flow and historical Workshop revisions.
+
 # 0.9.20 — download recovery beta (2026-12-11)
 
 - Show download phases, elapsed time, recent process activity and explicitly labeled completed-file percentages. Quiet validation is not treated as a failed transfer.

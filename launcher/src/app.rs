@@ -661,7 +661,10 @@ impl Launcher {
             }
             ui.add_space(8.);
             ui.label(RichText::new("Each build gets its own folder. You can keep Update 22 and Update 28 installed together, on the same drive or different drives.").color(MUTED));
-            ui.label(RichText::new("Steam ownership is required. Steam sign-in opens when the download starts.").small().color(MUTED));
+            ui.checkbox(&mut self.settings.use_steam_client_downloads, "Download through my Steam app (experimental)");
+            ui.label(RichText::new(if self.settings.use_steam_client_downloads {
+                "Uses the account already signed into Steam. No separate QR login. Steam downloads to its own drive, then Commons verifies and copies the build here. Enough room is needed in both locations. Stop waiting leaves Steam downloading."
+            } else { "Uses DepotDownloader with progress, cancellation and resume. Steam may request sign-in once." }).small().color(MUTED));
             if let Some(error) = &self.install_error {
                 ui.add_space(6.);
                 ui.label(RichText::new(error).color(Color32::from_rgb(240,130,125)));
@@ -2851,6 +2854,7 @@ impl Launcher {
             }
             ui.add_space(12.);
             ui.collapsing("Download options", |ui| {
+                ui.checkbox(&mut self.settings.use_steam_client_downloads, "Download game builds through my Steam app (experimental)");
                 ui.horizontal(|ui| {
                     ui.label("Download connections");
                     ui.add(egui::DragValue::new(&mut self.settings.download_connections).range(1..=32));
@@ -3054,7 +3058,8 @@ impl eframe::App for Launcher {
                         if self.busy {
                             ui.add(egui::Spinner::new().size(12.));
                         }
-                        if self.busy && ui.small_button("Cancel").clicked() {
+                        let steam_transfer = self.status.starts_with("Steam:");
+                        if self.busy && ui.small_button(if steam_transfer { "Stop waiting" } else { "Cancel" }).clicked() {
                             for cancel in [
                                 &self.cancel_task,
                                 &self.lobby_signin_cancel,
@@ -3065,8 +3070,9 @@ impl eframe::App for Launcher {
                             {
                                 cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                             }
-                            self.status =
-                                "Cancelling… downloaded files are kept for resume.".into();
+                            self.status = if steam_transfer {
+                                "Stopping Commons monitoring. Steam continues downloading independently.".into()
+                            } else { "Cancelling… downloaded files are kept for resume.".into() };
                         }
                         if !self.busy
                             && self.error
