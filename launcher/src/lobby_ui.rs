@@ -8,6 +8,7 @@ use std::{
     path::Path,
 };
 const ASSET: &str = "Pavlov/Content/UIResources/Views/PlayOnline.html";
+const MESSAGE_ASSET: &str = "Pavlov/Content/UIResources/Modal/MessageBox.html";
 const MAGIC: u32 = 0x5a6f12e1;
 fn number<const N: usize>(b: &[u8], at: usize) -> Result<[u8; N]> {
     b.get(at..at + N)
@@ -78,16 +79,22 @@ fn patch_html(source: &[u8]) -> Result<Vec<u8>> {
         .replace("</body>", &format!("{script}</body>"))
         .into_bytes())
 }
-fn package(html: &[u8]) -> Vec<u8> {
-    let header = entry(html);
-    let mut b = header.clone();
-    b.extend(html);
-    let offset = b.len();
+fn package_files(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut b = Vec::new();
     let mut index = Vec::new();
     string(&mut index, "../../../");
-    index.extend(1i32.to_le_bytes());
-    string(&mut index, ASSET);
-    index.extend(header);
+    index.extend((files.len() as i32).to_le_bytes());
+    for (name, data) in files {
+        let offset = b.len() as i64;
+        let header = entry(data);
+        let mut indexed_header = header.clone();
+        indexed_header[..8].copy_from_slice(&offset.to_le_bytes());
+        string(&mut index, name);
+        index.extend(indexed_header);
+        b.extend(header);
+        b.extend(*data);
+    }
+    let offset = b.len();
     b.extend(&index);
     b.extend([0u8; 17]);
     b.extend(MAGIC.to_le_bytes());
@@ -97,7 +104,29 @@ fn package(html: &[u8]) -> Vec<u8> {
     b.extend(Sha1::digest(&index));
     b
 }
+fn package(html: &[u8]) -> Vec<u8> {
+    package_files(&[(ASSET, html)])
+}
+fn patch_message_html(source: &[u8]) -> Result<Vec<u8>> {
+    let text = std::str::from_utf8(source)?;
+    let binding = "<span data-bind-value=\"{{messageBox.Message}}\"></span>";
+    ensure!(
+        text.matches("</body>").count() == 1 && text.matches(binding).count() == 1,
+        "Unsupported native message-box UI"
+    );
+    let help = "<div id=\"commons-join-help\" style=\"display:none;margin-top:18px;max-width:700px;white-space:normal;color:#b8d6df;font-size:20px\"></div>";
+    Ok(text
+        .replace(binding, &format!("{binding}\n{help}"))
+        .replace(
+            "</body>",
+            &format!("{}</body>", crate::join_feedback::modal_script()),
+        )
+        .into_bytes())
+}
 fn source_html(folder: &Path) -> Result<Vec<u8>> {
+    source_asset(folder, ASSET)
+}
+fn source_asset(folder: &Path, asset: &str) -> Result<Vec<u8>> {
     let paks = folder.join("Pavlov/Content/Paks");
     let mut source = fs::File::open(paks.join("pakchunk0-WindowsNoEditor.pak"))?;
     let size = source.metadata()?.len();
@@ -129,8 +158,8 @@ fn source_html(folder: &Path) -> Result<Vec<u8>> {
         "Game UI index failed verification"
     );
     let pattern = [
-        ((ASSET.len() + 1) as i32).to_le_bytes().as_slice(),
-        ASSET.as_bytes(),
+        ((asset.len() + 1) as i32).to_le_bytes().as_slice(),
+        asset.as_bytes(),
         &[0],
     ]
     .concat();
@@ -171,6 +200,15 @@ fn source_html(folder: &Path) -> Result<Vec<u8>> {
     );
     Ok(html)
 }
+fn current_package(folder: &Path) -> Result<Vec<u8>> {
+    Ok(package_files(&[
+        (ASSET, &patch_html(&source_html(folder)?)?),
+        (
+            MESSAGE_ASSET,
+            &patch_message_html(&source_asset(folder, MESSAGE_ASSET)?)?,
+        ),
+    ]))
+}
 pub fn verified(folder: &Path) -> Result<bool> {
     let target = folder.join("Pavlov/Content/Paks/pakchunk0-CommonsLobbyUI_P.pak");
     if !target.is_file() || target.metadata()?.len() > 512 * 1024 {
@@ -178,18 +216,19 @@ pub fn verified(folder: &Path) -> Result<bool> {
     }
     let html = source_html(folder)?;
     let actual = fs::read(target)?;
-    Ok(actual == package(&patch_html(&html)?) || actual == package(&patch_html_v1(&html)?))
+    Ok(actual == current_package(folder)?
+        || actual == package(&patch_html(&html)?)
+        || actual == package(&patch_html_v1(&html)?))
 }
 pub fn prepare(folder: &Path) -> Result<()> {
-    let html = source_html(folder)?;
-    let bytes = package(&patch_html(&html)?);
+    let bytes = current_package(folder)?;
     let paks = folder.join("Pavlov/Content/Paks");
     let target = paks.join("pakchunk0-CommonsLobbyUI_P.pak");
     if fs::read(&target).ok().as_deref() == Some(bytes.as_slice()) {
         return Ok(());
     }
     ensure!(
-        !target.exists() || fs::read(&target)? == package(&patch_html_v1(&html)?),
+        !target.exists() || verified(folder)?,
         "The Commons UI patch changed. Remove only pakchunk0-CommonsLobbyUI_P.pak, then try again"
     );
     let temp = paks.join(format!(".commons-ui-{}.tmp", uuid::Uuid::new_v4()));
@@ -210,12 +249,25 @@ mod tests {
         let paks = root.join("Pavlov/Content/Paks");
         fs::create_dir_all(&paks).unwrap();
         let html=br#"<body><ui-button onmousedown="engine.call('cancelDownload')" data-bind-if="{{lobbyStatus.bDownloading}}">Cancel</ui-button></body>"#;
-        let original = package(html);
+        let original = package_files(&[
+            (ASSET, html),
+            (
+                MESSAGE_ASSET,
+                br#"<body><span data-bind-value="{{messageBox.Message}}"></span></body>"#,
+            ),
+        ]);
         let source = paks.join("pakchunk0-WindowsNoEditor.pak");
         fs::write(&source, &original).unwrap();
         assert!(!verified(&root).unwrap());
+        let legacy = package(&patch_html(html).unwrap());
+        fs::write(paks.join("pakchunk0-CommonsLobbyUI_P.pak"), &legacy).unwrap();
+        assert!(verified(&root).unwrap());
         prepare(&root).unwrap();
         assert!(verified(&root).unwrap());
+        assert_ne!(
+            fs::read(paks.join("pakchunk0-CommonsLobbyUI_P.pak")).unwrap(),
+            legacy
+        );
         assert_eq!(fs::read(source).unwrap(), original);
         let overlay = paks.join("pakchunk0-CommonsLobbyUI_P.pak");
         let mut invalid = fs::read(&overlay).unwrap();
@@ -224,6 +276,60 @@ mod tests {
         assert!(!verified(&root).unwrap());
         assert!(prepare(&root).is_err());
         fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    #[ignore = "read-only inspection of the locally owned original U28 UI"]
+    fn verify_owned_join_ui_without_installing_it() {
+        let folder = std::env::var("COMMONS_GAME_FOLDER").unwrap();
+        let folder = Path::new(&folder);
+        let bytes = current_package(folder).unwrap();
+        assert!(bytes.len() < 512 * 1024);
+        let footer = &bytes[bytes.len() - 61..];
+        let offset = u64::from_le_bytes(number(footer, 25).unwrap()) as usize;
+        let length = u64::from_le_bytes(number(footer, 33).unwrap()) as usize;
+        assert_eq!(
+            Sha1::digest(&bytes[offset..offset + length]).as_slice(),
+            &footer[41..]
+        );
+        assert!(
+            bytes
+                .windows(MESSAGE_ASSET.len())
+                .any(|w| w == MESSAGE_ASSET.as_bytes())
+        );
+        assert!(bytes.windows(ASSET.len()).any(|w| w == ASSET.as_bytes()));
+        if let Some(path) = std::env::var_os("COMMONS_JOIN_SCRIPT_REPORT") {
+            let script = crate::join_feedback::modal_script();
+            let code = script
+                .split_once('>')
+                .unwrap()
+                .1
+                .rsplit_once("</script>")
+                .unwrap()
+                .0;
+            fs::write(path, code).unwrap();
+        }
+    }
+    #[test]
+    fn multi_asset_pak_has_zero_data_header_offsets_and_real_index_offsets() {
+        let first = b"first";
+        let second = b"second";
+        let bytes = package_files(&[(ASSET, first), (MESSAGE_ASSET, second)]);
+        let position = 53 + first.len();
+        assert_eq!(u64::from_le_bytes(number(&bytes, position).unwrap()), 0);
+        assert_eq!(&bytes[position + 53..position + 53 + second.len()], second);
+        let footer = &bytes[bytes.len() - 61..];
+        let index = u64::from_le_bytes(number(footer, 25).unwrap()) as usize;
+        let offset = bytes[index..]
+            .windows(MESSAGE_ASSET.len())
+            .position(|v| v == MESSAGE_ASSET.as_bytes())
+            .unwrap()
+            + index
+            + MESSAGE_ASSET.len()
+            + 1;
+        assert_eq!(
+            u64::from_le_bytes(number(&bytes, offset).unwrap()),
+            position as u64
+        );
     }
     #[test]
     #[ignore = "requires the locally owned original U28 PAK"]

@@ -444,9 +444,13 @@ pub fn console_text(h: &Host) -> Result<String> {
             file.seek(SeekFrom::Start(length.saturating_sub(65536)))?;
             let mut bytes = Vec::new();
             file.take(65536).read_to_end(&mut bytes)?;
+            let output=String::from_utf8_lossy(&bytes);
+            if label=="Server output" && output.contains("ActorChannelFailure") {
+                text.push_str(&format!("── Join diagnostic from recent server output ──\n{}\n\n",crate::join_feedback::message("ActorChannelFailure")));
+            }
             text.push_str(&format!(
                 "── {label} ──\n{}\n",
-                String::from_utf8_lossy(&bytes)
+                output
             ));
         }
     }

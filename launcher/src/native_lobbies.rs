@@ -447,6 +447,24 @@ fn save_notice(base: &str, build: Build, notice: &str) -> Result<()> {
         &json!({"notice":notice.chars().take(300).collect::<String>()}),
     )
 }
+fn save_failure(base: &str, build: Build, method:&str, path:&str, error: &str) -> Result<()> {
+    let attempted = if build == Build::Update28 {
+        method=="POST" && matches!(path,"/sessions/v1/create"|"/sessions/v1/status"|"/sessions/v1/join")
+    } else { (method=="POST" && path.starts_with("/v2/server/find/"))
+        || (method=="GET" && (path.starts_with("/v1/server/find/status/") || path.starts_with("/v1/server/join/"))) };
+    if !attempted {return Ok(());}
+
+    static WRITE:std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard=WRITE.lock().unwrap_or_else(|e|e.into_inner());
+    let failure=crate::join_feedback::record(error);
+    let previous=last_failure(base,build);
+    if previous.is_some_and(|p|p.code==failure.code && p.message==failure.message && (0..60000).contains(&(failure.at-p.at))) {return Ok(());}
+    backend::save(&local_file(base,build,"join-failure")?,&failure)?;
+    save_notice(base,build,&failure.message)
+}
+pub fn last_failure(base:&str,build:Build)->Option<crate::join_feedback::Failure> {
+    local_file(base,build,"join-failure").ok().and_then(|path|backend::load(&path).ok())
+}
 pub fn last_notice(base: &str, build: Build) -> Option<String> {
     local_file(base, build, "notice")
         .ok()
@@ -531,10 +549,14 @@ pub fn forward_for(
     path: &str,
     body: &[u8],
 ) -> Result<(u16, Vec<u8>)> {
+    if (build == Build::Update28 && method == "POST" && path == "/sessions/v1/create")
+        || (build == Build::Update22 && method == "POST" && path.starts_with("/v2/server/find/") && client_route_for(build,method,path)) {
+        if let Ok(path)=local_file(base,build,"join-failure") {let _=std::fs::remove_file(path);}
+    }
     let result = forward_request(base, build, method, path, body);
     if build == Build::Update22 {
         if let Err(error) = &result {
-            let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
+            let _ = save_failure(base, build, method,path, &error.to_string());
             if method == "POST" && path.starts_with("/v2/server/find/") && client_route_for(build, method, path) {
                 let notice = crate::lobby_feedback::create(base, &error.to_string());
                 return Ok((200, serde_json::to_vec(&json!({"id":notice["session"]["id"]}))?));
@@ -547,7 +569,7 @@ pub fn forward_for(
     }
 
     if let Err(error) = &result {
-        let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
+        let _ = save_failure(base, build, method,path, &error.to_string());
         if build == Build::Update28 && method == "POST" && path == "/sessions/v1/create"
             && body.len() <= 24576 && serde_json::from_slice::<Value>(body).is_ok_and(|v| v.is_object()) {
             return Ok((200, serde_json::to_vec(&crate::lobby_feedback::create(base, &error.to_string()))?));
@@ -703,7 +725,7 @@ fn forward_request(
                 let reply=if build==Build::Update28{json!({"result":"Success","session":{"id":session,"status":"Ended","progress":0}})}else{json!({"result":"OK"})};
                 return Ok((200,serde_json::to_vec(&reply)?));
             }
-            let _ = save_notice(base, build, &format!("Lobby failed: {error}"));
+            let _ = save_failure(base, build, method,path, &error.to_string());
             if build == Build::Update28 && path == "/sessions/v1/create" {
                 return Ok((200, serde_json::to_vec(&crate::lobby_feedback::create(base, &error.to_string()))?));
             }
@@ -835,7 +857,7 @@ fn progress_stage(response: &Value, local: Option<&str>) -> (String, f64) {
         }
         let text = if local.starts_with("Previous map download is stopping") { "Previous map download is stopping..." }
             else if local.starts_with("Subscribing ") { "Preparing map in Steam..." }
-            else if local.starts_with("Map setup failed:") { "Map setup failed. Check Commons." }
+            else if local.starts_with("Map setup failed:") { return (crate::join_feedback::vr_message(local),0.0); }
             else { "Preparing map on your PC..." };
         return (text.into(), 0.0);
     }
@@ -1026,4 +1048,20 @@ mod workshop_revision_tests {
             .is_none()
         );
     }
+    #[test]
+    fn failed_join_notices_are_scoped_deduplicated_and_do_not_capture_metadata_errors() {
+        let base=format!("https://{}.invalid",uuid::Uuid::new_v4());let build=Build::Update22;
+        save_failure(&base,build,"GET","/v1/server/get/full/0","HTTP 400").unwrap();
+        assert!(last_failure(&base,build).is_none());
+        save_failure(&base,build,"POST","/v2/server/find/datacenter/SND/America","HTTP 503: private-secret-token").unwrap();
+        let first=last_failure(&base,build).unwrap();
+        assert!(!first.message.contains("private-secret-token"));
+        save_failure(&base,build,"POST","/v2/server/find/datacenter/SND/America","HTTP 503: same failure").unwrap();
+        assert_eq!(last_failure(&base,build).unwrap().id,first.id);
+        assert!(last_failure(&base,Build::Update28).is_none());
+        save_notice(&base,build,"Later progress").unwrap();
+        assert_eq!(last_failure(&base,build).unwrap().id,first.id);
+        for suffix in ["join-failure","notice"] {let _=std::fs::remove_file(local_file(&base,build,suffix).unwrap());}
+    }
+
 }

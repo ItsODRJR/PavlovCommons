@@ -1,3 +1,12 @@
+# 0.9.22 — failed-join feedback beta (2026-12-11)
+
+- Explain recognized failed joins with a cause and next step: passwords, capacity, game builds, missing/mismatched map packages, Steam authorization, ended lobbies, worker failures and timeouts. Unknown errors explicitly remain unknown.
+- Add explanations beneath the original U28 native message-box text, using a locally generated overlay from the owner's game UI; preserve original controls and messages. U22/U28 lobby preparation errors also use the shorter reason text.
+- Retain sanitized failed-join notices in Commons with bounded repeat notification and a validated support reference. Metadata lookups and cancellation do not produce join-failure popups.
+- Explain ActorChannelFailure in recent host-console output without calling it a confirmed ban or revision mismatch.
+- Include selected Workshop package fingerprints and actual installed Steam-copy comparisons in opt-in support reports, with no local paths, raw logs or account identifiers. These checks concern files on disk, not packages already mounted by a running game.
+- Automated checks and read-only original U28 asset generation pass; the new VR presentation still needs a live headset check.
+
 # 0.9.21 — Steam client download beta (2026-12-11)
 
 - Add an experimental game-build download option using the signed-in Steam desktop client and its `+download_depot` command; no separate downloader QR login.

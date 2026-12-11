@@ -22,7 +22,7 @@ pub fn cancelled(base: &str) {
     n.cancelled.insert(base.into(), Instant::now());
 }
 fn text(error: &str, recent: bool) -> &'static str {
-    let lower=error.to_ascii_lowercase();
+    let lower = error.to_ascii_lowercase();
     if error.contains("Sign in with Steam") || error.contains("HTTP 401") {
         "Sign in with Steam in Commons, then cancel and try again."
     } else if lower.contains("timed out") {
@@ -54,11 +54,31 @@ pub fn pending(id: &str, message: &str) -> Value {
 }
 pub fn message(base: &str, error: &str) -> String {
     let n = notices().lock().unwrap();
+    let lower = error.to_ascii_lowercase();
+    let recovering =
+        lower.contains("recover") || lower.contains("shutting down") || lower.contains("stopping");
+    let reason = crate::join_feedback::reason(error);
+    if reason.code != "reason_not_reported"
+        && reason.code != "no_capacity"
+        && reason.code != "service_unavailable"
+    {
+        return crate::join_feedback::vr_message(error);
+    }
+    if reason.code == "reason_not_reported"
+        && (!recovering
+            || !n
+                .cancelled
+                .get(base)
+                .is_some_and(|v| v.elapsed() < Duration::from_secs(15)))
+    {
+        return crate::join_feedback::vr_message(error);
+    }
     text(
         error,
         n.cancelled
             .get(base)
-            .is_some_and(|v| v.elapsed() < Duration::from_secs(15)),
+            .is_some_and(|v| v.elapsed() < Duration::from_secs(15))
+            && recovering,
     )
     .into()
 }
@@ -99,12 +119,21 @@ pub fn reply(base: &str, path: &str, id: &str) -> Option<Value> {
 mod tests {
     use super::*;
     #[test]
-    fn failures_distinguish_capacity_throttling_queue_and_engine_crashes(){
-        assert!(text("HTTP 429: Too many lobby requests",false).contains("Too many requests"));
-        assert!(text("HTTP 429: Your previous lobby is still preparing",false).contains("previous lobby"));
-        assert!(text("HTTP 410: No worker collected this request before the deadline",false).contains("available in time"));
+    fn failures_distinguish_capacity_throttling_queue_and_engine_crashes() {
+        assert!(text("HTTP 429: Too many lobby requests", false).contains("Too many requests"));
+        assert!(
+            text("HTTP 429: Your previous lobby is still preparing", false)
+                .contains("previous lobby")
+        );
+        assert!(
+            text(
+                "HTTP 410: No worker collected this request before the deadline",
+                false
+            )
+            .contains("available in time")
+        );
         assert!(text("The selected map could not keep its server running: the original game worker crashed",false).contains("crashed"));
-        assert!(text("HTTP 429: All workers occupied",false).contains("busy"));
+        assert!(text("HTTP 429: All workers occupied", false).contains("busy"));
     }
     #[test]
     fn failed_create_keeps_a_cancellable_vr_notice_without_allocating_or_joining() {

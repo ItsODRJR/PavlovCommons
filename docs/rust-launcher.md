@@ -103,3 +103,13 @@ During the Steam transfer, **Stop waiting** stops Commons monitoring; it does no
 If Steam does not acknowledge the command, open Steam, finish any startup/sign-in prompt, and retry monitoring. If Steam discarded the request, exit Steam normally and retry to send it again. If the cached content fails verification, use DepotDownloader as the alternative by disabling the checkbox. Both methods retain the exact selected manifest and require Steam ownership. This option currently covers U22/U28 Windows game builds; current Workshop subscriptions continue through the Steam Workshop API and historical map uploads use the download helper.
 
 The command route is not a documented stable Steamworks API. Command dispatch and local fixtures were tested; full downloads through this new integration need beta testing on the affected PCs.
+
+## Failed joins
+
+Recognized failures now show a reason and next step rather than only “try again.” U22/U28 lobby preparation messages distinguish map content problems, expired lobbies, server crashes, Steam sign-in and capacity. U28's native error popup keeps the original message and adds help for recognized errors. If no specific reason is supplied, Commons says so; a timeout does not establish that a port is blocked or that someone was banned. Older U22 engine-level failures may still provide only a generic native message.
+
+Commons retains a recent sanitized failed-join notice and any valid support request reference. Host → Console also explains ActorChannelFailure when it appears in recent server output. This means the client reported failure to initialize replicated game objects; the exact object and underlying cause require the joining PC's client log. It does not by itself prove a wrong map version.
+
+For Workshop-only failures, have the joining player close Pavlov, select the same explicit map upload, and launch the correct build through Commons again. Under **Settings → Help and troubleshooting → Save support report**, Commons now reads the selected Windows map packages and installed Steam copies and includes their sizes, SHA-256 fingerprints and comparisons. It does not include paths, raw logs or account identifiers, and it uploads nothing. A game already running may have an older package mounted even if the current disk copy matches.
+
+Original game executables and original PAKs are retained. The generated Commons UI overlay upgrades automatically on the next launcher-managed U28 launch; close Pavlov before applying it. The in-headset presentation of these new messages remains a beta check.

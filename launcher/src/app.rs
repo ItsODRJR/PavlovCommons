@@ -96,6 +96,9 @@ impl HostEditor {
     }
 }
 pub struct Launcher {
+    join_failure: Option<(Build, crate::join_feedback::Failure)>,
+    seen_join_failures: BTreeSet<String>,
+    last_join_failure_poll: Instant,
     account: Option<crate::native_lobbies::Account>,
     account_base: String,
     add_build_open: bool,
@@ -211,6 +214,9 @@ impl Launcher {
             egui::TextureOptions::LINEAR,
         );
         let mut app = Self {
+            join_failure: None,
+            seen_join_failures: BTreeSet::new(),
+            last_join_failure_poll: Instant::now(),
             account:None,
             account_base:String::new(),
             brand_logo,
@@ -2900,11 +2906,11 @@ impl Launcher {
             );
             ui.add_space(6.);
             ui.collapsing("Help and troubleshooting", |ui| {
-                ui.label("Save a support report with build, Steam and community checks. No account details, addresses, paths or raw logs are included. Nothing is uploaded.");
+                ui.label("Save a support report with build, Steam, community and selected-map file checks. No account details, addresses, paths or raw logs are included. Nothing is uploaded.");
                 if ui.add_enabled(!self.busy,egui::Button::new("Save support report…")).clicked(){
                     if let Some(path)=rfd::FileDialog::new().set_file_name("PavlovCommons-support.json").add_filter("Support report",&["json"]).save_file(){
                         let settings=self.settings.clone();
-                        self.job("Checking launcher and community…",move |_|{
+                        self.job("Checking setup and selected map files…",move |_|{
                             crate::diagnostics::export(&settings,&path)?;
                             Ok(Event::Done("Support report saved. Review it before sharing with support.".into()))
                         });
@@ -2940,6 +2946,32 @@ impl Launcher {
 impl eframe::App for Launcher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.receive();
+        if self.last_join_failure_poll.elapsed() >= Duration::from_secs(1) {
+            self.last_join_failure_poll=Instant::now();
+            let now=chrono::Utc::now().timestamp_millis();
+            for build in Build::ALL {
+                if let Some(failure)=crate::native_lobbies::last_failure(&self.settings.directory,build) {
+                    if (0..120000).contains(&(now-failure.at)) && self.seen_join_failures.insert(failure.id.clone()) {
+                        self.join_failure=Some((build,failure));
+                    }
+                }
+            }
+        }
+        if let Some((build,failure))=self.join_failure.clone() {
+            let mut open=true;
+            let mut dismiss=false;
+            egui::Window::new(format!("Could not join — {}",build.title()))
+                .id(egui::Id::new("join-failure"))
+                .collapsible(false).resizable(false).open(&mut open).default_width(420.)
+                .show(ctx,|ui| {
+                    ui.add(egui::Label::new(&failure.message).wrap());
+                    if let Some(id)=&failure.request_id {
+                        ui.label(RichText::new(format!("Support reference: {id}")).small().color(MUTED));
+                    }
+                    dismiss=ui.button("Dismiss").clicked();
+                });
+            if dismiss || !open {self.join_failure=None;}
+        }
         if self.account.is_some() && !crate::native_lobbies::has_account(&self.settings.directory) {
             self.account=None;
             let auto:bool=api::load(&api::root().join("auto-steam-signin.json")).unwrap_or(true);

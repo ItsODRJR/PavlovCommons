@@ -15,6 +15,7 @@ mod flow;
 mod hosting;
 mod lobby_content;
 mod lobby_feedback;
+mod join_feedback;
 mod lobby_ui;
 mod listener_owner;
 mod model;
