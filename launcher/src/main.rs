@@ -43,7 +43,7 @@ fn main() -> eframe::Result {
     if command.get(1).is_some_and(|v|v=="--ensure-discovery") {
         let result=(||->anyhow::Result<()> {
             anyhow::ensure!(command.len()==4,"Invalid listener command.");
-            let build=match command[3].as_str(){"update22"=>model::Build::Update22,"update28"=>model::Build::Update28,_=>anyhow::bail!("Invalid game build.")};
+            let build=match command[3].as_str(){"update22"=>model::Build::Update22,"update23"=>model::Build::Update23,"update28"=>model::Build::Update28,_=>anyhow::bail!("Invalid game build.")};
             bridge::ensure_running(&command[2],build)?;Ok(())
         })();
         if let Err(error)=result {eprintln!("{error}");std::process::exit(1);}return Ok(());
@@ -51,7 +51,7 @@ fn main() -> eframe::Result {
     if command.get(1).is_some_and(|v|v=="--steam-account-connect") {
         let result=(||->anyhow::Result<()> {
             anyhow::ensure!(command.len()==7,"Invalid Steam account command.");
-            let build=|s:&str| match s {"update22"=>Ok(model::Build::Update22),"update28"=>Ok(model::Build::Update28),_=>anyhow::bail!("Invalid game build.")};
+            let build=|s:&str| match s {"update22"=>Ok(model::Build::Update22),"update23"=>Ok(model::Build::Update23),"update28"=>Ok(model::Build::Update28),_=>anyhow::bail!("Invalid game build.")};
             steam_account::worker(&command[2],build(&command[3])?,build(&command[4])?,std::path::Path::new(&command[5]),std::path::Path::new(&command[6]))
         })();
         if result.is_err(){std::process::exit(1);}return Ok(());
@@ -107,6 +107,7 @@ fn main() -> eframe::Result {
             anyhow::ensure!(command.len() == 6, "Invalid Steam Workshop setup command");
             let build = match command[2].as_str() {
                 "update22" => model::Build::Update22,
+                "update23" => model::Build::Update23,
                 "update28" => model::Build::Update28,
                 _ => anyhow::bail!("Unsupported game build"),
             };

@@ -40,6 +40,14 @@
 
 # 0.7.2 — Windows game connections (2026-11-29)
 
+## 0.9.23 - Update 23 beta
+
+- Add a separate U23 build card, exact Steam client/server manifest inventories and original executable verification.
+- Enable U23 install/import, original-client launch, classic Steam Workshop SDK and saved map selections.
+- Keep bundled builds visible when an older community returns a smaller build catalog.
+- Add build-isolated U23 dedicated discovery and publishing support for updated directories.
+- Mark U23 beta. Headset startup and multiplayer require verification; temporary lobbies remain disabled until a matching worker/content adapter is verified. Existing U22/U28 progress patches are never applied to U23.
+
 ## 0.8.0 — Optional community relay
 
 - New host profiles default to Automatic relay; existing profiles retain Direct connection and their enrollment.

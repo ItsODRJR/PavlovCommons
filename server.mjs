@@ -106,7 +106,7 @@ function view(r, owner = false) {
       status: "blocked",
       instructions: null,
       reason:
-        `Outside joining has not been verified for this ${s.gameBuild === "update22" ? "Update 22" : "Update 28"} server. Reporting does not prove joinability.`,
+        `Outside joining has not been verified for this ${s.gameBuild === "update23" ? "Update 23" : s.gameBuild === "update22" ? "Update 22" : "Update 28"} server. Reporting does not prove joinability.`,
     },
   };
 }
@@ -145,7 +145,7 @@ const server = http.createServer(async (req, res) => {
     rate(ip + ":all", 600);
     if (["POST","PATCH"].includes(method)) rate(ip + ":writes", 180);
     if (["/api/signup","/api/login","/api/enroll"].includes(path)) rate(ip + ":auth", 20);
-    if (method === "GET" && !path.startsWith("/api/") && path !== "/v1/servers") {
+    if (method === "GET" && !path.startsWith("/api/") && !["/v1/servers","/v1/builds/update23/servers"].includes(path)) {
       // Explicit asset routes: never turn a request path into an arbitrary filesystem path.
       const branded = new Map([
         ["/favicon.ico", ["brand/favicon.ico", "image/x-icon"]],
@@ -187,8 +187,8 @@ const server = http.createServer(async (req, res) => {
     if (await steamPublishing({path,method,b,req,res,ip,send,rate})) return;
     if (await nativeLobbies({path,method,b,req,res,ip,send,rate})) return;
     if (await relay.route({path,method,b,req,ip,send})) return;
-    if ((method === "GET" && path === "/v1/servers") || (method === "POST" && path === "/servers/v1/list")) {
-      const build = path === "/v1/servers" ? "update22" : "update28";
+    if ((method === "GET" && ["/v1/servers","/v1/builds/update23/servers"].includes(path)) || (method === "POST" && path === "/servers/v1/list")) {
+      const build = path === "/v1/builds/update23/servers" ? "update23" : path === "/v1/servers" ? "update22" : "update28";
       const listings = db.prepare("SELECT * FROM servers").all().map(r=>({...r,data:JSON.parse(r.data)})).filter(r=>r.data.published).map(r=>view(r));
       send(200, { servers: nativeListings(listings, build), ...(build === "update28" ? {result:"Success"} : {}) });
       return;
@@ -373,7 +373,7 @@ const server = http.createServer(async (req, res) => {
           name: cleanName(b.name),
           address: b.address,
           gameBuild: b.gameBuild || "update28",
-          requiredBuild: b.gameBuild === "update22" ? "Original PCVR Update 22 — local joining tested; public compatibility unverified" : requiredClient,
+          requiredBuild: b.gameBuild === "update23" ? "Original PCVR Update 23 - experimental; public joining unverified" : b.gameBuild === "update22" ? "Original PCVR Update 22 — local joining tested; public compatibility unverified" : requiredClient,
           published: false,
           region:
             typeof b.region === "string" && b.region.length <= 100
@@ -408,7 +408,7 @@ const server = http.createServer(async (req, res) => {
         if ("gameBuild" in b) {
           if (!Object.hasOwn(supportedBuilds.builds, b.gameBuild)) fail(400, "Unsupported game build");
           r.data.gameBuild = b.gameBuild;
-          r.data.requiredBuild = b.gameBuild === "update22" ? "Original PCVR Update 22 — local joining tested; public compatibility unverified" : requiredClient;
+          r.data.requiredBuild = b.gameBuild === "update23" ? "Original PCVR Update 23 - experimental; public joining unverified" : b.gameBuild === "update22" ? "Original PCVR Update 22 — local joining tested; public compatibility unverified" : requiredClient;
         }
         if ("region" in b) {
           if (!str(b.region, 100)) fail(400, "Invalid region");

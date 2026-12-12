@@ -2535,7 +2535,7 @@ dependencies = [
 
 [[package]]
 name = "pavlov-commons"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "anyhow",
  "chrono",

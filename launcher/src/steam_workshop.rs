@@ -99,7 +99,7 @@ mod windows {
             api.shutdown=Some(api.symbol(b"SteamAPI_Shutdown\0")?);
             let get_user:Handle=api.symbol(b"SteamAPI_GetHSteamUser\0")?;
             let get:GetUgc=api.symbol(b"SteamInternal_FindOrCreateUserInterface\0")?;
-            let version: &[u8]=match sdk {Build::Update22=>b"SteamUser020\0",Build::Update28=>b"SteamUser021\0"};
+            let version: &[u8]=match sdk {Build::Update22 | Build::Update23=>b"SteamUser020\0",Build::Update28=>b"SteamUser021\0"};
             let user=get(get_user(),version.as_ptr().cast());
             ensure!(!user.is_null(),"Steam account access is unavailable. Update Steam and try again.");
             let logged_on:unsafe extern "C" fn(*mut c_void)->bool=api.symbol(b"SteamAPI_ISteamUser_BLoggedOn\0")?;
@@ -238,7 +238,7 @@ mod windows {
             let get: GetUgc = api.symbol(b"SteamInternal_FindOrCreateUserInterface\0")?;
             // Match the interface used by this unchanged original game/SDK pair.
             let version: &[u8] = match build {
-                Build::Update22 => b"STEAMUGC_INTERFACE_VERSION013\0",
+                Build::Update22 | Build::Update23 => b"STEAMUGC_INTERFACE_VERSION013\0",
                 Build::Update28 => b"STEAMUGC_INTERFACE_VERSION014\0",
             };
             let ugc = get(user(), version.as_ptr().cast());

@@ -154,11 +154,7 @@ pub fn validate_build(p: &Path, b: Build) -> Result<()> {
         "This game installation needs repair. Install it again through Steam."
     );
     {
-        let inventory: Value = serde_json::from_str(if b == Build::Update22 {
-            include_str!("../../config/update22-client-manifest.json")
-        } else {
-            include_str!("../../config/update28-client-manifest.json")
-        })?;
+        let inventory: Value = serde_json::from_str(b.client_inventory())?;
         for item in inventory["files"]
             .as_array()
             .context("Build inventory unavailable")?
@@ -231,11 +227,7 @@ fn reject_extra_paks(
 }
 pub fn import_build(p: PathBuf, b: Build) -> Result<PathBuf> {
     validate_build(&p, b)?;
-    let inventory: Value = serde_json::from_str(if b == Build::Update22 {
-        include_str!("../../config/update22-client-manifest.json")
-    } else {
-        include_str!("../../config/update28-client-manifest.json")
-    })?;
+    let inventory: Value = serde_json::from_str(b.client_inventory())?;
     for item in inventory["files"]
         .as_array()
         .context("Build inventory unavailable")?
@@ -569,7 +561,7 @@ pub fn launch(
     );
     let folder = s.folder(b);
     validate_build(&folder, b)?;
-    crate::native_lobbies::prepare_account(&s.directory, b)?;
+    if b != Build::Update23 { crate::native_lobbies::prepare_account(&s.directory, b)?; }
     let requested_master = s.master(b);
     let master = if requested_master.starts_with("https://") {
         crate::bridge::ensure_running(requested_master, b)?
@@ -578,7 +570,7 @@ pub fn launch(
     };
     url(master)?;
     let client = http()?;
-    let health=if b==Build::Update28{client.post(format!("{}/servers/v1/list",master.trim_end_matches('/'))).json(&json!({})).send()}else{client.get(format!("{}/v1/servers",master.trim_end_matches('/'))).send()}.context("Your community is unavailable. Start its directory or choose another community in Settings.")?;
+    let health=if b==Build::Update23 {client.get(format!("{}/_commons/health",master.trim_end_matches('/'))).send()}else if b==Build::Update28{client.post(format!("{}/servers/v1/list",master.trim_end_matches('/'))).json(&json!({})).send()}else{client.get(format!("{}/v1/servers",master.trim_end_matches('/'))).send()}.context("Your community is unavailable. Start its directory or choose another community in Settings.")?;
     ensure!(
         health.status().is_success(),
         "Your community is unavailable. Try again shortly."
@@ -781,7 +773,7 @@ pub fn servers(s: &Settings) -> Result<Vec<Server>> {
 #[cfg(feature = "developer-tools")]
 pub fn smoke_test() -> Result<()> {
     ensure!(
-        Build::ALL.len() == 2 && Build::ALL[0] == Build::Update28,
+        Build::ALL.len() == 3 && Build::ALL[0] == Build::Update28,
         "Recommended catalog invalid"
     );
     for b in Build::ALL {

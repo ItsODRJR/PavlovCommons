@@ -6,65 +6,83 @@ use std::{collections::BTreeMap, path::PathBuf};
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Build {
     Update28,
+    Update23,
     Update22,
 }
 impl Build {
-    pub const ALL: [Self; 2] = [Self::Update28, Self::Update22];
+    pub const ALL: [Self; 3] = [Self::Update28, Self::Update23, Self::Update22];
+    pub fn client_inventory(self) -> &'static str {
+        match self {
+            Self::Update22 => include_str!("../../config/update22-client-manifest.json"),
+            Self::Update23 => include_str!("../../config/update23-client-manifest.json"),
+            Self::Update28 => include_str!("../../config/update28-client-manifest.json"),
+        }
+    }
     pub fn key(self) -> &'static str {
         match self {
             Self::Update28 => "update28",
             Self::Update22 => "update22",
+            Self::Update23 => "update23",
         }
     }
     pub fn title(self) -> &'static str {
         match self {
             Self::Update28 => "Update 28",
             Self::Update22 => "Update 22",
+            Self::Update23 => "Update 23",
         }
     }
     pub fn subtitle(self) -> &'static str {
         match self {
             Self::Update28 => "January 2022 · Recommended",
             Self::Update22 => "November 2019 · Classic",
+            Self::Update23 => "June 2020 - Experimental",
         }
     }
     pub fn date(self) -> i64 {
         match self {
             Self::Update28 => 1642982400,
             Self::Update22 => 1572915600,
+            Self::Update23 => 1592500941,
         }
     }
     pub fn manifest(self) -> &'static str {
         match self {
             Self::Update28 => "2934106283677526882",
             Self::Update22 => "5248439082244650066",
+            Self::Update23 => "5118327684760906906",
         }
     }
     pub fn server_manifest(self) -> &'static str {
         match self {
             Self::Update28 => "6227886927471103421",
             Self::Update22 => "7227586504867893056",
+            Self::Update23 => "3173613880794155288",
         }
     }
     pub fn exe_hash(self) -> &'static str {
         match self {
             Self::Update28 => "46c115f1b065f34e11a3edbc9b966fe4a3092d60ed6bd04afc48389dd51e8b9c",
             Self::Update22 => "2613a4317c149ed5cfa141a5a61ba33282a3513ce397a7cebe5abeff3d2265ad",
+            Self::Update23 => "4fadbb5d1fc72030533563ed9fada6b1abf430887b25a2a3f3999c3aaa79ceab",
         }
     }
     pub fn steam_hash(self) -> &'static str {
         match self {
             Self::Update28 => "a178f19a516023efc3cc30b1e90fbeda838d08d4f1fa006b895608d67fa60eac",
             Self::Update22 => "f1eb582e607a1e43cdb1654bfb7cb29ad46f6728b3fb89a14f7727e0e8daab69",
+            Self::Update23 => "f1eb582e607a1e43cdb1654bfb7cb29ad46f6728b3fb89a14f7727e0e8daab69",
         }
     }
     pub fn server_hash(self) -> &'static str {
         match self {
             Self::Update28 => "67f625779f0459625935b9c4a85d26c964c4ea34e61537f911f349b1690f0c2e",
             Self::Update22 => "6f4a36d6d9571d61905710d0ec577c84268e6f3031fdb5e5cbc423c90fdc995d",
+            Self::Update23 => "f03c0014ed3c28863abfa7d4929001527b95a5efcfa68f9300e89fd1961582f0",
         }
     }
 }
+
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -75,6 +93,7 @@ pub struct Settings {
     pub directory: String,
     pub master28: String,
     pub master22: String,
+    pub master23: String,
     pub steam_username: String,
     pub downloader: Option<PathBuf>,
     pub download_connections: u8,
@@ -92,6 +111,7 @@ impl Default for Settings {
             directory: DEFAULT_COMMUNITY.into(),
             master28: DEFAULT_COMMUNITY.into(),
             master22: DEFAULT_COMMUNITY.into(),
+            master23: DEFAULT_COMMUNITY.into(),
             steam_username: String::new(),
             downloader: None,
             download_connections: 8,
@@ -107,6 +127,7 @@ impl Settings {
         let address = address.trim().trim_end_matches('/').to_owned();
         self.directory = address.clone();
         self.master28 = address.clone();
+        self.master23 = address.clone();
         self.master22 = address;
     }
     pub fn migrate_default_community(&mut self) -> bool {
@@ -125,11 +146,7 @@ impl Settings {
         false
     }
     pub fn master(&self, b: Build) -> &str {
-        if b == Build::Update28 {
-            &self.master28
-        } else {
-            &self.master22
-        }
+        match b {Build::Update28 => &self.master28, Build::Update23 => &self.master23, Build::Update22 => &self.master22}
     }
     pub fn folder(&self, b: Build) -> PathBuf {
         self.folders
@@ -164,6 +181,7 @@ impl MapVersion {
         match self.date_hint() {
             Some(Build::Update22) => format!("{} (U22)", self.date()),
             Some(Build::Update28) => format!("{} (U28)", self.date()),
+            Some(Build::Update23) => format!("{} (U23)", self.date()),
             None => self.date(),
         }
     }
@@ -502,5 +520,32 @@ mod version_hint_tests {
         assert_eq!(version(0).date_hint(), None);
         assert!(version(1642636800).picker_label().ends_with("(U28)"));
         assert!(!MapItem::default().tested(Build::Update28, &version(1796000000)));
+    }
+}
+
+#[cfg(test)]
+mod update23_tests {
+    use super::*;
+    #[test]
+    fn update23_has_separate_verified_inventory_and_saved_selections() {
+        let inventory:serde_json::Value=serde_json::from_str(Build::Update23.client_inventory()).unwrap();
+        assert_eq!(inventory["manifestId"],Build::Update23.manifest());
+        assert_eq!(inventory["files"].as_array().unwrap().len(),124);
+        assert_ne!(Build::Update23.exe_hash(),Build::Update22.exe_hash());
+        assert_ne!(Build::Update23.server_hash(),Build::Update22.server_hash());
+        assert_eq!(Build::Update23.steam_hash(),Build::Update22.steam_hash());
+        let old:Settings=serde_json::from_value(serde_json::json!({"selected":"Update22"})).unwrap();
+        assert_eq!(old.selected,Build::Update22);
+        assert_ne!(old.folder(Build::Update23),old.folder(Build::Update22));
+        let mut settings=old;settings.use_community("https://other.example");
+        for b in Build::ALL {assert_eq!(settings.master(b),"https://other.example");}
+        assert!(MapVersion{content_id:"1".into(),timestamp:Build::Update23.date(),folder:None}.picker_label().ends_with("(U23)"));
+        assert!(!Server{build:"update22".into(),..Default::default()}.matches(Build::Update23));
+    }
+    #[test]
+    #[ignore = "reads the owned Update 23 installation after Steam acquisition"]
+    fn verify_owned_update23_installation() {
+        let folder=std::path::PathBuf::from(std::env::var_os("COMMONS_U23_FOLDER").expect("Set owned installation"));
+        crate::backend::validate_build(&folder,Build::Update23).unwrap();
     }
 }

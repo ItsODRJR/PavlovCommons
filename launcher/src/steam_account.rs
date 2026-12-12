@@ -12,6 +12,9 @@ pub fn has_sdk() -> bool {
     Build::ALL.into_iter().any(|b|settings.folder(b).join("Pavlov/Binaries/Win64/steam_api64.dll").is_file())
 }
 pub fn connect(base:&str,build:Build,notice:&Sender<String>,cancel:&AtomicBool)->Result<()> {
+    // Desktop identity is shared. U23 has no production native-lobby scope yet;
+    // use the existing account scope without claiming a U23 worker is available.
+    let build=if build==Build::Update23 {Build::Update28}else{build};
     start_steam()?;
     let _=notice.send("Waiting for Steam to finish starting and sign in…".into());
     let started=Instant::now();

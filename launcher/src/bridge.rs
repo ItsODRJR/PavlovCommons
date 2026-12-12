@@ -100,7 +100,10 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
             .trim_start_matches('/')
     );
     if parts[0] == "GET" && normalized == "/_commons/health" {
-        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":17,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":true,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
+        return response(&mut stream,200,serde_json::to_vec(&serde_json::json!({"service":"commons-discovery","protocol":17,"gameBuild":build.key(),"upstream":fingerprint(upstream),"nativeLobbies":build!=crate::model::Build::Update23,"nativeSessionProbe":cfg!(feature="developer-tools")}))?.as_slice());
+    }
+    if build == crate::model::Build::Update23 && crate::native_lobbies::client_route_for(build,parts[0],&normalized) {
+        return response(&mut stream,503,b"{\"result\":\"Error\",\"error\":\"Update 23 temporary lobbies need a verified Update 23 worker on this community.\"}");
     }
     if crate::native_lobbies::client_route_for(build, parts[0], &normalized) {
         if browser_origin
@@ -152,7 +155,7 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
             ),
         };
     let client = crate::backend::http()?;
-    let target = format!("{}{path}", upstream.trim_end_matches('/'));
+    let target = if build == crate::model::Build::Update23 {format!("{}/v1/builds/update23/servers",upstream.trim_end_matches('/'))}else{format!("{}{path}", upstream.trim_end_matches('/'))};
     let reply = if path == "/v1/servers" {
         client.get(target).send()?
     } else {
@@ -164,11 +167,6 @@ fn handle(mut stream: TcpStream, upstream: &str, build: crate::model::Build) -> 
     ensure!(body.len() <= 524288, "Discovery response too large");
     let mut value: serde_json::Value = serde_json::from_slice(&body)?;
     if status == 200 {
-        let build = if path == "/v1/servers" {
-            crate::model::Build::Update22
-        } else {
-            crate::model::Build::Update28
-        };
         let routes = local_routes(upstream, build);
         rewrite_owned(&mut value, &routes);
     }
@@ -224,11 +222,11 @@ fn rewrite_owned(value: &mut serde_json::Value, routes: &[(String, u16, u16)]) {
 pub fn serve(upstream: &str, port: u16) -> Result<()> {
     crate::backend::url(upstream)?;
     ensure!(
-        [3107, 3115, 3116].contains(&port) || (cfg!(feature = "developer-tools") && port == 3117),
+        [3107, 3115, 3116, 3118].contains(&port) || (cfg!(feature = "developer-tools") && port == 3117),
         "Invalid local discovery port"
     );
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))?;
-    let build = if port == 3116 {
+    let build = if port == 3118 {crate::model::Build::Update23} else if port == 3116 {
         crate::model::Build::Update22
     } else {
         crate::model::Build::Update28
@@ -254,7 +252,7 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
     static START: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _start=START.lock().unwrap_or_else(|e|e.into_inner());
     crate::backend::url(upstream)?;
-    let (local, port) = if build == crate::model::Build::Update22 {
+    let (local, port) = if build == crate::model::Build::Update23 {("http://127.0.0.1:3118",3118)} else if build == crate::model::Build::Update22 {
         ("http://127.0.0.1:3116", 3116)
     } else {
         ("http://127.0.0.1:3107", 3107)
@@ -272,7 +270,7 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
         ensure!(
             v["service"] == "commons-discovery"
                 && v["protocol"] == 17
-                && v["nativeLobbies"] == true
+                && v["nativeLobbies"] == (build!=crate::model::Build::Update23)
                 && v["gameBuild"] == build.key()
                 && v["upstream"].as_str() == Some(&fingerprint(upstream)),
             "Another community connection is using this local discovery port."
@@ -312,6 +310,21 @@ pub fn ensure_running(upstream: &str, build: crate::model::Build) -> Result<&'st
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn update23_does_not_claim_lobby_support_or_contact_another_build_worker() {
+        let local=TcpListener::bind("127.0.0.1:0").unwrap();let addr=local.local_addr().unwrap();
+        let task=std::thread::spawn(move||{for _ in 0..2 {let (stream,_)=local.accept().unwrap();handle(stream,"https://unreachable.example",crate::model::Build::Update23).unwrap();}});
+        for (method,path,status,fragment) in [
+            ("GET","/_commons/health",200,"\"nativeLobbies\":false"),
+            ("POST","/v2/server/find/datacenter/TDM/America",503,"verified Update 23 worker"),
+        ] {
+            let mut socket=TcpStream::connect(addr).unwrap();
+            write!(socket,"{method} {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}").unwrap();
+            let mut reply=String::new();socket.read_to_string(&mut reply).unwrap();
+            assert!(reply.starts_with(&format!("HTTP/1.1 {status}")));assert!(reply.contains(fragment));
+        }
+        task.join().unwrap();
+    }
     #[test]
     fn native_forwarding_rejects_browser_origins_wrong_hosts_and_worker_routes() {
         let local=TcpListener::bind("127.0.0.1:0").unwrap();let addr=local.local_addr().unwrap();

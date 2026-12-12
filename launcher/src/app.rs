@@ -106,7 +106,7 @@ pub struct Launcher {
     catalog_loading: bool,
     catalog_message: String,
     brand_logo: egui::TextureHandle,
-    build_covers: [egui::TextureHandle;2],
+    build_covers: [egui::TextureHandle;3],
     settings: Settings,
     page: Page,
     maps: Vec<MapItem>,
@@ -440,6 +440,9 @@ impl Launcher {
                         match result {
                             Ok(catalog) => {
                                 self.build_catalog = catalog;
+                                for (key,entry) in crate::build_catalog::Catalog::bundled().builds {
+                                    self.build_catalog.builds.entry(key).or_insert(entry);
+                                }
                                 self.catalog_message =
                                     "Build catalog updated from your community.".into();
                             }

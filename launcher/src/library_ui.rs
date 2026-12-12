@@ -11,16 +11,17 @@ pub enum Action {
     Manage(Build),
     Add,
 }
-pub fn covers(ctx: &egui::Context) -> [egui::TextureHandle; 2] {
+pub fn covers(ctx: &egui::Context) -> [egui::TextureHandle; 3] {
     [
         (
             "build-update28",
             include_bytes!("../../public/builds/update28.png").as_slice(),
         ),
         (
-            "build-update22",
+            "build-update23",
             include_bytes!("../../public/builds/update22.png").as_slice(),
         ),
+        ("build-update22",include_bytes!("../../public/builds/update22.png").as_slice()),
     ]
     .map(|(name, bytes)| {
         let image = image::load_from_memory(bytes)
@@ -39,16 +40,16 @@ pub fn covers(ctx: &egui::Context) -> [egui::TextureHandle; 2] {
 }
 pub fn show(
     ui: &mut egui::Ui,
-    covers: &[egui::TextureHandle; 2],
+    covers: &[egui::TextureHandle; 3],
     selected: Build,
-    installed: [bool; 2],
+    installed: [bool; 3],
     busy: bool,
 ) -> Option<Action> {
     use crate::design::{self, Icon};
     let mut action = None;
     let cover = (ui.ctx().content_rect().width() * 0.145).clamp(136., 200.);
     let scale = cover / 136.;
-    let version_labels = ["28", "22"].map(|label| {
+    let version_labels = ["28", "23", "22"].map(|label| {
         ui.painter().layout_no_wrap(label.into(), design::bold(20. * scale), Color32::WHITE)
     });
     // A right-corner triangle must contain the text's width PLUS height,
@@ -81,7 +82,7 @@ pub fn show(
                                     .corner_radius(5)
                                     .sense(egui::Sense::click()),
                             )
-                            .on_hover_text("Click to select · Double-click or press Enter to launch");
+                            .on_hover_text(if build==Build::Update23 {"Update 23 beta: install and launch. Temporary lobbies require a verified U23 worker and are not enabled yet."}else{"Click to select · Double-click or press Enter to launch"});
                         response.widget_info(||egui::WidgetInfo::labeled(egui::WidgetType::Button,true,format!("{}: {}",build.title(),if installed[index]{"Installed"}else{"Available on Steam"})));
                         let p = ui.painter();
                         let x = rect.right();
@@ -217,7 +218,7 @@ pub fn show(
                                 design::paint(ui.painter(), r, Icon::Check, design::CYAN);
                             }
                             ui.label(
-                                RichText::new(if installed[index] {
+                                RichText::new(if build==Build::Update23 {if installed[index] {"Installed - Beta"}else{"Available - Beta"}} else if installed[index] {
                                     "Installed"
                                 } else {
                                     "Available on Steam"
@@ -298,7 +299,7 @@ mod tests {
                 },
                 |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
-                        show(ui, &covers, Build::Update28, [true, true], false);
+                        show(ui, &covers, Build::Update28, [true, true, true], false);
                         bounds = ui.min_rect();
                     });
                 },

@@ -327,7 +327,7 @@ pub fn prepare_account(base: &str, build: Build) -> Result<()> {
     authorize_build(base, build)?;
     Ok(())
 }
-pub(crate) fn session_token(base:&str,build:Build)->Result<String> {Ok(authorize_build(base,build)?.token)}
+pub(crate) fn session_token(base:&str,build:Build)->Result<String> {let build=if build==Build::Update23 {Build::Update28}else{build};Ok(authorize_build(base,build)?.token)}
 pub fn sign_out_account(base: &str) -> Result<()> {
     let mut failures = Vec::new();
     for build in Build::ALL {

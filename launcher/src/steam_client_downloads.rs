@@ -42,10 +42,7 @@ pub fn command_arguments(build: Build) -> Vec<String> {
     ]
 }
 fn inventory(build: Build) -> Result<Inventory> {
-    let value: Inventory = serde_json::from_str(match build {
-        Build::Update22 => include_str!("../../config/update22-client-manifest.json"),
-        Build::Update28 => include_str!("../../config/update28-client-manifest.json"),
-    })?;
+    let value: Inventory = serde_json::from_str(build.client_inventory())?;
     ensure!(
         value.manifest == build.manifest() && !value.files.is_empty(),
         "Invalid supported-build inventory"
